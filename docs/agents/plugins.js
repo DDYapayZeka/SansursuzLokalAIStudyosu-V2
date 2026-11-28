@@ -1,0 +1,121 @@
+const node = (id, tool, config = {}, extra = {}) => ({ id, type: 'tool', tool, config, dependsOn: [], agent: 'worker', ...extra });
+
+export const BUILTIN_PLUGINS = [
+  {
+    id: 'study.summary',
+    name: 'Kaynak özeti',
+    description: 'Seçili kaynaklardan Türkçe özet çıkarır; model yoksa metinden çekirdek cümlelerle çalışır.',
+    icon: 'ÖZ',
+    tags: ['özet', 'çalışma', 'offline'],
+    triggers: { any: ['özet', 'özetle', 'özet çıkar', 'ana fikir', 'summarize'], rx: [/(.+)\s+(?:özeti|özetini|özetle|özet çıkar)\s*[.!]?$/i] },
+    offline: true,
+    harness: 'any',
+    workflow: {
+      output: 'summary',
+      nodes: [node('summary', 'text.summary', { filename: 'class-ozet.md' }, { agent: 'researcher', criteriaText: 'Kaynaklardan en az bir cümle üretildi' })],
+    },
+  },
+  {
+    id: 'study.quiz',
+    name: 'Çalışma quiz’i',
+    description: 'Kaynaklardan çoktan seçmeli sorular üretir; tamamen çevrimdışı çalışır.',
+    icon: 'QZ',
+    tags: ['quiz', 'çalışma', 'offline'],
+    triggers: { any: ['quiz', 'test soru', 'soru hazırla', 'alıştırma'], rx: [/(?:quiz|test|soru)\s+(?:hazırla|oluştur|üret)\s*[.!]?$/i] },
+    offline: true,
+    harness: 'any',
+    workflow: {
+      output: 'quiz',
+      nodes: [node('quiz', 'text.quiz', { count: 5 }, { agent: 'examiner' })],
+    },
+  },
+  {
+    id: 'image.generate',
+    name: 'Görsel ajanı',
+    description: 'İstemden görsel üretir. Yerel sunucu varsa Stable Diffusion’ı, yoksa çevrimdışı SVG poster motorunu kullanır.',
+    icon: 'GR',
+    tags: ['görsel', 'çizim', 'image'],
+    triggers: { any: ['görsel üret', 'resim çiz', 'bir resim oluştur', 'görsel oluştur', 'poster hazırla'], rx: [/(.{3,}?)\s+(?:resmi?|görseli?|fotoğrafı?|çizimi?|posteri?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, /^(.{3,}?)\s+çiz\s*[.!]*$/i] },
+    offline: true,
+    harness: 'auto',
+    workflow: {
+      output: 'review',
+      artifactNode: 'draft',
+      nodes: [
+        node('brief', 'text.write', { system: 'Kullanıcının istemini görsel üretimi için kısa, net bir İngilizce prompt’a çevir. Sadece prompt yaz.', fallbackFrom: 'text', filename: 'class-brief.txt' }, { agent: 'briefwriter' }),
+        node('draft', 'image.sd', { prompt: '{{nodes.brief.output.content}}' }, { agent: 'artist', dependsOn: ['brief'] }),
+        node('review', 'review.rules', { value: '{{nodes.draft.output}}', rules: [{ check: 'hasArtifact', text: 'Görsel çıktısı üretildi' }] }, { agent: 'reviewer', dependsOn: ['draft'] }),
+      ],
+    },
+  },
+  {
+    id: 'file.convert',
+    name: 'Dosya dönüştürme ajanı',
+    description: 'Eklenen dosyayı tarayıcıda dönüştürür: CSV↔JSON, JSON→Markdown, HTML→metin, metin→HTML, görsel biçimleri. Ses/video için yerel sunucuyu kullanır.',
+    icon: 'DÖ',
+    tags: ['dosya', 'dönüştür', 'convert', 'offline'],
+    triggers: { any: ['dosya dönüştür', 'çevir', 'biçim değiştir', 'format değiştir', 'convert'], rx: [/(?:dosya|bu|şunu)\s+(?:dönüştür|çevir)\s*[.!]*$/i, /(.+)\s+(?:json|csv|md|txt|html)\s*(?:yap|çevir|dönüştür)\s*[.!]*$/i], files: ['*'] },
+    offline: true,
+    harness: 'auto',
+    workflow: {
+      output: 'converted',
+      nodes: [node('converted', 'convert.dispatch', {}, { agent: 'converter', criteriaText: 'Dönüştürülmüş dosya oluştu' })],
+    },
+  },
+  {
+    id: 'web.research',
+    name: 'Web araştırma ajanı',
+    description: 'İnternet varsa web’de arar, kaynakları not defterine ekler; yoksa yalnızca yerel kaynaklarda arar.',
+    icon: 'WB',
+    tags: ['web', 'araştırma', 'arama'],
+    triggers: { any: ['web’de ara', 'webde ara', 'internette ara', 'araştır'], rx: [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i] },
+    offline: false,
+    harness: 'server',
+    workflow: {
+      output: 'digest',
+      nodes: [
+        node('search', 'web.search', {}, { agent: 'researcher' }),
+        node('digest', 'text.summary', { sources: '{{nodes.search.output.content}}', filename: 'class-arastirma.md' }, { agent: 'writer', dependsOn: ['search'] }),
+      ],
+    },
+  },
+  {
+    id: 'audio.speak',
+    name: 'Seslendirme ajanı',
+    description: 'Metni tarayıcının yerel ses motoruyla okur; ek kurulum gerekmez.',
+    icon: 'SS',
+    tags: ['ses', 'tts', 'offline'],
+    triggers: { any: ['seslendir', 'sesli oku', 'okunması'], rx: [/^(?:bunu|son cevabı|cevabı|onu)\s+seslendir\s*[.!]*$/i, /^seslendir\s*[:,-]\s*(.+)$/i] },
+    offline: true,
+    harness: 'browser',
+    workflow: {
+      output: 'speech',
+      nodes: [node('speech', 'audio.speak', {}, { agent: 'narrator' })],
+    },
+  },
+  {
+    id: 'audio.transcribe',
+    name: 'Yazıya dökme ajanı',
+    description: 'Eklenen ses/video dosyasını yerel Whisper sunucusuyla metne çevirir.',
+    icon: 'YD',
+    tags: ['ses', 'transkripsiyon'],
+    triggers: { any: ['yazıya dök', 'transkripsiyon', 'sesi yaz'], rx: [/(?:yazıya\s+dök|transkripsiyon)\s*[.!]*$/i] },
+    offline: false,
+    harness: 'server',
+    workflow: {
+      output: 'transcript',
+      nodes: [node('transcript', 'audio.transcribe', {}, { agent: 'transcriber' })],
+    },
+  },
+];
+
+export const AGENTS = {
+  researcher: { name: 'Araştırmacı', role: 'Kaynakları bulur ve filtreler', preferredHarness: 'any' },
+  briefwriter: { name: 'Brief yazarı', role: 'İstemleri netleştirir', preferredHarness: 'llm' },
+  artist: { name: 'Çizim ajanı', role: 'Görsel çıktı üretir', preferredHarness: 'auto' },
+  converter: { name: 'Dönüştürücü', role: 'Dosya biçimlerini çevirir', preferredHarness: 'browser' },
+  examiner: { name: 'Sınav hazırlayıcı', role: 'Sorular üretir', preferredHarness: 'any' },
+  narrator: { name: 'Anlatıcı', role: 'Metni seslendirir', preferredHarness: 'browser' },
+  transcriber: { name: 'Yazıcı', role: 'Sesi metne çevirir', preferredHarness: 'server' },
+  reviewer: { name: 'Denetçi', role: 'Kabul kriterlerini kontrol eder', preferredHarness: 'rules' },
+};

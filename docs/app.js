@@ -291,7 +291,7 @@ function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.
 function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
-  if (!chat.length) box.append(el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yukarıdaki Araçlar’la (Sesli özet, Özet, Quiz…) özet ve çalışma rehberi çıkar.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da sağdaki Stüdyo düğmeleriyle özet ve çalışma rehberi çıkar.') + '</p><p class="small">Stüdyo’ya buradan da iş ver: <b>/ciz</b>, <b>/seslendir</b>, <b>/muzik</b>, <b>/video</b>, <b>/dok</b>, <b>/ara</b> ya da “… çiz” gibi yaz; Stüdyo’da ne yaparsan sonucu burada görünür.</p>' }));
+  if (!chat.length) box.append(el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yukarıdaki Araçlar’la (Sesli özet, Özet, Quiz…) özet ve çalışma rehberi çıkar.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da sağdaki Stüdyo düğmeleriyle özet ve çalışma rehberi çıkar.') + '</p><p class="small">Ajanlara doğal dille iş ver: <b>görsel üret</b>, <b>dosya dönüştür</b>, <b>kaynaklardan quiz hazırla</b>. Çevrimdışı çalışır; yerel sunucu varsa görsel ve ses araçlarını da kullanır. Komutlar: <b>/ciz</b>, <b>/seslendir</b>, <b>/dok</b>, <b>/ara</b>.</p>' }));
   chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
@@ -684,8 +684,16 @@ q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && (
 $('#composer').onsubmit = async (e) => {
   e.preventDefault(); const t = q.value.trim();
   if (t.startsWith('/') && runSlash(t)) return;
-  if (t && !pending.length && !replyTo && naturalCmd(t)) return;
   if ((!t && !pending.length) || busy) return;
+  const agentRoute = t ? window.defterAgents?.match?.(t, { files: pending }) : null;
+  if (agentRoute) {
+    const files = pending; pending = []; renderPending();
+    const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto'; closeCmds();
+    ingestFiles(files);
+    window.defterAgents.run(agentRoute, { text: t, files, reply: rq });
+    return;
+  }
+  if (t && !pending.length && !replyTo && naturalCmd(t)) return;
   if (t && needModel()) return;
   const atts = pending.map(({ name, size, sub, url }) => ({ name, size, sub: sub.split(' · ')[0], url: '' })); const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto'; closeCmds();
@@ -1126,7 +1134,8 @@ async function importAll(o) {
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; } }); return t; }
 async function addSourceExt(title, text, kind) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind); }
+async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), md, putOutput: async (o) => { await DB.put('outputs', o); }, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal() };
+window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal() };
 document.dispatchEvent(new Event('defter-ready'));

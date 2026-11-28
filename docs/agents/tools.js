@@ -1,0 +1,335 @@
+import { escapeHtml, extOf, fold, normalizeText, truncate, uid } from './util.js';
+
+export function createTools() {
+  const registry = new Map();
+  return {
+    register(name, fn) { registry.set(name, fn); return fn; },
+    get(name) { return registry.get(name) || null; },
+    async run(name, input = {}, ctx = {}) {
+      const fn = registry.get(name);
+      if (!fn) throw new Error(`Araç bulunamadı: ${name}`);
+      return fn(input, ctx);
+    },
+    names() { return [...registry.keys()]; },
+  };
+}
+
+const artifactText = (text, filename = 'class-output.txt', mime = 'text/plain') => ({ type: 'text', mime, filename, content: String(text ?? ''), size: new TextEncoder().encode(String(text ?? '')).byteLength });
+
+export function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  const src = String(text ?? '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch !== '\r') cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((v) => String(v).trim() !== ''));
+}
+
+export function serializeCsv(rows) {
+  const cell = (v) => {
+    const s = String(v ?? '');
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n');
+}
+
+const flatten = (value, prefix = '', out = {}) => {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [k, v] of Object.entries(value)) flatten(v, prefix ? `${prefix}.${k}` : k, out);
+  } else out[prefix] = value;
+  return out;
+};
+
+export function csvToJson(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return [];
+  const [head, ...body] = rows;
+  return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim() || `sütun_${i + 1}`, r[i] ?? ''])));
+}
+
+export function jsonToCsv(value) {
+  const data = Array.isArray(value) ? value : [flatten(value)];
+  if (!data.length) return '';
+  const objects = data.map((item) => (item && typeof item === 'object' && !Array.isArray(item) ? item : { değer: item }));
+  const keys = [...new Set(objects.flatMap((o) => Object.keys(o)))];
+  return serializeCsv([keys, ...objects.map((o) => keys.map((k) => o[k] ?? ''))]);
+}
+
+export function htmlToText(html) {
+  const src = String(html ?? '');
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(src, 'text/html');
+    doc.querySelectorAll('script,style,nav,footer,header,aside').forEach((n) => n.remove());
+    return (doc.body?.innerText || doc.body?.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  return src.replace(/<(script|style|nav|footer|header|aside)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+
+const bullets = (value, depth = 0) => {
+  const pad = '  '.repeat(depth);
+  if (Array.isArray(value)) return value.map((v) => `${pad}- ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n');
+  if (value && typeof value === 'object') return Object.entries(value).map(([k, v]) => {
+    if (v && typeof v === 'object') return `${pad}- **${k}**\n${bullets(v, depth + 1)}`;
+    return `${pad}- **${k}**: ${v}`;
+  }).join('\n');
+  return `${pad}- ${value}`;
+};
+
+export function sentences(text) {
+  return String(text ?? '').replace(/\r/g, '').split(/(?<=[.!?…])\s+|\n{2,}/).map((s) => s.replace(/\s+/g, ' ').trim()).filter((s) => s.length > 24);
+}
+
+export function extractiveSummary(text, count = 5) {
+  const list = sentences(text);
+  if (list.length <= count) return list.join('\n\n');
+  const freq = new Map();
+  for (const word of normalizeText(text).split(/[^\p{L}\p{N}]+/u)) {
+    if (word.length < 4) continue;
+    freq.set(word, (freq.get(word) || 0) + 1);
+  }
+  const scored = list.map((s, i) => ({ i, s, score: normalizeText(s).split(/[^\p{L}\p{N}]+/u).reduce((n, w) => n + (freq.get(w) || 0), 0) / Math.sqrt(s.length || 1) }));
+  return scored.sort((a, b) => b.score - a.score).slice(0, count).sort((a, b) => a.i - b.i).map((x) => x.s).join('\n\n');
+}
+
+export function makeQuiz(text, count = 5) {
+  const words = normalizeText(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 5);
+  const freq = new Map();
+  for (const w of words) freq.set(w, (freq.get(w) || 0) + 1);
+  const key = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([w]) => w);
+  const pool = [...new Set(words)];
+  const list = sentences(text).slice(0, Math.max(count, 1));
+  const questions = list.map((sentence, i) => {
+    const answer = key.find((w) => normalizeText(sentence).includes(w)) || pool.find((w) => normalizeText(sentence).includes(w)) || pool[i % Math.max(1, pool.length)] || 'kavram';
+    const masked = sentence.replace(new RegExp(answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '______');
+    const wrong = pool.filter((w) => w !== answer && w.length > 4).slice(i * 3, i * 3 + 3);
+    const options = [answer, ...wrong].sort(() => (uid('s').length % 3) - 1);
+    return { q: masked, options, answer: options.indexOf(answer), explanation: `Doğru kavram: ${answer}.` };
+  });
+  return { questions };
+}
+
+const hash32 = (text) => {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h;
+};
+
+export function posterSvg(prompt, options = {}) {
+  const text = String(prompt || 'Class').trim().slice(0, 160);
+  const h = hash32(text);
+  const palettes = [
+    ['#0f172a', '#38bdf8', '#a78bfa'], ['#111827', '#34d399', '#fbbf24'],
+    ['#1c1917', '#f97316', '#f472b6'], ['#172554', '#60a5fa', '#c084fc'],
+    ['#052e2b', '#2dd4bf', '#fde68a'], ['#2e1065', '#c084fc', '#67e8f9'],
+  ];
+  const [bg, a, b] = palettes[h % palettes.length];
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const w of words) { if ((line + ' ' + w).trim().length > 26) { lines.push(line); line = w; } else line = (line + ' ' + w).trim(); }
+  if (line) lines.push(line);
+  const shown = lines.slice(0, 6).map((l, i) => `<text x="60" y="${430 + i * 54}" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="38" font-weight="${i === 0 ? 700 : 500}">${escapeHtml(l)}</text>`).join('');
+  const dots = Array.from({ length: 26 }, (_, i) => {
+    const x = 60 + ((h >>> (i % 16)) + i * 61) % 1080;
+    const y = 60 + ((h >>> ((i + 3) % 16)) + i * 37) % 300;
+    const r = 3 + ((h >>> (i % 12)) % 14);
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 2 ? a : b}" opacity="${0.25 + (i % 5) * 0.12}"/>`;
+  }).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-label="${escapeHtml(text)}"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="${a}" stop-opacity="0.35"/></linearGradient></defs><rect width="1200" height="720" rx="28" fill="${bg}"/><rect width="1200" height="720" rx="28" fill="url(#g)"/>${dots}<text x="60" y="90" fill="${b}" font-family="system-ui,sans-serif" font-size="24" letter-spacing="6">CLASS · YEREL AJAN</text>${shown}<text x="60" y="680" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="18">Çevrimdışı üretildi · kaynaklar cihazında kaldı</text></svg>`;
+  return { type: 'text', mime: 'image/svg+xml', filename: options.filename || 'class-poster.svg', content: svg, size: new TextEncoder().encode(svg).byteLength };
+}
+
+function retrieve(ctx, query, limit = 6) {
+  const sources = ctx.bridge?.enabledSources?.() || [];
+  const q = new Set(normalizeText(query).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+  return sources.map((s) => ({ title: s.title, text: s.text || '', score: [...q].reduce((n, w) => n + (normalizeText(s.text).includes(w) ? 1 : 0), 0) }))
+    .sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+export function registerCoreTools(tools) {
+  tools.register('text.write', async (input, ctx) => {
+    const prompt = String(input.prompt || '');
+    const fallback = String(input.fallback || '');
+    const harness = input.llm === false ? null : await ctx.harnesses.pick('any', 'llm');
+    if (!harness) return artifactText(fallback || prompt, input.filename || 'class-output.txt');
+    const messages = [
+      { role: 'system', content: input.system || 'Türkçe, net ve kaynaklara dayalı yaz. Kısa cevap ver.' },
+      { role: 'user', content: prompt },
+    ];
+    try { return artifactText(await harness.complete(messages, { maxTokens: input.maxTokens }), input.filename || 'class-output.txt'); }
+    catch { return artifactText(fallback || prompt, input.filename || 'class-output.txt'); }
+  });
+
+  tools.register('text.summary', async (input, ctx) => {
+    const raw = input.sources?.length ? input.sources : retrieve(ctx, input.query || input.text || '', 8);
+    const hits = raw.map((s) => ({ title: s.title || s.name || 'Web', text: s.text || s.content || s.snippet || '' }));
+    const body = hits.map((s, i) => `[${i + 1}] ${s.title}\n${s.text}`).join('\n\n');
+    const fallback = extractiveSummary(body || input.text || '', 6);
+    return tools.run('text.write', { prompt: `Aşağıdaki kaynaklardan Türkçe bir özet çıkar. Madde madde, 200 kelimeyi geçme.\n\n${body.slice(0, 12000)}`, fallback, filename: 'class-ozet.md' }, ctx);
+  });
+
+  tools.register('text.quiz', async (input, ctx) => {
+    const hits = input.sources?.length ? input.sources : retrieve(ctx, input.query || '', 6);
+    const body = hits.map((s) => s.text).join('\n\n') || input.text || '';
+    return { type: 'json', mime: 'application/json', filename: 'class-quiz.json', content: makeQuiz(body, Number(input.count) || 5), size: 0 };
+  });
+
+  tools.register('convert.csvToJson', async (input) => {
+    const json = csvToJson(input.text || '');
+    return artifactText(JSON.stringify(json, null, 2), input.filename?.replace(/\.csv$/i, '.json') || 'class.json', 'application/json');
+  });
+
+  tools.register('convert.jsonToCsv', async (input) => artifactText(jsonToCsv(input.value ?? JSON.parse(input.text || '[]')), input.filename?.replace(/\.json$/i, '.csv') || 'class.csv', 'text/csv'));
+
+  tools.register('convert.jsonToMarkdown', async (input) => artifactText(bullets(input.value ?? JSON.parse(input.text || '{}')), input.filename?.replace(/\.json$/i, '.md') || 'class.md', 'text/markdown'));
+
+  tools.register('convert.htmlToText', async (input) => artifactText(htmlToText(input.text || ''), input.filename?.replace(/\.html?$/i, '.txt') || 'class.txt'));
+
+  tools.register('convert.textToHtml', async (input) => artifactText(`<!doctype html><html lang="tr"><meta charset="utf-8"><title>${escapeHtml(input.title || 'Class')}</title><body>${String(input.text || '').split(/\n{2,}/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')}</body></html>`, input.filename?.replace(/\.[^.]+$/, '.html') || 'class.html', 'text/html'));
+
+  tools.register('convert.dispatch', async (input, ctx) => {
+    const file = input.file;
+    if (!file) throw new Error('Dönüştürülecek dosya yok. Sohbete bir dosya ekleyip "dosya dönüştür" yazın.');
+    const name = file.name || 'dosya';
+    const ext = extOf(name);
+    const target = String(input.target || '').replace(/^\./, '').toLowerCase();
+    const textTypes = ['txt', 'md', 'markdown', 'csv', 'json', 'html', 'htm', 'xml'];
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext)) return tools.run('image.transcode', { file, mime: target === 'jpg' ? 'image/jpeg' : target && ['png', 'jpeg', 'webp'].includes(target) ? `image/${target}` : 'image/png', max: Number(input.max) || 2048 }, ctx);
+    if (['mp3', 'wav', 'm4a', 'flac', 'opus', 'mp4', 'mkv', 'mov', 'webm'].includes(ext)) {
+      const fmt = target || (['mp3', 'wav', 'm4a', 'flac', 'opus'].includes(ext) ? 'mp3' : 'mp4');
+      return tools.run('convert.media', { file, options: { kind: ['mp3', 'wav', 'm4a', 'flac', 'opus'].includes(fmt) ? 'audio' : 'video', format: fmt, quality: 'balanced' } }, ctx);
+    }
+    if (!textTypes.includes(ext)) throw new Error(`".${ext}" dosyası tarayıcıda dönüştürülemiyor. Metin, CSV/JSON, HTML ve görseller çevrimdışı çalışır; ses/video için yerel sunucu gerekir.`);
+    const raw = typeof file.text === 'function' ? await file.text() : String(input.text || '');
+    if (ext === 'csv') return tools.run('convert.csvToJson', { text: raw, filename: name }, ctx);
+    if (ext === 'json') {
+      const value = JSON.parse(raw);
+      return target === 'csv' ? tools.run('convert.jsonToCsv', { value, filename: name }, ctx) : tools.run('convert.jsonToMarkdown', { value, filename: name }, ctx);
+    }
+    if (['html', 'htm', 'xml'].includes(ext)) return tools.run('convert.htmlToText', { text: raw, filename: name }, ctx);
+    return tools.run('convert.textToHtml', { text: raw, filename: name, title: name }, ctx);
+  });
+
+  tools.register('image.poster', async (input) => posterSvg(input.prompt || input.text || 'Class', input));
+
+  tools.register('image.sd', async (input, ctx) => {
+    const server = await ctx.harnesses.pick('server', 'api');
+    if (!server) return tools.run('image.poster', input, ctx);
+    try {
+      const result = await server.fetchApi('/sdapi/v1/txt2img', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: input.prompt, negative_prompt: input.negative || '', steps: Number(input.steps) || 20, cfg_scale: Number(input.cfg) || 7, width: Number(input.width) || 512, height: Number(input.height) || 512 }),
+      });
+      const raw = result?.images?.[0] || '';
+      if (!raw) throw new Error('Görsel sunucusu görsel döndürmedi.');
+      const dataUrl = raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`;
+      return { type: 'data', mime: 'image/png', filename: 'class-sd.png', content: dataUrl, dataUrl, size: Math.round(raw.length * 0.75) };
+    } catch { return tools.run('image.poster', input, ctx); }
+  });
+
+  tools.register('image.transcode', async (input) => {
+    const file = input.file;
+    if (!file || typeof createImageBitmap === 'undefined' || typeof document === 'undefined') throw new Error('Görsel dönüştürme için tarayıcı gerekir.');
+    const bitmap = await createImageBitmap(file);
+    const max = Number(input.max) || 2048;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const mime = ['image/png', 'image/jpeg', 'image/webp'].includes(input.mime) ? input.mime : 'image/png';
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.9));
+    if (!blob) throw new Error('Görsel dönüştürülemedi.');
+    const ext = mime.split('/')[1].replace('jpeg', 'jpg');
+    return { type: 'blob', mime, filename: (file.name || 'gorsel').replace(/\.[^.]+$/, '') + '.' + ext, blob, size: blob.size };
+  });
+
+  tools.register('convert.media', async (input, ctx) => {
+    const server = await ctx.harnesses.pick('server', 'api');
+    if (!server) throw new Error('Ses/video dönüştürme yerel sunucu ister. Tarayıcıda yalnızca metin, CSV/JSON, HTML ve görsel dönüşümleri çevrimdışı çalışır.');
+    const q = new URLSearchParams({ name: input.file?.name || input.filename || 'dosya', opts: JSON.stringify(input.options || {}) });
+    const result = await server.fetchApi(`/api/convert/media?${q}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: input.file });
+    return { type: 'url', mime: '', filename: result.name || 'output', url: result.url, size: result.size || 0 };
+  });
+
+  tools.register('audio.speak', async (input) => {
+    const text = String(input.text || '').slice(0, 4000);
+    if (typeof speechSynthesis === 'undefined') throw new Error('Bu tarayıcı sesli okumayı desteklemiyor.');
+    speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = input.language || 'tr-TR';
+    speechSynthesis.speak(utter);
+    return artifactText(text, 'class-ses.txt');
+  });
+
+  tools.register('audio.transcribe', async (input, ctx) => {
+    if (!ctx.bridge?.transcribe) throw new Error('Yazıya dökme için Class yerel sunucusu gerekir.');
+    const text = await ctx.bridge.transcribe(input.file, { language: input.language || 'auto', name: input.file?.name || 'ses.wav', onPhase: input.onPhase });
+    return artifactText(text, 'class-yaziya-dokum.md');
+  });
+
+  tools.register('web.search', async (input, ctx) => {
+    const server = await ctx.harnesses.pick('server', 'api');
+    if (server) {
+      const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: input.query, limit: Number(input.limit) || 5 }) });
+      const rows = result?.results || result?.sources || [];
+      return { type: 'web', mime: '', filename: 'class-web.md', content: rows, text: result?.context || rows.map((r) => `- [${r.title || r.url}](${r.url}) ${truncate(r.snippet || r.content, 180)}`).join('\n'), size: 0 };
+    }
+    const local = retrieve(ctx, input.query || '', 5);
+    return { type: 'web', mime: '', filename: 'class-web.md', content: local, text: local.length ? `Çevrimdışı: kaynaklarında eşleşen ${local.length} parça bulundu.\n\n` + local.map((r, i) => `**${i + 1}. ${r.title}**\n${truncate(r.text, 300)}`).join('\n\n') : 'Çevrimdışı ve kaynaklarında eşleşme yok. İnternet varken web araması yapıp sonucu kaynak olarak ekleyebilirsin.', size: 0, offline: true };
+  });
+
+  tools.register('note.save', async (input, ctx) => {
+    if (!ctx.bridge?.putOutput) throw new Error('Not kaydetmek için Class arayüzü gerekir.');
+    const out = { id: uid('out'), nbId: ctx.nbId || '', type: 'note', title: input.title || 'Ajan notu', text: String(input.text || ''), addedAt: Date.now(), agentJobId: input.jobId || '' };
+    await ctx.bridge.putOutput(out);
+    return { type: 'json', mime: 'application/json', filename: 'class-not.json', content: out, size: 0 };
+  });
+
+  tools.register('review.rules', async (input) => {
+    const failures = [];
+    const value = input.value;
+    for (const rule of input.rules || []) {
+      const check = rule.check || 'nonEmpty';
+      let ok = true;
+      if (check === 'nonEmpty') ok = !!value && String(typeof value === 'object' ? value.text ?? value.content ?? JSON.stringify(value) : value).trim().length >= (Number(rule.min) || 1);
+      else if (check === 'validJson') { try { JSON.parse(typeof value === 'string' ? value : JSON.stringify(value)); } catch { ok = false; } }
+      else if (check === 'hasArtifact') ok = !!value && (value.type || value.blob || value.content || value.url || value.dataUrl);
+      else if (check === 'hasUrl') ok = !!value?.url;
+      else if (check === 'equals') ok = value === rule.value;
+      else if (check === 'forbidden') ok = !fold(value?.text || value?.content || '').includes(fold(rule.value || ''));
+      if (!ok) failures.push(rule.text || check);
+    }
+    return { ok: failures.length === 0, failures, checkedAt: Date.now() };
+  });
+
+  tools.register('review.llm', async (input, ctx) => {
+    const harness = await ctx.harnesses.pick('any', 'llm');
+    if (!harness) return { ok: true, failures: [], skipped: true };
+    try {
+      const text = await harness.complete([
+        { role: 'system', content: 'Sen bir inceleme ajanısın. Kriterleri tek tek kontrol et. Hepsi geçerse sadece "OK" yaz, değilse başarısız kriterleri madde madde yaz.' },
+        { role: 'user', content: `Kriterler:\n${(input.criteria || []).map((c) => '- ' + c.text).join('\n')}\n\nÇıktı:\n${String(input.value?.text ?? input.value?.content ?? JSON.stringify(input.value)).slice(0, 8000)}` },
+      ], { maxTokens: 300 });
+      const failed = !/^\s*OK\s*$/i.test(text);
+      return { ok: !failed, failures: failed ? [truncate(text, 500)] : [], skipped: false };
+    } catch { return { ok: true, failures: [], skipped: true }; }
+  });
+
+  return tools;
+}
