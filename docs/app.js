@@ -8,6 +8,8 @@ import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { sheetize, phone } from './sheet.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
+import { createPerf } from './perf.js';
+import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createAgent } from './agent.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -104,13 +106,15 @@ const DB = (() => {
 })();
 
 const usage = createUsage(DB);
+const perf = createPerf();
 
 /* ---------------- Metin işleme / arama ---------------- */
 const STOP = new Set('ve veya ile için bir bu şu o da de mi mı mu mü ne nasıl neden hangi gibi daha çok en ki ise ama fakat ya the of and to in is a an'.split(' '));
 const norm = (s) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const tokens = (s) => norm(s).split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 1 && !STOP.has(t)).map((t) => t.slice(0, 5)); // Türkçe ekler için ön ek eşleşmesi
 
-function chunkText(text, max = 900) {
+function chunkText(text, max = 900, language = null) {
+  if (language) return chunkCode(text, max, language);
   const paras = text.replace(/\r/g, '').split(/\n{2,}/).map((p) => p.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
   const out = []; let cur = '';
   const push = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
@@ -125,7 +129,10 @@ function chunkText(text, max = 900) {
 
 function search(query, sources, k = 6) {
   const chunks = [];
-  for (const s of sources) chunkText(s.text).forEach((t, i) => chunks.push({ src: s, i, text: t, tf: null }));
+  for (const s of sources) {
+    const lang = s.lang || detectLanguage(s.title, s.text)?.id;
+    chunkText(s.text, 900, lang).forEach((t, i) => chunks.push({ src: s, i, text: t, tf: null }));
+  }
   const qt = [...new Set(tokens(query))];
   if (!chunks.length) return [];
   const N = chunks.length; let avg = 0;
@@ -141,10 +148,22 @@ function search(query, sources, k = 6) {
 
 function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function md(text) {
-  const lines = esc(text).split('\n'); let html = '', list = null;
-  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
+  const lines = String(text ?? '').split('\n'); let html = '', list = null, fence = '', codeLines = [];
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
   const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  const renderCode = (hint, code) => {
+    const key = String(hint || '').toLowerCase();
+    const lang = LANGUAGES.find((l) => l.id === key || l.label.toLowerCase() === key || l.ext.includes(key)) || detectLanguage('', code);
+    html += codeHtml(code, lang, lang?.label || hint || 'Kod');
+  };
   for (const raw of lines) {
+    const fl = raw.match(/^\s*```([\w+-]*)\s*$/);
+    if (fl) {
+      if (fence) { renderCode(fence, codeLines.join('\n')); fence = ''; codeLines = []; }
+      else { close(); fence = fl[1] || ''; codeLines = []; }
+      continue;
+    }
+    if (fence) { codeLines.push(raw.replace(/\r$/, '')); continue; }
     const l = raw.trimEnd(); let m;
     if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { close(); html += `<h4>${inline(m[1])}</h4>`; }
     else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
@@ -152,7 +171,9 @@ function md(text) {
     else if (!l.trim()) close();
     else { close(); html += `<p>${inline(l)}</p>`; }
   }
-  close(); return html;
+  close();
+  if (fence) renderCode(fence, codeLines.join('\n'));
+  return html;
 }
 
 /* ---------------- Dosya okuma ---------------- */
@@ -248,7 +269,16 @@ async function getWllama() {
 async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat } = {}) {
   let out = '';
   const emit = (t) => { out += t || ''; onToken?.(t); };
-  const done = () => { try { onUsage?.({ prompt: estimateTokens(Array.isArray(messages) ? messages.map((m) => m.content || '').join('\n') : ''), completion: estimateTokens(out) }); } catch {} };
+  const done = async () => {
+    if (!onUsage) return;
+    const input = Array.isArray(messages) ? messages.map((m) => m.content || '').join('\n') : '';
+    try {
+      const [prompt, completion] = await Promise.all([perf.count(input), perf.count(out)]);
+      onUsage({ prompt, completion, engine: perf.state().mode });
+    } catch {
+      try { onUsage({ prompt: estimateTokens(input), completion: estimateTokens(out) }); } catch {}
+    }
+  };
   try {
     if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
     if (engine.kind === 'openai') {
@@ -262,7 +292,7 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     }
     const stream = await engine.wllama.createChatCompletion({ messages, stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
     for await (const chunk of stream) { const d = chunk?.choices?.[0]?.delta?.content; if (d) emit(d); if (signal?.aborted) break; }
-  } finally { done(); }
+  } finally { await done(); }
 }
 
 /* ---------------- Durum ---------------- */
@@ -646,6 +676,13 @@ function buildChatMessages(question) {
   const sys = 'Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca aşağıdaki kaynak parçalarına dayanarak Türkçe cevap ver. Kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1] veya [2][3]. Kaynaklarda cevap yoksa bunu açıkça söyle, uydurma.\n\nKAYNAK PARÇALARI:\n' + ctx;
   return { messages: [{ role: 'system', content: sys + extra }, ...hist, { role: 'user', content: question }], cites };
 }
+async function fitSystem(messages) {
+  const sys = messages.find((m) => m.role === 'system');
+  if (!sys) return messages;
+  const budget = Math.max(512, Math.round(engine.nctx * 0.45));
+  const content = await perf.compact(sys.content, budget);
+  return content === sys.content ? messages : messages.map((m) => (m === sys ? { ...m, content } : m));
+}
 function demoAnswer(cites) {
   if (!cites.length) return 'Demo kipi: model yüklü değil. Gerçek cevap için üstten bir model yükle.';
   return 'Demo kipi — gerçek model yüklü değil. Sorunla en çok eşleşen kaynak parçaları:\n\n' + cites.slice(0, 3).map((c) => `- ${c.text.replace(/\s+/g, ' ').slice(0, 220)}… [${c.n}]`).join('\n');
@@ -654,8 +691,9 @@ function demoAnswer(cites) {
 async function ask(question, { reply: rq, atts } = {}) {
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
   const { messages, cites } = buildChatMessages(full);
+  const fitted = await fitSystem(messages);
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '';
-  await run({ userText: question, messages, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
+  await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
 }
 
 const STUDIO = [
@@ -686,17 +724,35 @@ document.addEventListener('click', (e) => { const c = e.target.closest('.cite-ch
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('cite-chip')) { e.preventDefault(); showCite(e.target); } });
 function showCite(c) {
   const idx = [...$('#msgs').children].indexOf(c.closest('.msg')); const m = chat[idx]; const ci = m?.cites?.find((x) => x.n === +c.dataset.n);
-  if (!ci) return; $('#citeTitle').textContent = `[${ci.n}] ${ci.title}`; $('#citeBody').textContent = ci.text; $('#citeDlg').showModal();
+  if (!ci) return;
+  const src = sources.find((s) => s.title === ci.title && s.text === ci.text);
+  const body = $('#citeBody');
+  $('#citeTitle').textContent = `[${ci.n}] ${ci.title}`;
+  if (src?.lang) body.innerHTML = codeHtml(ci.text, src.lang, src.title);
+  else body.textContent = ci.text;
+  $('#citeDlg').showModal();
 }
 
 /* ---------------- Kaynak ekleme ---------------- */
-async function addSource(title, text, kind) {
+async function addSource(title, text, kind, lang) {
   text = text.replace(/\u0000/g, '').trim(); if (!text) { toast(`"${title}" içinde okunabilir metin bulunamadı.`); return; }
-  if (!nb) return; const s = { id: uid(), nbId: nb.id, title, text, kind, enabled: true, addedAt: Date.now() }; sources.push(s); await DB.put('sources', s); renderSources(); touchNb();
+  if (!nb) return;
+  const language = typeof lang === 'string' ? LANGUAGES.find((l) => l.id === lang || l.ext.includes(lang)) || detectLanguage(title, text) : lang || detectLanguage(title, text);
+  const s = { id: uid(), nbId: nb.id, title, text, kind: kind || language?.label || 'Dosya', lang: language?.id || '', enabled: true, addedAt: Date.now() };
+  sources.push(s); await DB.put('sources', s); renderSources(); touchNb();
 }
 $('#addFile').onclick = () => $('#srcDlg').showModal();
 async function ingestFiles(files) {
-  for (const f of files) { try { toast(`${f.name} okunuyor…`); await addSource(f.name, await readFile(f), /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : 'Dosya'); toast(''); } catch (err) { toast(`${f.name} okunamadı: ${err.message || err}`); } }
+  for (const f of files) {
+    try {
+      toast(`${f.name} okunuyor…`);
+      const text = await readFile(f);
+      const language = detectLanguage(f.name, text);
+      const kind = /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : language?.label || 'Dosya';
+      await addSource(f.name, text, kind, language?.id);
+      toast(language ? `${f.name} eklendi · ${language.label}` : '');
+    } catch (err) { toast(`${f.name} okunamadı: ${err.message || err}`); }
+  }
 }
 $('#fileInput').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; await ingestFiles(files); };
 let noteMode = false;
@@ -1206,7 +1262,8 @@ const CK = 'defter_cookie_ok_v1';
 /* ---------------- Başlangıç ---------------- */
 (async () => {
   mountUsageHome('#usageHome', usage, { onOpenModel: () => $('#modelDlg').showModal(), toast });
-  mountRamPanel('#ramPanel', { getEngine: () => engine, onOpenModel: () => $('#modelDlg').showModal() });
+  perf.probe();
+  mountRamPanel('#ramPanel', { getEngine: () => engine, perf, onOpenModel: () => $('#modelDlg').showModal() });
   notebooks = await DB.all('notebooks');
   
   if (params.has('demo')) { engine.kind = 'demo'; setModelUi('ok', 'Demo kipi (model yok)'); }
@@ -1232,9 +1289,9 @@ async function importAll(o) {
   notebooks = await DB.all('notebooks'); goHome(); return n;
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
-async function addSourceExt(title, text, kind) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind); }
+async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind, lang); }
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { agent, agentOn, syncAgentBtn: () => syncAgentBtn(), chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens } };
+window.defterApp = { agent, agentOn, syncAgentBtn: () => syncAgentBtn(), chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

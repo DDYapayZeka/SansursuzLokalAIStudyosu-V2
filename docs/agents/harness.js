@@ -30,6 +30,25 @@ export function createHarnesses(options = {}) {
   });
 
   register({
+    id: 'rust',
+    label: 'Rust hızlandırma (opsiyonel)',
+    offline: false,
+    available: async () => !!(await detect()).rust,
+    complete: async () => { throw new Error('Rust hızlandırma motoru model çalıştırmaz.'); },
+    fetchApi: async (path, init) => {
+      if (!fetchImpl) throw new Error('Bu ortamda fetch yok.');
+      const res = await fetchImpl(path, init);
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json()).error || ''; } catch {}
+        throw new Error(detail || `Rust perf yanıtı: HTTP ${res.status}`);
+      }
+      const type = res.headers?.get?.('content-type') || '';
+      return /json/i.test(type) ? res.json() : res.text();
+    },
+  });
+
+  register({
     id: 'server',
     label: 'Yerel Class sunucusu',
     offline: false,
@@ -70,11 +89,24 @@ export function createHarnesses(options = {}) {
     finally { clearTimeout(timer); }
   };
 
+  const probePerf = async () => {
+    if (!fetchImpl) return false;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeout);
+    try {
+      const res = await fetchImpl('/api/perf/health', { signal: ctl.signal });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => ({}));
+      return !!data?.ok;
+    } catch { return false; }
+    finally { clearTimeout(timer); }
+  };
+
   const detect = async (force = false) => {
     if (cache && !force && now() - cache.at < 5 * 60 * 1000) return cache.result;
     const llm = await Promise.resolve(adapters.get('llm').available());
-    const server = await probe();
-    cache = { at: now(), result: { browser: true, llm, server } };
+    const [server, rust] = await Promise.all([probe(), probePerf()]);
+    cache = { at: now(), result: { browser: true, llm, server, rust } };
     return cache.result;
   };
 
@@ -89,7 +121,7 @@ export function createHarnesses(options = {}) {
       const adapter = adapters.get(id);
       if (!adapter || !state[id]) continue;
       if (capability === 'llm' && id !== 'llm' && id !== 'server') continue;
-      if (capability === 'api' && id !== 'server') continue;
+      if (capability === 'api' && id !== 'server' && id !== 'rust') continue;
       if (capability === 'tools' && id === 'llm') continue;
       return adapter;
     }

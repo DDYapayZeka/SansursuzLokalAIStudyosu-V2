@@ -1,0 +1,7 @@
+[package]
+name = "class-perf"
+version = "0.1.0"
+edition = "2021"
+description = "Optional loopback performance helper for the Class browser studio"
+
+[dependencies]
