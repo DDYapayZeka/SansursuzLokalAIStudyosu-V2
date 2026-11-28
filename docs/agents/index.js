@@ -4,7 +4,6 @@ import { createHarnesses } from './harness.js';
 import { createStore } from './store.js';
 import { registerCoreTools, createTools } from './tools.js';
 import { uid } from './util.js';
-import { createUI } from './ui.js';
 
 const LABELS = {
   queued: 'Sırada', running: 'Çalışıyor', awaiting_review: 'Onay bekliyor', needs_revision: 'Düzeltme gerekli',
@@ -49,8 +48,7 @@ async function boot() {
   const audit = createAudit(store);
   const harnesses = createHarnesses({ bridge });
   const tools = registerCoreTools(createTools());
-  let ui = null;
-  const agents = createAgents({ store, audit, harnesses, tools, bridge, onJob: (job) => ui?.updateJob(job) });
+  const agents = createAgents({ store, audit, harnesses, tools, bridge });
   agents.registerBuiltins();
 
   const present = async (job) => {
@@ -100,7 +98,8 @@ async function boot() {
         via: 'Ajan',
         label: `${match.name} çalışıyor…`,
         run: async (set) => {
-          const job = await agents.run(match, { ...options, onJob: (j) => set(progress(j)) });
+          let job = await agents.run(match, { ...options, onJob: (j) => set(progress(j)) });
+          if (job?.status === 'awaiting_review') job = await agents.review(job.id, 'accept', 'otomatik');
           set(progress(job));
           return present(job);
         },
@@ -110,12 +109,9 @@ async function boot() {
       return null;
     } finally {
       running = false;
-      ui?.updateJob();
     }
   };
 
-  ui = createUI({ agents, bridge, harnesses, store, toast: bridge.toast });
-  ui.attach();
   globalThis.defterAgents = {
     match: (text, opts) => agents.match(text, opts),
     run,
@@ -130,7 +126,6 @@ async function boot() {
     verifyAudit: () => agents.verifyAudit(),
     exportData: () => agents.exportData(),
     importData: (data) => agents.importData(data),
-    open: () => ui.open(),
     store, audit, agents,
   };
   document.dispatchEvent(new Event('defter-agents-ready'));

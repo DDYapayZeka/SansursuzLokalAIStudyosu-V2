@@ -50,9 +50,9 @@ Sohbete doğal dilde yazman yeterli:
 | `bunu seslendir` | Seslendirme ajanı | Tarayıcının yerel konuşma motorunu kullanır |
 | `sesi yazıya dök` | Yazıya dökme ajanı | Yerel Whisper sunucusu gerektirir |
 
-Sağ üstteki `AJ` düğmesi Ajanlar panelini açar. Oradan motorları, eklentileri, işleri, kabul kriterlerini, denetim kayıtlarını ve yedek alma/içe aktarmayı yönetebilirsin.
+Ajan katmanı arayüz düğmesi olmadan çalışır: tablodaki ifadeleri sohbete yazdığında ilgili ajan kendiliğinden devreye girer, işi yapar ve sonucu aynı sohbete koyar. Motorlar, eklentiler, işler, kabul kriterleri, denetim kayıtları ve yedekler `window.defterAgents` üzerinden yönetilebilir.
 
-Ajan işleri şu durumlardan geçer: `queued` → `running` → `awaiting_review` / `needs_revision` → `done` / `rejected`. Hata ve iptal durumları da kaydedilir. Onay bekleyen işler için panelden Onayla, Reddet veya Yeniden dene seçenekleri vardır.
+Ajan işleri şu durumlardan geçer: `queued` → `running` → `awaiting_review` / `needs_revision` → `done` / `rejected`. Hata ve iptal durumları da kaydedilir. Onay gerektiren işler otomatik kabul edilir; elle karar için `window.defterAgents.review()` kullanılabilir.
 
 Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde tahmini girdi/çıktı token sayısını gösterir. Sağdaki **Stüdyo** panelindeki **RAM kullanımı** kartı tarayıcının ölçebildiği sayfa/JS yığını belleğini ve cihaz RAM bilgisini canlı gösterir.
 
@@ -69,7 +69,7 @@ Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde
 | `tools.js` | Dönüştürme, görsel, özet, quiz, web, ses ve onay araçları |
 | `plugins.js` | Doğal dil tetikleyicileri ve iş akışları |
 | `core.js` | Job queue, DAG akışı, iptal, kabul kriterleri, onay ve yedekleme |
-| `ui.js` | Ajanlar paneli ve iş kartları |
+| `index.js` | Sessiz bootstrap; eşleşen emirleri otomatik çalıştırır |
 | `index.js` | Bootstrap ve `window.defterAgents` API'si |
 
 Yeni bir eklenti eklemek için:
