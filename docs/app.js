@@ -7,6 +7,7 @@ import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { sheetize, phone } from './sheet.js';
+import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Stüdyo simgeleri: Görsel / Ses şeridiyle aynı çizgi stili */
@@ -100,6 +101,8 @@ const DB = (() => {
     set: (k, value) => tx('kv', 'readwrite', (st) => st.put({ key: k, value })),
   };
 })();
+
+const usage = createUsage(DB);
 
 /* ---------------- Metin işleme / arama ---------------- */
 const STOP = new Set('ve veya ile için bir bu şu o da de mi mı mu mü ne nasıl neden hangi gibi daha çok en ki ise ama fakat ya the of and to in is a an'.split(' '));
@@ -239,19 +242,24 @@ async function getWllama() {
   return engine.wllama;
 }
 
-async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, demo, responseFormat }) {
-  if (engine.kind === 'server') return streamSSE('/api/llm/chat', {}, { messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken });
-  if (engine.kind === 'openai') {
-    const base = CFG.api.base.replace(/\/+$/, '');
-    return streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: CFG.api.model || undefined, messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken });
-  }
-  if (engine.kind === 'demo') {
-    const text = demo || 'Demo kipi: model yüklü değil.';
-    for (let i = 0; i < text.length; i += 6) { if (signal?.aborted) break; onToken(text.slice(i, i + 6)); await new Promise((r) => setTimeout(r, 12)); }
-    return;
-  }
-  const stream = await engine.wllama.createChatCompletion({ messages, stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
-  for await (const chunk of stream) { const d = chunk?.choices?.[0]?.delta?.content; if (d) onToken(d); if (signal?.aborted) break; }
+async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat } = {}) {
+  let out = '';
+  const emit = (t) => { out += t || ''; onToken?.(t); };
+  const done = () => { try { onUsage?.({ prompt: estimateTokens(Array.isArray(messages) ? messages.map((m) => m.content || '').join('\n') : ''), completion: estimateTokens(out) }); } catch {} };
+  try {
+    if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
+    if (engine.kind === 'openai') {
+      const base = CFG.api.base.replace(/\/+$/, '');
+      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: CFG.api.model || undefined, messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
+    }
+    if (engine.kind === 'demo') {
+      const text = demo || 'Demo kipi: model yüklü değil.';
+      for (let i = 0; i < text.length; i += 6) { if (signal?.aborted) break; emit(text.slice(i, i + 6)); await new Promise((r) => setTimeout(r, 12)); }
+      return;
+    }
+    const stream = await engine.wllama.createChatCompletion({ messages, stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
+    for await (const chunk of stream) { const d = chunk?.choices?.[0]?.delta?.content; if (d) emit(d); if (signal?.aborted) break; }
+  } finally { done(); }
 }
 
 /* ---------------- Durum ---------------- */
@@ -583,7 +591,7 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
     paint();
   }, 1000);
   try {
-    await chatStream(messages, { maxTokens, signal: abortCtl.signal, demo, onToken: (t) => { lastTokenAt = Date.now(); status = ''; reply.text += t; paint(); } });
+    await chatStream(messages, { maxTokens, signal: abortCtl.signal, demo, onToken: (t) => { lastTokenAt = Date.now(); status = ''; reply.text += t; paint(); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
   } catch (e) {
     reply.err = true;
@@ -1143,6 +1151,8 @@ const CK = 'defter_cookie_ok_v1';
 
 /* ---------------- Başlangıç ---------------- */
 (async () => {
+  mountUsageHome('#usageHome', usage, { onOpenModel: () => $('#modelDlg').showModal(), toast });
+  mountRamPanel('#ramPanel', { getEngine: () => engine, onOpenModel: () => $('#modelDlg').showModal() });
   notebooks = await DB.all('notebooks');
   
   if (params.has('demo')) { engine.kind = 'demo'; setModelUi('ok', 'Demo kipi (model yok)'); }
@@ -1167,10 +1177,10 @@ async function importAll(o) {
   let n = 0; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) for (const v of o[s] || []) { await DB.put(s, v); n++; }
   notebooks = await DB.all('notebooks'); goHome(); return n;
 }
-async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; } }); return t; }
+async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 async function addSourceExt(title, text, kind) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind); }
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal() };
+window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens } };
 document.dispatchEvent(new Event('defter-ready'));

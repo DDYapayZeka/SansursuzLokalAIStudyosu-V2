@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Class</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=57">
+<link rel="stylesheet" href="style.css?v=58">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -47,6 +47,7 @@
   </div>
   <div class="homeIn">
     <div class="hRow"><h1 id="homeTitle">Son kullanılan not defterleri</h1><button class="ib" id="sortBtn" aria-haspopup="menu" aria-label="Sırala" title="Sırala" data-ic="sort"></button></div>
+    <div id="usageHome"></div>
     <button class="newPill" id="newPill"><i data-ic="plus"></i><span>Yeni not defteri</span></button>
     <div class="nbGrid" id="nbGrid"></div>
     <p class="muted empty" id="nbEmpty" hidden>Henüz not defterin yok. “Yeni not defteri” ile başla.</p>
@@ -116,6 +117,7 @@
   <!-- STÜDYO (+ NOTLAR bölümü) -->
   <section class="panel" id="panelStudio" aria-label="Stüdyo">
     <div class="ph"><h2>Stüdyo</h2></div>
+    <div id="ramPanel"></div>
     <div class="hbStrip" id="hbStrip" aria-label="Stüdyolar"></div>
     <div class="genBar" id="genBar" hidden><span class="spin" aria-hidden="true"></span><span id="genText" role="status"></span><button class="btn sm" id="genStop" type="button">Durdur</button></div>
     <div class="grid" id="studioBtns"></div>
@@ -235,20 +237,20 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=57"></script>
-<script type="module" src="agents/index.js?v=57"></script>
-<script type="module" src="nav.js?v=57"></script>
-<script type="module" src="shell.js?v=57"></script>
-<script type="module" src="search.js?v=57"></script>
-<script type="module" src="plus.js?v=57"></script>
-<script type="module" src="authors.js?v=57"></script>
-<script type="module" src="translate.js?v=57"></script>
-<script type="module" src="hero.js?v=57"></script>
-<script type="module" src="contact.js?v=57"></script>
-<script type="module" src="hub.js?v=57"></script>
-<script type="module" src="dock.js?v=57"></script>
-<script type="module" src="slide.js?v=57"></script>
-<script type="module" src="settings.js?v=57"></script>
-<script type="module" src="reveal.js?v=57"></script>
+<script type="module" src="app.js?v=58"></script>
+<script type="module" src="agents/index.js?v=58"></script>
+<script type="module" src="nav.js?v=58"></script>
+<script type="module" src="shell.js?v=58"></script>
+<script type="module" src="search.js?v=58"></script>
+<script type="module" src="plus.js?v=58"></script>
+<script type="module" src="authors.js?v=58"></script>
+<script type="module" src="translate.js?v=58"></script>
+<script type="module" src="hero.js?v=58"></script>
+<script type="module" src="contact.js?v=58"></script>
+<script type="module" src="hub.js?v=58"></script>
+<script type="module" src="dock.js?v=58"></script>
+<script type="module" src="slide.js?v=58"></script>
+<script type="module" src="settings.js?v=58"></script>
+<script type="module" src="reveal.js?v=58"></script>
 </body>
 </html>

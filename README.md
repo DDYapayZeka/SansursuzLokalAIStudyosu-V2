@@ -54,6 +54,8 @@ Sağ üstteki `AJ` düğmesi Ajanlar panelini açar. Oradan motorları, eklentil
 
 Ajan işleri şu durumlardan geçer: `queued` → `running` → `awaiting_review` / `needs_revision` → `done` / `rejected`. Hata ve iptal durumları da kaydedilir. Onay bekleyen işler için panelden Onayla, Reddet veya Yeniden dene seçenekleri vardır.
 
+Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde tahmini girdi/çıktı token sayısını gösterir. Sağdaki **Stüdyo** panelindeki **RAM kullanımı** kartı tarayıcının ölçebildiği sayfa/JS yığını belleğini ve cihaz RAM bilgisini canlı gösterir.
+
 ## Ajan altyapısı
 
 `docs/agents/` klasörü bağımsız bir tarayıcı içi motor katmanıdır:
