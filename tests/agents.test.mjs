@@ -75,6 +75,32 @@ test('harness çevrimdışı tarayıcıyı, model yoksa LLM sunmaz', async () =>
   assert.equal(described[0].offline, true);
 });
 
+test('harness Rust perf servisini algılar ve API adaptörünü sunar', async () => {
+  const fetchImpl = async (url) => {
+    if (url === '/api/health') return { ok: false, status: 503, json: async () => ({}) };
+    if (url === '/api/perf/health') return { ok: true, status: 200, json: async () => ({ ok: true, engine: 'class-rust-perf' }) };
+    throw new Error(`Beklenmeyen yol: ${url}`);
+  };
+  const h = createHarnesses({ bridge: bridge(), fetchImpl });
+  const state = await h.detect(true);
+  assert.equal(state.server, false);
+  assert.equal(state.rust, true);
+  assert.equal((await h.pick('rust', 'api'))?.id, 'rust');
+  assert.ok((await h.describe()).some((a) => a.id === 'rust'));
+});
+
+test('perf araçları Rust olmadan da çalışır', async () => {
+  const { tools, harnesses } = setup();
+  const ctx = { harnesses };
+  const tokens = await tools.run('perf.tokenize', { text: 'güneş enerjisi' }, ctx);
+  assert.equal(tokens.content.engine, 'js');
+  assert.ok(tokens.content.tokens > 0);
+  const compacted = await tools.run('perf.compact', { text: 'Birinci paragraf. İkinci paragraf.', maxTokens: 10 }, ctx);
+  assert.match(compacted.content, /Birinci/);
+  const hits = await tools.run('perf.search', { query: 'güneş', items: [{ id: '1', title: 'Enerji', text: 'Güneş enerjisi temizdir.' }], limit: 3 }, ctx);
+  assert.equal(hits.content.results[0].id, '1');
+});
+
 test('görsel ajanı model ve sunucu olmadan poster üretir', async () => {
   const { agents } = setup();
   assert.equal(agents.match('gün batımında kağıt kayık görseli üret')?.pluginId, 'image.generate');
@@ -97,6 +123,17 @@ test('dosya dönüştürme ajanı eklenen CSV dosyasını JSON yapar', async () 
   assert.equal(job.artifacts[0].mime, 'application/json');
   assert.equal(JSON.parse(job.artifacts[0].content)[1].ad, 'Ali');
   assert.equal((await audit.verify()).ok, true);
+});
+
+test('kod inceleme ajanı Python dosyasını tanır', async () => {
+  const { agents } = setup();
+  const file = { name: 'topla.py', type: 'text/x-python', size: 40, text: async () => 'def topla(a, b):\n    return a + b\n' };
+  const match = agents.match('kodunu incele', { files: [file] });
+  assert.equal(match?.pluginId, 'code.review');
+  const job = await agents.run(match, { text: 'kodunu incele', files: [file] });
+  assert.equal(job.status, 'awaiting_review');
+  assert.equal(job.artifacts[0].content.language, 'Python');
+  assert.ok(job.artifacts[0].content.declarations.some((d) => d.includes('def topla')));
 });
 
 test('yedek dışa/içe aktarma işleri ve olayları taşır', async () => {

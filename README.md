@@ -32,7 +32,8 @@ Sonra tarayıcıdan `http://localhost:1420` adresini aç. GitHub Pages üzerinde
 ### Not defteri ve sohbet
 
 - PDF, metin, Markdown, CSV, HTML, JSON, Word, PowerPoint, Excel, EPUB ve daha fazlasını kaynak olarak ekle.
-- Kaynakları seç/seçme, sohbette alıntılarla cevap al.
+- Ruby, Python, Java, JavaScript ve Go kaynak dosyalarını dil etiketiyle ekle; arama bunları sınıf/fonksiyon sınırlarına göre böler.
+- Kaynakları seç/seçme, sohbette alıntılarla cevap al; kod alıntıları renklendirilmiş blok olarak açılır.
 - Özet, ana fikirler, SSS, çalışma rehberi, zihin haritası, bilgi kartları, podcast ve quiz üret.
 - Mesajlara tepki ver, yanıtla, sabitle, ara, sesli oku ve `.md` olarak dışa aktar.
 
@@ -43,7 +44,8 @@ Sohbete doğal dilde yazman yeterli:
 | Yazdığın şey | Çalışan ajan | Çevrimdışı davranış |
 | :--- | :--- | :--- |
 | `görsel üret`, `kayık resmi çiz` | Görsel ajanı | Yerel SD sunucusu yoksa SVG poster motoru çalışır |
-| `dosya dönüştür` ve bir dosya ekle | Dosya dönüştürme ajanı | CSV/JSON, JSON/Markdown, HTML/metin, görsel biçimleri tarayıcıda dönüşür |
+| `dosya dönüştür` ve bir dosya ekle | Dosya dönüştürme ajanı | CSV/JSON, JSON/Markdown, HTML/metin, kod dosyaları ve görsel biçimleri tarayıcıda dönüşür |
+| `kodunu incele`, `kod analizi` | Kod inceleme ajanı | Ruby, Python, Java, JavaScript ve Go için satır/tanım istatistiği çıkarır |
 | `kaynaklardan özet çıkar` | Özet ajanı | Model yoksa metinden çıkarımsal özet üretir |
 | `quiz hazırla` | Quiz ajanı | Kaynaklardan çoktan seçmeli sorular üretir |
 | `web'de ara` | Araştırma ajanı | Internet yoksa yalnızca yerel kaynaklarda arar |
@@ -55,6 +57,12 @@ Ajan katmanı arayüz düğmesi olmadan çalışır: tablodaki ifadeleri sohbete
 Ajan işleri şu durumlardan geçer: `queued` → `running` → `awaiting_review` / `needs_revision` → `done` / `rejected`. Hata ve iptal durumları da kaydedilir. Onay gerektiren işler otomatik kabul edilir; elle karar için `window.defterAgents.review()` kullanılabilir.
 
 Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde tahmini girdi/çıktı token sayısını gösterir. Sağdaki **Stüdyo** panelindeki **RAM kullanımı** kartı tarayıcının ölçebildiği sayfa/JS yığını belleğini ve cihaz RAM bilgisini canlı gösterir.
+
+## Kod dosyası desteği
+
+`docs/code.js` Ruby (`.rb`, `.rake`, `.gemspec`), Python (`.py`, `.pyw`), Java (`.java`), JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.tsx`) ve Go (`.go`) dosyalarını tanır. Dosya eklendiğinde kaynak listesinde dil etiketi görünür; arama dizini sınıf, fonksiyon, metod ve paket bildirimlerini parça sınırı olarak kullanır. Sohbette üç backtickli kod blokları da aynı renklendirmeyle gösterilir.
+
+Kod dönüştürme ajanı bu dosyaları sözdizimi vurgulu HTML'ye çevirir; `code.inspect` aracı satır sayısı, karakter sayısı ve bulunan tanımları JSON olarak döndürür. Hiçbiri için derleyici, yorumlayıcı ya da ek paket kurulumu gerekmez.
 
 ## Ajan altyapısı
 
@@ -69,8 +77,7 @@ Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde
 | `tools.js` | Dönüştürme, görsel, özet, quiz, web, ses ve onay araçları |
 | `plugins.js` | Doğal dil tetikleyicileri ve iş akışları |
 | `core.js` | Job queue, DAG akışı, iptal, kabul kriterleri, onay ve yedekleme |
-| `index.js` | Sessiz bootstrap; eşleşen emirleri otomatik çalıştırır |
-| `index.js` | Bootstrap ve `window.defterAgents` API'si |
+| `index.js` | Sessiz bootstrap; eşleşen emirleri otomatik çalıştırır ve `window.defterAgents` API'sini sunar |
 
 Yeni bir eklenti eklemek için:
 
@@ -95,8 +102,24 @@ Kullanılabilir araçları `window.defterAgents.tools()` ile, aktif motorları `
 - `browser`: her zaman var, hiçbir kurulum istemez. Metin dönüşümleri, SVG poster, tarayıcı TTS, IndexedDB ve yerel kaynak araması burada çalışır.
 - `llm`: wllama/WASM, demo veya OpenAI uyumlu API olabilir. wllama/demo çevrimdışıdır; API internet ister.
 - `server`: `GET /api/health` ile algılanır. Varsa `POST /api/llm/chat`, `POST /sdapi/v1/txt2img`, `POST /api/convert/media`, `POST /api/web-search` ve ses servisleri kullanılır.
+- `rust`: `GET /api/perf/health` ile algılanır. Varsa token sayımı, bağlam sıkıştırma ve hızlı kaynak sıralaması bu serviste yapılır; yoksa aynı iş tarayıcıda JavaScript ile yapılır.
 
 Yerel sunucu yoksa bu servisler çağrılmaz; ilgili ajan çevrimdışı yedeğe düşer ya da net bir hata mesajı gösterir.
+
+## Rust hızlandırma (opsiyonel)
+
+Class'ın temel deneyimi kurulum gerektirmez. İstersen `scripts/rust/class-perf` klasöründeki bağımlılıksız Rust servisini çalıştırabilirsin:
+
+```bash
+cd scripts/rust/class-perf
+cargo run --release
+```
+
+Servis yalnızca `127.0.0.1:18080` üzerinde dinler. Node sunucusu `docs/` arayüzüne `GET /api/perf/health`, `POST /api/perf/tokenize`, `POST /api/perf/compact` ve `POST /api/perf/search` yollarını aynı kökenden sunar. Arayüz servisi otomatik algılar; RAM kartında `Rust hazır` yazar. Servis kapalıysa hiçbir şey bozulmaz: token kullanımı, bağlam sıkıştırma ve hızlı arama tarayıcıda çalışmaya devam eder.
+
+Bu katman, [Odysseus](https://github.com/pewdiepie-archdaemon/odysseus-1) projesindeki bağlam bütçeleme ve token muhasebesi fikirlerinden ilham alır; AGPL kaynak kodu kopyalanmaz. Class MIT lisansını korur.
+
+Ajanlar için yeni araçlar: `perf.tokenize`, `perf.compact`, `perf.search`. Sohbette `bağlamı sıkıştır` veya `hızlı ara` dersen ilgili ajan Rust servisi varsa onu, yoksa tarayıcı yedeğini kullanır.
 
 ## Veri ve gizlilik
 
@@ -112,12 +135,15 @@ Yerel sunucu yoksa bu servisler çağrılmaz; ilgili ajan çevrimdışı yedeğe
 class/
 ├── docs/                 # Tarayıcı uygulaması ve PWA
 │   ├── app.js            # Ana uygulama, sohbet ve köprü
+│   ├── perf.js           # Rust/JS hızlandırma adaptörü
+│   ├── code.js           # Ruby/Python/Java/JS/Go algılama ve renklendirme
 │   ├── hub.js            # Yerel stüdyo servisleri
 │   ├── coi-sw.js         # Service worker
 │   └── agents/           # SoduWork esintili ajan altyapısı
 ├── scripts/server/       # Opsiyonel Node.js sunucusu
+├── scripts/rust/         # Opsiyonel bağımlılıksız Rust perf servisi
 ├── scripts/search/       # PDF/DOCX/EPUB vb. metin çıkarma
-├── tests/agents.test.mjs # Ajan motoru testleri
+├── tests/                # Ajan, kullanım, hızlandırma ve kod dili testleri
 ├── linux.sh / mac.sh / windows.bat
 └── README.md
 ```
@@ -130,7 +156,7 @@ Node.js 18 veya üzeri yeterlidir.
 node --test tests/*.test.mjs
 ```
 
-Testler dönüşüm araçlarını, denetim zincirini, adapter tespitini, görsel ajanını, dosya dönüştürme ajanını ve yedek aktarımını kapsar. Tarayıcı kodu ESM modülleridir; `docs/agents/` içinde `npm install` gerekmez.
+Testler dönüşüm araçlarını, denetim zincirini, adapter tespitini, görsel ajanını, dosya dönüştürme ajanını, Rust/JS hızlandırma yedeğini, kod dili algılamayı ve yedek aktarımını kapsar. Tarayıcı kodu ESM modülleridir; `docs/agents/` içinde `npm install` gerekmez.
 
 ## Upstream ile ilişki
 

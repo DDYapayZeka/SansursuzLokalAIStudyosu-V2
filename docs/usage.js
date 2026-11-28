@@ -94,7 +94,7 @@ export function mountUsageHome(root, usage, { onOpenModel, toast } = {}) {
   usage.get().then(paint).catch(() => paint(blank()));
 }
 
-export function mountRamPanel(root, { getEngine, onOpenModel } = {}) {
+export function mountRamPanel(root, { getEngine, perf, onOpenModel } = {}) {
   const host = typeof root === 'string' ? document.querySelector(root) : root;
   if (!host) return () => {};
   host.innerHTML = `<article class="ramCard" aria-label="RAM kullanımı">
@@ -103,9 +103,16 @@ export function mountRamPanel(root, { getEngine, onOpenModel } = {}) {
     <div class="ramTrack" aria-hidden="true"><i id="ramBar"></i></div>
     <div class="ramLine"><span id="ramSource">Ölçüm bekleniyor</span><span id="ramDevice">Cihaz: —</span></div>
     <div class="ramLine"><span id="ramEngine">Model: yok</span><button type="button" id="ramModel">Model</button></div>
+    <div class="ramLine"><span id="ramPerf">Hızlandırma: —</span><span id="ramPerfLatency"></span></div>
   </article>`;
   const val = host.querySelector('#ramVal'), bar = host.querySelector('#ramBar'), source = host.querySelector('#ramSource');
   const device = host.querySelector('#ramDevice'), engineLine = host.querySelector('#ramEngine');
+  const perfLine = host.querySelector('#ramPerf'), perfLatency = host.querySelector('#ramPerfLatency');
+  const paintPerf = (state = {}) => {
+    perfLine.textContent = state.available ? 'Hızlandırma: Rust hazır' : 'Hızlandırma: JS · Rust yok';
+    perfLatency.textContent = state.available && state.latency ? `${state.latency} ms` : '';
+  };
+  const unsubPerf = perf?.subscribe?.(paintPerf);
   host.querySelector('#ramModel').onclick = () => onOpenModel?.();
   let busy = false;
   const measure = async () => {
@@ -133,5 +140,5 @@ export function mountRamPanel(root, { getEngine, onOpenModel } = {}) {
   const timer = setInterval(measure, 4000);
   document.addEventListener('visibilitychange', measure);
   measure();
-  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', measure); };
+  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', measure); unsubPerf?.(); };
 }

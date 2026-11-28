@@ -1,4 +1,8 @@
 import { escapeHtml, extOf, fold, normalizeText, truncate, uid } from './util.js';
+import { createPerf } from '../perf.js';
+import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
+
+const localPerf = createPerf({ fetchImpl: null });
 
 export function createTools() {
   const registry = new Map();
@@ -153,6 +157,28 @@ export function posterSvg(prompt, options = {}) {
   return { type: 'text', mime: 'image/svg+xml', filename: options.filename || 'class-poster.svg', content: svg, size: new TextEncoder().encode(svg).byteLength };
 }
 
+async function readCodeInput(input) {
+  const name = String(input.filename || input.file?.name || '');
+  const fileText = typeof input.file?.text === 'function' ? await input.file.text() : '';
+  const text = String(fileText || input.text || '');
+  const hint = String(input.language || '').toLowerCase();
+  const language = LANGUAGES.find((l) => l.id === hint || l.label.toLowerCase() === hint || l.ext.includes(hint) || l.ext.includes(extOf(name)))
+    || detectLanguage(name, text);
+  return { name, text, language };
+}
+
+async function perfRequest(ctx, path, payload) {
+  const harness = await ctx?.harnesses?.pick?.('rust', 'api');
+  if (!harness) return null;
+  try {
+    return await harness.fetchApi(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch { return null; }
+}
+
 function retrieve(ctx, query, limit = 6) {
   const sources = ctx.bridge?.enabledSources?.() || [];
   const q = new Set(normalizeText(query).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
@@ -188,6 +214,42 @@ export function registerCoreTools(tools) {
     return { type: 'json', mime: 'application/json', filename: 'class-quiz.json', content: makeQuiz(body, Number(input.count) || 5), size: 0 };
   });
 
+  tools.register('perf.tokenize', async (input, ctx) => {
+    const text = String(input.text || '');
+    const data = await perfRequest(ctx, '/api/perf/tokenize', { text });
+    const tokens = data ? Math.round(Number(data.tokens) || 0) : await localPerf.count(text);
+    return { type: 'json', mime: 'application/json', filename: 'class-tokenler.json', content: { tokens, engine: data?.engine || 'js' }, size: 0 };
+  });
+
+  tools.register('perf.compact', async (input, ctx) => {
+    const text = String(input.text || '');
+    const maxTokens = Number(input.maxTokens) || 2048;
+    const data = await perfRequest(ctx, '/api/perf/compact', { text, maxTokens });
+    const output = data && typeof data.text === 'string' ? data.text : await localPerf.compact(text, maxTokens);
+    return artifactText(output, input.filename || 'class-baglam.md', 'text/markdown');
+  });
+
+  tools.register('perf.search', async (input, ctx) => {
+    const query = String(input.query || '');
+    const items = Array.isArray(input.items) ? input.items : retrieve(ctx, query, 8);
+    const data = await perfRequest(ctx, '/api/perf/search', { query, items, limit: Number(input.limit) || 6 });
+    const results = data && Array.isArray(data.results) ? data.results : await localPerf.search(query, items, Number(input.limit) || 6);
+    return { type: 'json', mime: 'application/json', filename: 'class-hizli-aramalar.json', content: { results, engine: data?.engine || 'js' }, size: 0 };
+  });
+
+  tools.register('code.inspect', async (input) => {
+    const { name, text, language } = await readCodeInput(input);
+    const stats = codeStats(text, language);
+    return { type: 'json', mime: 'application/json', filename: (input.filename || name || 'kod').replace(/\.[^.]+$/, '') + '.json', content: { language: language?.label || 'bilinmiyor', ...stats }, size: 0 };
+  });
+
+  tools.register('code.toHtml', async (input) => {
+    const { name, text, language } = await readCodeInput(input);
+    if (!language) throw new Error('Kod dili algılanamadı. Ruby, Python, Java, JavaScript veya Go dosyası ekleyin ya da language belirtin.');
+    const html = `<!doctype html><html lang="tr"><meta charset="utf-8"><title>${escapeHtml(name || language.label)}</title><body>${codeHtml(text, language, name)}</body></html>`;
+    return artifactText(html, (input.filename || name || 'kod').replace(/\.[^.]+$/, '') + '.html', 'text/html');
+  });
+
   tools.register('convert.csvToJson', async (input) => {
     const json = csvToJson(input.text || '');
     return artifactText(JSON.stringify(json, null, 2), input.filename?.replace(/\.csv$/i, '.json') || 'class.json', 'application/json');
@@ -207,7 +269,7 @@ export function registerCoreTools(tools) {
     const name = file.name || 'dosya';
     const ext = extOf(name);
     const target = String(input.target || '').replace(/^\./, '').toLowerCase();
-    const textTypes = ['txt', 'md', 'markdown', 'csv', 'json', 'html', 'htm', 'xml'];
+    const textTypes = ['txt', 'md', 'markdown', 'csv', 'json', 'html', 'htm', 'xml', ...LANGUAGES.flatMap((l) => l.ext)];
     if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext)) return tools.run('image.transcode', { file, mime: target === 'jpg' ? 'image/jpeg' : target && ['png', 'jpeg', 'webp'].includes(target) ? `image/${target}` : 'image/png', max: Number(input.max) || 2048 }, ctx);
     if (['mp3', 'wav', 'm4a', 'flac', 'opus', 'mp4', 'mkv', 'mov', 'webm'].includes(ext)) {
       const fmt = target || (['mp3', 'wav', 'm4a', 'flac', 'opus'].includes(ext) ? 'mp3' : 'mp4');
@@ -221,6 +283,7 @@ export function registerCoreTools(tools) {
       return target === 'csv' ? tools.run('convert.jsonToCsv', { value, filename: name }, ctx) : tools.run('convert.jsonToMarkdown', { value, filename: name }, ctx);
     }
     if (['html', 'htm', 'xml'].includes(ext)) return tools.run('convert.htmlToText', { text: raw, filename: name }, ctx);
+    if (LANGUAGES.some((l) => l.ext.includes(ext))) return tools.run('code.toHtml', { file, text: raw, filename: name }, ctx);
     return tools.run('convert.textToHtml', { text: raw, filename: name, title: name }, ctx);
   });
 

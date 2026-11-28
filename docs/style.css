@@ -1413,3 +1413,10 @@ body{top:0!important}
 .stMedia{display:flex;flex-direction:column;gap:8px;margin-top:4px}.stMedia>summary{cursor:pointer;color:var(--tx);font-weight:600;font-size:13.5px;padding:6px 0}
 .stMedia[open]{display:flex}.stMedia .stIn{margin-top:6px}
 .stTwo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.codeBlock{margin:8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.codeHead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--p2);color:var(--mu);font-size:11.5px}
+.codeHead b{color:var(--ac);font-size:12px;letter-spacing:.02em}
+.codeBlock pre{margin:0;padding:12px;overflow:auto;max-height:420px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
+.codeBlock code{background:none;padding:0;color:var(--tx)}
+.tkStr{color:#a5d6ff}.tkCom{color:var(--mu);font-style:italic}.tkKey{color:#c4b5fd}.tkNum{color:#fbbf24}.tkFn{color:#7dd3fc}
+.cite .codeBlock{margin:0}.cite .codeBlock pre{max-height:none;padding:0;background:none}

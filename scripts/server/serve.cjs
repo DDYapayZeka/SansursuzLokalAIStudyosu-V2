@@ -41,6 +41,7 @@ const PREFERRED_BACKEND_PORT = readPort(process.env.BACKEND_PORT || process.env.
 const PREFERRED_LLM_PORT = readPort(process.env.LLM_PORT, 10086);
 const PREFERRED_SPEECH_PORT = readPort(process.env.SPEECH_PORT, 10088);
 const PREFERRED_TTS_PORT = readPort(process.env.TTS_PORT, 10089);
+const PORT_PERF = readPort(process.env.CLASS_PERF_PORT, 18080);
 let PORT_BACKEND = PREFERRED_BACKEND_PORT;
 let PORT_LLM = PREFERRED_LLM_PORT;
 let PORT_SPEECH = PREFERRED_SPEECH_PORT;
@@ -4923,6 +4924,56 @@ function proxyImageBackendRequest(req, res) {
   req.pipe(proxyReq);
 }
 
+function requestPerfHealth() {
+  return new Promise((resolve) => {
+    const req = http.get({ hostname: "127.0.0.1", port: PORT_PERF, path: "/api/perf/health", timeout: 800 }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { body += chunk; });
+      res.on("end", () => {
+        try { resolve(res.statusCode === 200 ? JSON.parse(body || "{}") : null); }
+        catch (_) { resolve(null); }
+      });
+    });
+    req.setTimeout(800, () => { req.destroy(); resolve(null); });
+    req.on("error", () => resolve(null));
+  });
+}
+
+let perfHealthCache = { at: 0, value: null };
+
+async function getPerfHealth() {
+  if (Date.now() - perfHealthCache.at < 30_000) return perfHealthCache.value;
+  const value = await requestPerfHealth();
+  perfHealthCache = { at: Date.now(), value };
+  return value;
+}
+
+function proxyPerfRequest(req, res) {
+  const headers = { ...req.headers };
+  delete headers.host;
+  headers.host = `127.0.0.1:${PORT_PERF}`;
+  const proxyReq = http.request({
+    hostname: "127.0.0.1",
+    port: PORT_PERF,
+    path: req.url,
+    method: req.method,
+    headers,
+    timeout: 8000,
+  }, (proxyRes) => {
+    res.writeHead(proxyRes.statusCode || 502, {
+      "Content-Type": proxyRes.headers["content-type"] || "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    proxyRes.pipe(res);
+  });
+  proxyReq.on("error", (err) => {
+    json(res, 503, { ok: false, available: false, error: `Rust perf servisi yok: ${err.message}` });
+  });
+  proxyReq.on("timeout", () => proxyReq.destroy(new Error("Rust perf isteği zaman aşımına uğradı")));
+  req.pipe(proxyReq);
+}
+
 function requestHttpsJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
@@ -8279,13 +8330,18 @@ const server = http.createServer(async (req, res) => {
     res.end(); return;
   }
 
+  if (req.url.startsWith("/api/perf/") && ["GET", "POST"].includes(req.method)) {
+    return proxyPerfRequest(req, res);
+  }
+
   if ((req.url.startsWith("/v1/") || req.url.startsWith("/sdapi/")) && ["GET", "POST"].includes(req.method)) {
     return proxyImageBackendRequest(req, res);
   }
   // -- Management API --------------------------------------------------------
   // GET /api/health
   if (req.url === "/api/health" && req.method === "GET") {
-    return json(res, 200, await getHealth());
+    const perf = await getPerfHealth();
+    return json(res, 200, { ...(await getHealth()), perf: perf ? { ok: true, ...perf } : { ok: false, available: false } });
   }
 
   // GET /api/hf-token
