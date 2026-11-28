@@ -569,10 +569,27 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   const reply = { id: uid(), role: 'assistant', text: '', live: true, cites, title, at: Date.now() };
   chat.push(reply); renderChat();
   const node = () => { const n = $(`#msgs .msg[data-mid="${reply.id}"]`); return n?.querySelector('.mBd') || n || el('div'); };
+  let status = 'Düşünüyor…';
+  let lastTokenAt = Date.now();
+  let timedOut = false;
+  let hinted = false;
+  const paint = () => { node().innerHTML = md((status ? `*${status}*\n\n` : '') + reply.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; };
+  const ticker = setInterval(() => {
+    const idle = Math.round((Date.now() - lastTokenAt) / 1000);
+    status = `Düşünüyor… ${idle} sn`;
+    if (idle >= 25 && !hinted) { hinted = true; status += '\n\nİlk sözcük gecikiyor. İşlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük model ya da CPU seçeneğini deneyebilirsin.'; }
+    if (idle >= 180 && !timedOut) { timedOut = true; abortCtl?.abort(); status = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; }
+    paint();
+  }, 1000);
   try {
-    await chatStream(messages, { maxTokens, signal: abortCtl.signal, demo, onToken: (t) => { reply.text += t; node().innerHTML = md(reply.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } });
-    if (!reply.text.trim()) reply.text = '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
-  } catch (e) { reply.err = true; reply.text = `Hata: ${e.message || e}`; }
+    await chatStream(messages, { maxTokens, signal: abortCtl.signal, demo, onToken: (t) => { lastTokenAt = Date.now(); status = ''; reply.text += t; paint(); } });
+    if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
+  } catch (e) {
+    reply.err = true;
+    const msg = String(e?.message || e);
+    reply.text = timedOut ? (reply.text || 'Model yanıt vermedi.') + '\n\nDaha küçük model, CPU modu ya da yerel sunucu dene.' : /abort/i.test(msg) ? 'Yanıt durduruldu.' : `Hata: ${msg}`;
+  }
+  clearInterval(ticker); status = '';
   reply.live = false; busy = false; abortCtl = null;
   $('#send').hidden = false; $('#stop').hidden = true;
   renderChat(); persistChat(); return reply;
@@ -661,11 +678,22 @@ $('#loadBtn').onclick = async () => {
   const preset = PRESETS.find((p) => p.id === document.querySelector('input[name=preset]:checked')?.value);
   { const cap = capabilityNote(); if (cap.blocked) { $('#dlText').textContent = cap.text; return; } }
   btn.disabled = true; $('#dlBar').hidden = false; $('#dlFill').style.width = '0%'; $('#dlText').textContent = 'Hazırlanıyor…'; setModelUi('busy', 'Model yükleniyor…');
+  let downloadedAt = 0;
+  const watch = setInterval(() => {
+    if (!downloadedAt) return;
+    const sec = Math.round((Date.now() - downloadedAt) / 1000);
+    $('#dlText').textContent = sec < 120 ? `İndirildi; model belleğe alınıyor… ${sec} sn` : `Model belleğe alınması uzun sürüyor (${sec} sn). "Kapat" ile çıkıp Demo kipini seçebilir ya da daha küçük model deneyebilirsin.`;
+  }, 5000);
   try {
     try { await navigator.storage?.persist?.(); } catch {}
     if (engine.kind === 'wllama' && engine.wllama) { try { await engine.wllama.exit(); } catch {} engine.wllama = null; engine.kind = 'none'; }
     const w = await getWllama();
-    const opts = { n_ctx: nctx, ...(useGpu ? {} : { n_gpu_layers: 0 }), progressCallback: ({ loaded, total }) => { const pct = total ? Math.round((loaded / total) * 100) : 0; $('#dlFill').style.width = pct + '%'; $('#dlText').textContent = `İndiriliyor… %${pct} (${(loaded / 1e9).toFixed(2)} / ${(total / 1e9).toFixed(2)} GB)`; } };
+    const opts = { n_ctx: nctx, ...(useGpu ? {} : { n_gpu_layers: 0 }), progressCallback: ({ loaded, total }) => {
+      const pct = total ? Math.round((loaded / total) * 100) : 0;
+      if (total && loaded >= total && !downloadedAt) downloadedAt = Date.now();
+      $('#dlFill').style.width = pct + '%';
+      $('#dlText').textContent = downloadedAt ? 'İndirildi; model belleğe alınıyor…' : `İndiriliyor… %${pct} (${(loaded / 1e9).toFixed(2)} / ${(total / 1e9).toFixed(2)} GB)`;
+    } };
     let label;
     if (file) { await w.loadModel([file], opts); label = file.name; }
     else if (url) { await w.loadModelFromUrl(url, opts); label = url.split('/').pop(); }
@@ -674,7 +702,7 @@ $('#loadBtn').onclick = async () => {
     engine.kind = 'wllama'; engine.nctx = nctx; engine.label = label; setModelUi('ok', label); $('#dlText').textContent = 'Hazır.'; $('#modelDlg').close();
     DB.set('lastModel', { label, nctx, useGpu, preset: preset?.id, repo, file: hfile, url });
   } catch (e) { setModelUi(engine.kind === 'wllama' ? 'ok' : '', engine.kind === 'wllama' ? engine.label : 'Model yüklenmedi'); $('#dlText').textContent = /WebAssembly/i.test(String(e && e.message || e)) ? NO_WASM : `Yüklenemedi: ${e.message || e}`; }
-  finally { btn.disabled = false; }
+  finally { clearInterval(watch); btn.disabled = false; }
 };
 
 /* ---------------- Sohbet formu / sekmeler / dışa aktarım ---------------- */
