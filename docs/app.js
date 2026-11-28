@@ -28,6 +28,7 @@ const noteIc = (n) => SIC[NOTE_IC[n.icon]] || SIC.note;
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.flat().forEach((k) => e.append(k)); return e; };
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 const params = new URLSearchParams(location.search);
+const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth <= 900 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
 /* ---------------- Simgeler, açılır menü, tema ---------------- */
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
@@ -195,9 +196,9 @@ const PRESETS = [
   { id: 'q3', name: 'Qwen2.5 3B', note: '≈2 GB · Türkçe için iyi bir başlangıç', repo: 'Qwen/Qwen2.5-3B-Instruct-GGUF', file: 'qwen2.5-3b-instruct-q4_k_m.gguf' },
   { id: 'q7', name: 'Qwen2.5 7B', note: '≈4.7 GB · en akıllısı, 8 GB ekran kartı ister', repo: 'Qwen/Qwen2.5-7B-Instruct-GGUF', file: 'qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf' },
 ];
-const engine = { kind: 'none', wllama: null, label: '', nctx: 4096 };
+const engine = { kind: 'none', wllama: null, label: '', nctx: MOBILE ? 2048 : 4096 };
 /* Ayarlar (Ayarlar panelinden değişir; yalnızca bu tarayıcıda saklanır) */
-const CFG_DEF = { temperature: 0.3, maxTokens: 700, sys: '', enterSend: true, engine: 'wllama', ctx: 8192, api: { base: '', key: '', model: '' } };
+const CFG_DEF = { temperature: 0.3, maxTokens: MOBILE ? 420 : 700, sys: '', enterSend: true, engine: 'wllama', ctx: MOBILE ? 2048 : 8192, api: { base: '', key: '', model: '' } };
 const CFG = (() => { try { const c = JSON.parse(localStorage.getItem('class-cfg') || '{}'); return { ...CFG_DEF, ...c, api: { ...CFG_DEF.api, ...(c.api || {}) } }; } catch { return { ...CFG_DEF }; } })();
 function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)); } catch {} }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
@@ -668,7 +669,7 @@ $('#selAll').onchange = async (e) => { for (const s of sources) { s.enabled = e.
 
 /* ---------------- Model penceresi ---------------- */
 const presetBox = $('#presets');
-PRESETS.forEach((p, i) => presetBox.append(el('label', { className: 'preset' }, el('input', { type: 'radio', name: 'preset', value: p.id, checked: i === 1 }), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.note })))));
+PRESETS.forEach((p, i) => presetBox.append(el('label', { className: 'preset' }, el('input', { type: 'radio', name: 'preset', value: p.id, checked: i === (MOBILE ? 0 : 1) }), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.note })))));
 $('#tuneBtn').onclick = () => $('#modelDlg').showModal();
 $('#dlgCancel').onclick = (e) => { e.preventDefault(); $('#modelDlg').close(); };
 $('#demoBtn').onclick = () => { engine.kind = 'demo'; engine.label = 'Demo'; setModelUi('ok', 'Demo kipi (model yok)'); $('#modelDlg').close(); };
@@ -1145,12 +1146,18 @@ const CK = 'defter_cookie_ok_v1';
   notebooks = await DB.all('notebooks');
   
   if (params.has('demo')) { engine.kind = 'demo'; setModelUi('ok', 'Demo kipi (model yok)'); }
+  if (MOBILE) { $('#nctx').value = '2048'; $('#useGpu').checked = false; }
   const m = location.hash.match(/^#nb-(.+)$/);
   if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); await renderHome(); }
   if (!crossOriginIsolated && !params.has('nocoi')) toast('Not: çok çekirdekli mod için sayfa bir kez yenilenebilir (service worker).');
   const cap = capabilityNote();
+  const mobileNote = MOBILE ? ' Mobilde Qwen2.5 1.5B, 2048 bağlam ve CPU modu önerilir.' : '';
   if (cap.blocked) { $('#dlText').textContent = cap.text; $('#loadBtn').disabled = true; $('#loadBtn').title = 'Bu tarayıcıda WebAssembly kapalı'; }
-  else navigator.storage?.estimate?.().then((e) => { if (e?.quota) $('#dlText').textContent = [cap.text, `Tarayıcı depolama kotası: ≈${(e.quota / 1e9).toFixed(1)} GB`].filter(Boolean).join(' '); });
+  else {
+    const base = [cap.text, mobileNote].filter(Boolean).join(' ');
+    $('#dlText').textContent = base;
+    navigator.storage?.estimate?.().then((e) => { if (e?.quota) $('#dlText').textContent = [base, `Tarayıcı depolama kotası: ≈${(e.quota / 1e9).toFixed(1)} GB`].filter(Boolean).join(' '); });
+  }
 })();
 
 /* kabuk (shell.js) için köprü */
