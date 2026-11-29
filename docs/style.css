@@ -531,7 +531,10 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .qeF{position:fixed;bottom:24px;inset-inline-end:24px;z-index:34;animation:fsIn .3s both}
 .qeF svg{width:18px;height:18px;display:block;stroke-width:1.75;transition:transform .2s ease}
 .qeT,.qeL>*{display:flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--p);color:var(--tx);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.25);cursor:pointer;padding:0}
-:root:not([data-theme="light"]) .qeT,:root:not([data-theme="light"]) .qeL>*{background:#252526;border-color:transparent}
+:root[data-theme="dark"] .qeT,:root[data-theme="dark"] .qeL>*{background:#252526;border-color:transparent}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .qeT,:root:not([data-theme="light"]) .qeL>*{background:#252526;border-color:transparent}}
+:root[data-theme="light"] .qeT,:root[data-theme="light"] .qeL>*{background:#ffffff;color:#1f1f1f;border-color:transparent;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) .qeT,:root:not([data-theme]) .qeL>*{background:#ffffff;color:#1f1f1f;border-color:transparent;box-shadow:0 2px 8px rgba(0,0,0,.08)}}
 .qeT span{display:grid;place-items:center}.qeT:hover,.qeL>*:hover,.qeT:focus-visible,.qeL>*:focus-visible{border-color:var(--ac);color:var(--ac);outline:0}
 .qeL>*{position:absolute;bottom:2px;inset-inline-end:2px;width:32px;height:32px;visibility:hidden;opacity:0;transition:inset .25s,bottom .25s,visibility .25s,opacity .25s;z-index:-1}
 .qeL>*::before{content:attr(title);position:absolute;inset-inline-end:38px;padding:3px 8px;background:var(--p);color:var(--tx);font-size:12.5px;border-radius:12px;border:1px solid var(--line);white-space:nowrap;visibility:hidden;opacity:0;transition:opacity .15s;pointer-events:none}
@@ -1509,7 +1512,7 @@ body.in-nb .qeF,body.in-nb .tTb{display:none!important}
 @media (min-width:901px){
   #panelSources,#panelChat,#panelStudio{border:0;background:var(--p);border-radius:16px;min-width:0;overflow:hidden}
   #panelStudio{overflow-y:auto;padding:14px 14px 112px}
-  .rail{background:var(--bg);border:0}
+  .rail{background:var(--p);border:0}
   /* PC'de Sohbet üst çubuğu: mobil ile aynı temiz yatay Araçlar şeridi */
   #panelChat .chBody{flex-direction:column;gap:8px;min-width:0;max-width:100%}
   #panelChat .chRail{width:100%;max-width:100%;min-width:0;flex-direction:row;align-items:center;gap:6px;padding:2px 0 4px;overflow-x:auto;scrollbar-width:none;box-sizing:border-box}
