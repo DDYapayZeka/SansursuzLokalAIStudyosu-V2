@@ -1097,9 +1097,17 @@ async function renderHome() {
       { icon: 'edit', label: 'Başlığı düzenle', run: () => renameNb(n) },
       { icon: 'pin', label: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: async () => { n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); } },
       '-', { icon: 'trash', label: 'Sil', danger: true, run: () => deleteNb(n) }]); };
-    const card = el('div', { className: 'nbCard', role: 'button', tabIndex: 0, ariaLabel: `${n.title} not defterini aç` },
-      el('span', { className: 'nbIco', textContent: n.icon || '📘' }),
-      el('div', { className: 'nbT' }, el('b', { textContent: n.title }), el('small', { textContent: `${n.pinned ? '📌 ' : ''}${counts[n.id] || 0} kaynak · ${fmtDate(n.updatedAt)}` })), more);
+    const sc = counts[n.id] || 0;
+    const cat = n.pinned ? 'sabit' : 'defter';
+    const card = el('article', { className: 'nbCard nbPost', role: 'button', tabIndex: 0, ariaLabel: `${n.title} not defterini aç` },
+      el('div', { className: 'nbThumb' },
+        el('span', { className: 'nbIco', textContent: n.icon || '📘' }),
+        ...(n.pinned ? [el('span', { className: 'nbPinTag', textContent: 'Sabit' })] : []),
+        more),
+      el('div', { className: 'nbCnt' },
+        el('div', { className: 'nbMeta' }, el('span', { className: 'nbCat', textContent: cat }), el('em', { textContent: '·' }), el('span', { textContent: `${sc} kaynak` })),
+        el('h3', { className: 'nbTitleTxt', textContent: n.title }),
+        el('div', { className: 'nbFoot' }, el('span', { textContent: fmtDate(n.updatedAt) }), el('span', { className: 'nbMoreTxt', textContent: 'Daha' }))));
     card.onclick = () => openNb(n.id);
     card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNb(n.id); } };
     return card;
@@ -1418,20 +1426,28 @@ function fsInit(d) {
   d.addEventListener('click', (e) => { if (e.target === d || e.target.classList.contains('dlg')) d.close(); });
 }
 document.querySelectorAll('dialog.fs').forEach(fsInit);
-/* Telefonda tam ekran pencereler Stüdyo sayfası şablonunda: üstte tutamaç (aşağı çekince kapanır), altta kapat çubuğu */
+/* Hem PC hem mobilde alt pencereler (Arama, İletişim, Ayarlar, Çerez…): üstte sürüklemeli tutamaç + altta kapat çubuğu */
 function fsGrip(d) {
   if (d.querySelector(':scope > .fsGrip')) return;
   const g = el('button', { type: 'button', className: 'fsGrip', title: 'Aşağı çekerek kapat', ariaLabel: 'Aşağı çekerek kapat' }, el('span'));
   g.addEventListener('pointerdown', (e) => {
-    const y0 = e.clientY; let dy = 0; try { g.setPointerCapture(e.pointerId); } catch {} d.classList.add('fsDrag');
-    const mv = (v) => { dy = Math.max(0, v.clientY - y0); d.style.transform = `translateY(${dy}px)`; };
-    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); d.classList.remove('fsDrag'); d.style.transform = ''; if (dy > Math.min(160, d.offsetHeight * 0.25)) d.close(); };
+    if (e.button > 0) return;
+    const y0 = e.clientY, t0 = performance.now(); let dy = 0;
+    try { g.setPointerCapture(e.pointerId); } catch {}
+    d.classList.add('fsDrag');
+    const mv = (v) => { dy = Math.max(0, v.clientY - y0); d.style.transform = `translate3d(0,${dy}px,0)`; };
+    const up = (v) => {
+      g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+      d.classList.remove('fsDrag'); d.style.transform = '';
+      const fast = dy / Math.max(1, performance.now() - t0) > 0.5 && dy > 30;
+      if (v.type === 'pointerup' && (dy > Math.min(160, d.offsetHeight * 0.25) || fast)) d.close();
+    };
     g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
   });
   d.prepend(g);
 }
-document.querySelectorAll('dialog.fs').forEach(fsGrip);
-new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches?.('dialog.fs')) { fsGrip(n); n.querySelector(':scope > .fsBar') || fsInit(n); } }).observe(document.body, { childList: true });
+document.querySelectorAll('dialog.fs, dialog.spot').forEach(fsGrip);
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches?.('dialog.fs, dialog.spot')) { fsGrip(n); if (n.matches('dialog.fs')) n.querySelector(':scope > .fsBar') || fsInit(n); } }).observe(document.body, { childList: true });
 const CK = 'defter_cookie_ok_v1';
 (() => {
   let seen = false; try { seen = localStorage.getItem(CK) === '1'; } catch {}
