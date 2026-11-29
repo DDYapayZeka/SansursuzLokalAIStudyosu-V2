@@ -13,7 +13,7 @@ if (typeof window === 'undefined') {
       self.registration.unregister().then(() => self.clients.matchAll()).then((cs) => cs.forEach((c) => c.navigate(c.url)));
     }
   });
-  const CACHE = 'defter-shell-v8';
+  const CACHE = 'defter-shell-v9';
   /* Chromium ve Firefox'ta COEP "credentialless": başka sitelerin resimleri (yazar avatarları, alt bilgi fotoğrafı,
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */

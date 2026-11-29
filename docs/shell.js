@@ -152,20 +152,30 @@ function navFoot(onClose) {
       { icon: 'vk', label: 'VKontakte', href: 'https://vk.com/negronn' },
       { icon: 'github', label: 'GitHub', href: 'https://github.com/Aleyulala/Class' }]));
 }
-/* Sol çekmece (mobil): PC kenar rayıyla birebir aynı gruplar ve alt bağlantılar */
+/* Sol çekmece (mobil): Saved BloggerDrawer ve PC kenar rayıyla 1:1 aynı */
 function openDrawer() {
   if (drawer) { closeDrawer(); return; }
   const app = A(); if (!app) return; app.closeMenu();
-  const homeBtn = item('home', 'Ana Sayfa', () => app.goHome(), { on: !app.current() });
+  const inNb = Boolean(app.current());
+  const homeBtn = inNb ? item('home', 'Ana Sayfa', () => app.goHome(), { on: false }) : null;
   const renderEntry = (it) => it.href
     ? link(it.icon, it.label, it.href)
     : item(it.icon, it.label, it.run || (() => {}), { on: !!it.on, disabled: !it.run });
+  const searchTrigger = el('button', {
+    type: 'button',
+    className: 'drSearch',
+    title: 'Gelişmiş Arama & Bul Paneli (Ctrl+K)',
+    'aria-label': 'Ara (Ctrl+K)',
+    onclick: () => { closeDrawer(); window.defterSearch?.open(); },
+  }, el('span', { className: 'drSearchIc', innerHTML: ico('search') }), el('span', { textContent: 'Bul... (Ctrl+K)' }));
   drawer = el('div', { className: 'drWrap' },
     el('div', { className: 'drScrim', onclick: closeDrawer }),
     el('aside', { className: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menü' },
+      el('div', { className: 'drHead' }, el('span', { className: 'wm', textContent: 'CLASS' })),
       el('div', { className: 'drBody' },
+        searchTrigger,
         el('ul', { className: 'dwList' },
-          homeBtn,
+          ...(homeBtn ? [homeBtn] : []),
           ...navGroups(app).flatMap((g) => {
             const f = folder(g.id, g.icon, g.title, g.badge || '', g.items.map(renderEntry));
             return g.br ? [f, el('div', { className: 'dwBr' })] : [f];
@@ -173,7 +183,7 @@ function openDrawer() {
       navFoot(closeDrawer)));
   document.body.append(drawer); $('#menuBtn')?.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => drawer?.classList.add('in'));
-  document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem')?.focus(), 60);
+  document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem, .drSearch')?.focus(), 60);
 }
 
 /* ---------- Mobil menü (XML: sec_Mobile_Menu / .mobM .mobC) ---------- */
@@ -245,14 +255,15 @@ function closeFly() { if (!railFly) return; railFly.classList.remove('fly'); rai
 function renderRail() {
   const app = A(); if (!app || !rail) return;
   const open = railOpen(); const fo = FOPEN;
+  const inNb = Boolean(app.current());
   rail.classList.toggle('open', open); document.body.style.setProperty('--railW', open ? '230px' : '75px');
-  const home = el('button', { type: 'button', className: 'rlItem' + (app.current() ? '' : ' on'), title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } },
-    el('span', { className: 'mi', innerHTML: ico('home') || MI.home }), el('span', { className: 'ml', textContent: 'Ana Sayfa' }));
+  const home = inNb ? el('button', { type: 'button', className: 'rlItem', title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } },
+    el('span', { className: 'mi', innerHTML: ico('home') || MI.home }), el('span', { className: 'ml', textContent: 'Ana Sayfa' })) : null;
   const groups = navGroups(app).flatMap((g) => {
     const isOpen = open && fo[g.id] === true;
     const btn = el('button', { type: 'button', className: 'rlItem rlFolder', title: g.title, 'aria-label': g.title, 'aria-expanded': String(isOpen), 'aria-haspopup': open ? null : 'true' },
       el('span', { className: 'mi', innerHTML: ico(g.icon) }), el('span', { className: 'ml', textContent: g.title }), g.badge ? el('span', { className: 'rlBadge', textContent: g.badge }) : '', el('span', { className: 'rlChev', innerHTML: SVG('<path d="m9 6 6 6-6 6"/>') }));
-    const sub = el('div', { className: 'rlSub', role: 'group', 'aria-label': g.title }, el('div', { className: 'rlFlyHead', textContent: g.title }), ...g.items.map(railItem));
+    const sub = el('div', { className: 'rlSub', role: 'group', 'aria-label': g.title }, ...g.items.map(railItem));
     const wrap = el('div', { className: 'rlGroup' + (isOpen ? ' x' : '') }, btn, sub);
     btn.onclick = (e) => {
       e.stopPropagation();
@@ -262,9 +273,9 @@ function renderRail() {
     };
     return g.br ? [wrap, el('div', { className: 'rlBr' })] : [wrap];
   });
-  const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-label': open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-expanded': String(open), onclick: toggleRail },
+  const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Gezinme Menüsü (Genişlet)', 'aria-label': 'Navigation menu', 'aria-expanded': String(open), onclick: toggleRail },
     el('span', { className: 'mi', innerHTML: SVG('<path d="M6 12H18"/><path d="M12 18V6"/>') }), el('span', { className: 'ml', textContent: 'Daralt' }));
-  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, home, ...groups), ...(open ? [navFoot(closeFly)] : []), tog);
+  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, ...(home ? [home] : []), ...groups), ...(open ? [navFoot(closeFly)] : []), tog);
   $('#menuBtn')?.setAttribute('aria-expanded', String(open));
 }
 function toggleRail() { closeFly(); lsSet(RKEY, !railOpen()); renderRail(); }
