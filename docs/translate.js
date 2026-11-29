@@ -54,8 +54,7 @@ function open() {
     el('div', { className: 'popBody popList' }, ...LANGUAGES.map(([code, name]) => el('button', {
       type: 'button', className: 'popItem', role: 'menuitemradio', 'aria-checked': String(code === cur), lang: code, onclick: () => select(code),
     }, el('span', { className: 'popTick', innerHTML: code === cur ? TICK : '' }), el('span', { textContent: name })))));
-  if (window.defterSheet?.phone()) window.defterSheet.sheetize(pop, { close });
-  else { const hb = $('#top')?.getBoundingClientRect().bottom || 58; pop.style.top = Math.round(hb - 2) + 'px'; }
+  if (window.defterSheet?.sheetize) window.defterSheet.sheetize(pop, { close });
   document.body.append(bd, pop);
   btn?.classList.add('is-active'); btn?.setAttribute('aria-expanded', 'true');
   document.addEventListener('keydown', key, true);

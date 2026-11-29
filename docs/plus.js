@@ -50,10 +50,8 @@ function openThemeColors(anchor) {
       b.style.setProperty('--c', hex);
       b.onclick = () => { lsSet('class-theme-color', hex); applyAccent(); closePop(); }; return b;
     }));
-  if (window.defterSheet?.phone()) { window.defterSheet.sheetize(pop, { close: closePop }); pop.querySelector('h4').dataset.drag = '1'; document.body.append(el('div', { className: 'menuScrim tcScrim' })); }
+  if (window.defterSheet?.sheetize) { window.defterSheet.sheetize(pop, { close: closePop }); pop.querySelector('h4').dataset.drag = '1'; document.body.append(el('div', { className: 'menuScrim tcScrim', onclick: closePop })); }
   document.body.append(pop);
-  const r = (anchor || document.body).getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; pop.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top - h - 8)) + 'px';
   document.addEventListener('pointerdown', outPop, true); document.addEventListener('keydown', keyPop, true); pop.tabIndex = -1; pop.focus({ preventScroll: true });
 }
 window.defterTheme = { open: openThemeColors, apply: applyAccent, colors: COLORS, current: curColor };
@@ -160,7 +158,7 @@ const FT = {
 const BLOGGER = '<svg class="ftrB" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.976 24H2.026C.9 24 0 23.1 0 21.976V2.026C0 .9.9 0 2.025 0H22.05C23.1 0 24 .9 24 2.025v19.95C24 23.1 23.1 24 21.976 24zM12 3.975H9c-2.775 0-5.025 2.25-5.025 5.025v6c0 2.774 2.25 5.024 5.025 5.024h6c2.774 0 5.024-2.25 5.024-5.024v-3.975c0-.6-.45-1.05-1.05-1.05H18c-.524 0-.976-.45-.976-.976 0-2.776-2.25-5.026-5.024-5.026zm3.074 12H9c-.525 0-.975-.45-.975-.975s.45-.976.975-.976h6.074c.526 0 .977.45.977.976s-.45.976-.975.976zm-2.55-7.95c.527 0 .976.45.976.975s-.45.975-.975.975h-3.6c-.525 0-.976-.45-.976-.975s.45-.975.975-.975h3.6z"/></svg>';
 const RSS = '<svg class="ftrRss" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5"/></svg>';
 function buildFooter() {
-  const home = $('.homeIn'); if (!home || $('#ftr')) return;
+  const home = $('.homeShell') || $('.homeIn'); if (!home || $('#ftr')) return;
   const L = (t, h, c) => el('a', { href: h, target: '_blank', rel: 'noopener noreferrer', textContent: t, ...(c ? { className: c } : {}) });
   const col = (title, items, extra) => el('div', { className: 'ftrW ftrSec' }, el('h3', { className: 'ftrTt', textContent: title }), el('ul', {}, ...items.map(([t, h]) => el('li', {}, L(t, h)))), ...(extra ? [extra] : []));
   const feed = el('a', { className: 'ftrFeed', href: FT.feed, target: '_blank', rel: 'noopener noreferrer', title: 'Feed', innerHTML: RSS + '<span>Feed</span>' });

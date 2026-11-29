@@ -105,7 +105,7 @@ export async function fetchPage(u) {
 }
 async function firstModel(url, what, ok = (m) => m.installed !== false, signal) { const ms = (await J(url, { signal })).models || []; const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
 
-export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 20, cfg = 7, seed = -1 }, set = () => {}, signal) {
+export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 0, cfg = 0, seed = -1 }, set = () => {}, signal) {
   if (!(await srvOk())) {
     if (!apiCaps().image) await need('Görsel stüdyosu', true);
     set('API’de görsel üretiliyor…'); const m = apiC().m.image; const body = { model: m, prompt, n: 1 }; if (/^dall-e/i.test(m)) body.response_format = 'b64_json';
@@ -114,16 +114,37 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     return { img, text: prompt };
   }
   await need('Görsel stüdyosu');
-  if (!model) { const m = await firstModel('/api/models', 'Görsel', () => true); model = m.filename || m.name; }
-  set('Görsel motoru hazırlanıyor…', 0);
-  await J('/api/restart-backend', { method: 'POST', body: { model, width: w, height: h, steps, cfgScale: cfg, sampler: 'euler_a', backend_type: 'auto', autoSwap: true }, signal });
-  for (let i = 0; i < 300; i++) { const b = await J('/api/backend-status', { signal }); if (b.ready) break; if (b.error) throw new Error(b.error); await sleep(1000, signal); }
-  set('Görsel üretiliyor…', 0); let over = false;
-  const poll = setInterval(async () => { if (signal?.aborted) { over = true; clearInterval(poll); return; } try { const g = await J('/api/generation-progress', { signal }); if (over) return; const p = g.totalSteps ? (g.step / g.totalSteps) * 100 : g.progress; set(g.step ? `Görsel üretiliyor… ${g.step}/${g.totalSteps || steps}` : 'Görsel üretiliyor…', p); } catch {} }, 800);
+  set('Görsel modeli hazırlanıyor…', 2);
+  let over = false;
+  const poll = setInterval(async () => {
+    if (signal?.aborted) { over = true; clearInterval(poll); return; }
+    try {
+      const g = await J('/api/generation-progress', { signal });
+      if (over) return;
+      const tot = g.totalSteps || g.steps || steps;
+      const p = g.progress ?? (tot ? (g.step / tot) * 100 : undefined);
+      if (g.active || g.step) set(g.step ? `Görsel üretiliyor… ${g.step}/${tot || '?'}` : 'Görsel üretiliyor…', p);
+    } catch {}
+  }, 800);
   try {
-    const j = await J('/sdapi/v1/txt2img', { method: 'POST', body: { prompt, negative_prompt: neg, width: w, height: h, steps, cfg_scale: cfg, seed: seed >= 0 ? seed : Math.floor(Math.random() * 1e6), sampler_name: 'euler_a', batch_size: 1 }, signal });
-    const b64 = String(j.images?.[0] || j.data?.[0]?.b64_json || '').replace(/^data:[^;]+;base64,/, ''); if (!b64) throw new Error('Sunucu görsel döndürmedi.');
-    return { img: 'data:image/png;base64,' + b64, text: prompt };
+    const j = await J('/api/images/generate', {
+      method: 'POST',
+      body: {
+        prompt,
+        negative_prompt: neg,
+        model: model || undefined,
+        width: w,
+        height: h,
+        steps: steps > 0 ? steps : undefined,
+        cfg_scale: cfg > 0 ? cfg : undefined,
+        seed,
+      },
+      signal,
+    });
+    const raw = String(j.image || j.images?.[0] || '').trim();
+    if (!raw) throw new Error('Sunucu görsel döndürmedi.');
+    const img = raw.startsWith('data:') ? raw : ('data:image/png;base64,' + raw);
+    return { img, text: prompt };
   } finally { over = true; clearInterval(poll); }
 }
 /* kaynaklardan ya da verilen metinden tek bir İngilizce görsel istemi */
@@ -354,8 +375,9 @@ function pModels() {
     const loadInst = () => J('/api/llm/models').then((j) => {
       const rows = (j.models || []).map((m) => {
         const f = typeof m === 'string' ? m : m.filename || m.name;
-        const use = btn('Kullan', async () => { st.set('Model başlatılıyor…'); try { await J('/api/llm/start', { method: 'POST', body: { model: f, contextSize: A().CFG.ctx } }); for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status'); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200); } A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + f, A().CFG.ctx); st.set('Sohbet artık bu modelle çalışır.', 'ok'); } catch (e) { st.set(e.message, 'err'); } });
-        const del = btn('Sil', async () => { if (!confirm(`${f} silinsin mi?`)) return; try { await J('/api/llm/delete-model', { method: 'POST', body: { filename: f } }); loadInst(); } catch (e) { st.set(e.message, 'err'); } }, 'danger');
+        const isCloud = Boolean(m.isCloud) || String(f).startsWith('cloud:');
+        const use = btn('Kullan', async () => { st.set('Model başlatılıyor…'); try { await J('/api/llm/start', { method: 'POST', body: { model: f, contextSize: A().CFG.ctx } }); for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status'); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200); } A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + (m.displayName || f), A().CFG.ctx); st.set('Sohbet artık bu modelle çalışır.', 'ok'); } catch (e) { st.set(e.message, 'err'); } });
+        const del = isCloud ? null : btn('Sil', async () => { if (!confirm(`${f} silinsin mi?`)) return; try { await J('/api/llm/delete-model', { method: 'POST', body: { filename: f } }); loadInst(); } catch (e) { st.set(e.message, 'err'); } }, 'danger');
         return el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.displayName || f }), el('small', { textContent: m.size || fmtB(m.sizeBytes) || '' })), el('span', { className: 'stBtns' }, use, del));
       });
       inst.replaceChildren(...(rows.length ? rows : [el('p', { className: 'muted', textContent: 'Henüz model yok.' })]));
@@ -365,16 +387,30 @@ function pModels() {
     async function track() {
       if (tracking) return; tracking = true;
       try { for (;;) { const p = await J('/api/download-progress'); if (!p.active && !(p.queue || []).length) { pb.set(null); dl.replaceChildren(); if (p.error) st.set('İndirme hatası: ' + p.error, 'err'); loadInst(); break; } pb.set(p.percent ?? p.progress); dl.replaceChildren(el('span', { textContent: `${p.displayName || p.filename || ''} · %${Math.round(p.percent ?? p.progress ?? 0)} · ${p.speed_mb_s ? p.speed_mb_s + ' MB/s' : p.speed || ''}${(p.queue || []).length ? ` · sırada ${p.queue.length}` : ''}` }), btn('İptal', () => J('/api/cancel-download', { method: 'POST', body: { cancelAll: false } }).catch(() => {}), 'sm')); if (!root.isConnected) break; await sleep(1500); } }
+      catch {}
       finally { tracking = false; }
     }
-    J('/api/llm/recommend?useCase=chat&limit=8').then((j) => { const r = j.recommendations || []; rec.replaceChildren(...(r.length ? r.map((m) => el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.name || m.displayName || m.id || m.filename }), el('small', { textContent: [m.size, m.fit || m.reason || m.note, m.params].filter(Boolean).join(' · ') })), m.url ? btn('İndir', () => download(m.url, m.filename)) : null)) : [el('p', { className: 'muted', textContent: 'Öneri yok.' })])); }).catch(() => rec.replaceChildren(el('p', { className: 'muted', textContent: 'Öneriler alınamadı.' })));
-    const q = input({ type: 'search', placeholder: 'Hugging Face’te GGUF ara (ör. qwen2.5 7b instruct)' });
+    const edgePack = el('div', { className: 'hbList' });
+    J('/api/compatible-models').then((c) => {
+      const ms = c.models || [];
+      edgePack.replaceChildren(...(ms.length ? ms.map((m) => el('div', { className: 'hbItem' },
+        el('span', {}, el('b', { textContent: `${m.domainLabel || m.kind}: ${m.name}` }), el('small', { textContent: [m.approxSize, m.reason].filter(Boolean).join(' · ') })),
+        m.installed ? el('em', { textContent: 'yüklü' }) : btn('İndir', async () => {
+          try {
+            const r = await J('/api/download-default-models', { method: 'POST', body: { models: [m.filename || m.kind] } });
+            st.set(r.message || 'İndirme sıraya alındı.', 'ok');
+            track();
+          } catch (e) { st.set(e.message, 'err'); }
+        }))) : [el('p', { className: 'muted', textContent: 'Model listesi alınamadı.' })]));
+    }).catch(() => {});
+    J('/api/llm/recommend?useCase=chat&limit=8').then((j) => { const r = j.recommendations || []; rec.replaceChildren(...(r.length ? r.map((m) => el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.name || m.displayName || m.id || m.filename }), el('small', { textContent: [m.size || m.approxSize, m.fit || m.reason || m.note, m.params].filter(Boolean).join(' · ') })), m.url ? btn('İndir', () => download(m.url, m.filename)) : null)) : [el('p', { className: 'muted', textContent: 'Öneri yok.' })])); }).catch(() => rec.replaceChildren(el('p', { className: 'muted', textContent: 'Öneriler alınamadı.' })));
+    const q = input({ type: 'search', placeholder: 'Hugging Face’te GGUF ara (ör. gemma 3 1b gguf)' });
     const find = btn('Ara', async () => { find.disabled = true; st.set('Aranıyor…'); try { const j = await J('/api/huggingface/models?query=' + encodeURIComponent(q.value.trim()) + '&page=1'); const ms = j.models || []; res.replaceChildren(...ms.slice(0, 30).map((m) => el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.name || m.filename }), el('small', { textContent: [m.repositoryFilename || m.filename, m.size || fmtB(m.sizeBytes), m.downloads ? m.downloads + ' indirme' : ''].filter(Boolean).join(' · ') })), m.url ? btn('İndir', () => download(m.url, m.filename, { projectorUrl: m.projectorUrl || '', projectorFilename: m.projectorFilename || '' })) : null))); st.set(ms.length ? `${ms.length} sonuç.` : 'Sonuç yok.', ms.length ? 'ok' : ''); } catch (e) { st.set(e.message, 'err'); } finally { find.disabled = false; } }, 'primary');
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') find.click(); });
     J('/api/hardware-specs').then((h) => { const L = { cpu_name: 'İşlemci', cpu_cores_physical: 'Fiziksel çekirdek', cpu_cores_logical: 'Mantıksal çekirdek', ram_total_gb: 'RAM (GB)', gpu_name: 'Ekran kartı', gpu_vram_gb: 'VRAM (GB)', tier: 'Donanım sınıfı' }, T = { low: 'Giriş', mid: 'Orta', high: 'Yüksek' }; const kv = Object.entries(h).filter(([k, v]) => k !== 'ok' && ['string', 'number'].includes(typeof v)).map(([k, v]) => [L[k] || k, k === 'tier' ? T[v] || v : v]).slice(0, 12); hw.replaceChildren(...kv.map(([k, v]) => el('div', {}, el('small', { textContent: k }), el('b', { textContent: String(v) })))); }).catch(() => hw.replaceChildren(el('small', { textContent: 'Donanım bilgisi alınamadı.' })));
     const kindList = async (label, list, dlUrl) => { try { const j = await J(list); const ms = j.models || []; other.append(el('h5', { textContent: label }), ...ms.map((m) => el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.name || m.id || m.filename }), el('small', { textContent: [m.approxSize || m.size, m.language].filter(Boolean).join(' · ') })), m.installed ? el('em', { textContent: 'yüklü' }) : btn('İndir', async () => { try { const r = await J(dlUrl, { method: 'POST', body: { model: m.id || m.filename } }); st.set(r.message || 'İndirme başladı.', 'ok'); track(); } catch (e) { st.set(e.message, 'err'); } })))); } catch {} };
-    loadInst(); track(); kindList('Konuşma (Whisper)', '/api/speech/models', '/api/speech/download-model'); kindList('Seslendirme (TTS)', '/api/tts/models', '/api/tts/download-model');
-    return el('div', {}, sec('Donanım', hw), pb, dl, st, sec('Yüklü metin modelleri', inst), sec('Bu bilgisayar için önerilen', rec), sec('Hugging Face’te ara', el('div', { className: 'hbRow' }, q, find), res), sec('Ses modelleri', other));
+    loadInst(); track(); kindList('Konuşma (Whisper · En Hafif)', '/api/speech/models', '/api/speech/download-model'); kindList('Seslendirme (TTS · En Hafif)', '/api/tts/models', '/api/tts/download-model');
+    return el('div', {}, sec('Donanım', hw), pb, dl, st, sec('Edge Gallery En Hafif Paket (Görsel, Metin, Ses, Video)', edgePack), sec('Yüklü metin modelleri', inst), sec('Önerilen Edge GGUF modelleri', rec), sec('Hugging Face’te ara', el('div', { className: 'hbRow' }, q, find), res), sec('Ses modelleri', other));
   });
   return root;
 }
@@ -390,7 +426,7 @@ function pSystem() {
     const loadClean = () => J('/api/cleanup-candidates').then((j) => { const c = j.candidates || j.items || []; clean.replaceChildren(...(c.length ? c.map((x) => { const cb = el('input', { type: 'checkbox' }); const r = el('label', { className: 'hbRes' }, cb, el('span', {}, el('b', { textContent: x.label || x.name || x.id }), el('small', { textContent: [x.size || x.sizeLabel, x.path || x.reason].filter(Boolean).join(' · ') }))); r._id = x.id; r._cb = cb; return r; }) : [el('p', { className: 'muted', textContent: 'Temizlenecek bir şey yok.' })])); }).catch(() => {});
     loadClean();
     return el('div', {}, st,
-      sec('Güncelleme', el('div', { className: 'stBtns' }, btn('Güncelleme var mı?', async () => { try { const j = await J('/api/updater/check'); upd.replaceChildren(el('p', { textContent: j.message || (j.updateAvailable ? `Yeni sürüm: ${j.latest || ''}` : 'Güncel.') })); if (j.updateAvailable) upd.append(btn('Güncelle', async () => { if (!confirm('Güncelleme uygulansın mı?')) return; try { const r = await J('/api/updater/apply', { method: 'POST', body: {} }); clearServer(); st.set((r.message || 'Uygulandı.') + (r.restartRequired ? '' : ' · sayfayı yenile.'), 'ok'); } catch (e) { st.set(e.message, 'err'); } }, 'primary')); } catch (e) { st.set(e.message, 'err'); } })), upd),
+      sec('Güncelleme', el('div', { className: 'stBtns' }, btn('Güncelleme var mı?', async () => { try { const j = await J('/api/updater/check'); upd.replaceChildren(el('p', { textContent: j.message || (j.updateAvailable ? `Yeni sürüm: ${j.latestVersion || j.latest || ''}` : 'Güncel.') })); if (j.updateAvailable) upd.append(btn('Güncelle', async () => { if (!confirm('Güncelleme uygulansın mı?')) return; try { const r = await J('/api/updater/apply', { method: 'POST', body: {} }); clearServer(); st.set((r.message || 'Uygulandı.') + (r.restartRequired ? '' : ' · sayfayı yenile.'), 'ok'); } catch (e) { st.set(e.message, 'err'); } }, 'primary')); } catch (e) { st.set(e.message, 'err'); } })), upd),
       sec('Hugging Face anahtarı', tok, el('div', { className: 'stBtns' }, btn('Kaydet', async () => { try { await J('/api/hf-token', { method: 'POST', body: { token: tok.value.trim() } }); tok.value = ''; tokState.textContent = 'Kaydedildi (yalnızca bu bilgisayarda).'; } catch (e) { st.set(e.message, 'err'); } }, 'primary'), btn('Sil', async () => { try { await J('/api/hf-token', { method: 'DELETE' }); tokState.textContent = 'Silindi.'; } catch (e) { st.set(e.message, 'err'); } })), tokState),
       sec('Disk temizliği', clean, el('div', { className: 'stBtns' }, btn('Seçilenleri temizle', async () => { const ids = [...clean.querySelectorAll('.hbRes')].filter((r) => r._cb.checked).map((r) => r._id); if (!ids.length) return; try { const j = await J('/api/cleanup', { method: 'POST', body: { ids } }); st.set(j.message || 'Temizlendi.', 'ok'); loadClean(); } catch (e) { st.set(e.message, 'err'); } }, 'danger'))),
       sec('Tanılama', diag));
@@ -428,14 +464,63 @@ function hubDialog() {
 export function openHub(id) {
   let t = id; if (!t) { try { t = localStorage.getItem('class-hub-tab'); } catch {} } if (!PANELS.some((p) => p.id === t)) t = 'image';
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
-  if (window.defterSlide?.openHub(t)) return; /* telefonda kayan modda alttan docker sayfası */
+  if (innerWidth <= 900 && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
+  /* PC'de not defteri açıksa mobil Stüdyo ile aynı şekilde doğrudan Stüdyo paneli içinde açılır */
+  const cols = $('#cols');
+  if (innerWidth > 900 && cols && !cols.hidden && openInlineStudio(t)) return;
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }
-window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
+function openInlineStudio(id) {
+  const strip = $('#hbStrip'), inline = $('#studioInline'), back = $('#studioBack'), head = $('#studioHeading'), cnt = $('#hbCount'), notes = $('#panelNotes');
+  if (!strip || !inline) return false;
+  const p = PANELS.find((x) => x.id === id); if (!p) return false;
+  const pe = panelEl(id);
+  const dlg = $('#hubDlg'); if (dlg?.open && dlg.contains(pe)) dlg.close();
+  inline.replaceChildren(pe);
+  inline.hidden = false;
+  strip.hidden = true;
+  if (notes) notes.hidden = true;
+  if (back) back.hidden = false;
+  if (head) head.textContent = p.title;
+  if (cnt) cnt.hidden = true;
+  try { localStorage.setItem('class-hub-tab', id); } catch {}
+  return true;
+}
+function closeInlineStudio() {
+  const strip = $('#hbStrip'), inline = $('#studioInline'), back = $('#studioBack'), head = $('#studioHeading'), cnt = $('#hbCount'), notes = $('#panelNotes');
+  if (!strip || !inline) return;
+  inline.hidden = true;
+  strip.hidden = false;
+  if (notes) notes.hidden = false;
+  if (back) back.hidden = true;
+  if (head) head.textContent = 'Stüdyo';
+  if (cnt) cnt.hidden = false;
+}
+window.defterHub = { open: openHub, closeInline: closeInlineStudio, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
 
-/* Stüdyo panelinin üstündeki şerit ve kaynak düğmeleri */
+/* Stüdyo paneli: PC'de de mobildeki gibi temiz ikon + başlık + açıklama listesi (.tlList / .tlItem) */
+const PANEL_DESC = {
+  image: 'Edge SD-Turbo / metinden görsel üret',
+  tts: 'Antalia Mini / metni seslendir',
+  stt: 'Whisper Tiny / ses ve videoyu metne dök',
+  music: 'MusicGen Small / müzik ve efekt',
+  video: 'AnimateDiff / metinden kısa video',
+  convert: 'Görsel, PDF, ses, video dönüştür',
+  web: 'Web araması, adresten kaynak ekle',
+  models: 'Google Edge Gallery GGUF modelleri',
+  system: 'Güncelleme, temizlik, anahtarlar',
+};
+const CHEV = sv('<path d="m9 6 6 6-6 6"/>', 16);
 function wire() {
-  const strip = $('#hbStrip'); if (strip && !strip.childElementCount) strip.append(...PANELS.map((p) => el('button', { type: 'button', className: 'hbChip', title: p.title, innerHTML: p.icon, onclick: () => openHub(p.id) }, el('span', { textContent: p.title }))));
+  const strip = $('#hbStrip');
+  if (strip && !strip.childElementCount) {
+    strip.append(...PANELS.map((p) => el('button', { type: 'button', className: 'tlItem', title: p.title, onclick: () => openHub(p.id) },
+      el('span', { className: 'tlIc', innerHTML: p.icon }),
+      el('span', { className: 'tlTx' }, el('b', { textContent: p.title }), el('small', { textContent: PANEL_DESC[p.id] || '' })),
+      el('span', { className: 'tlChev', innerHTML: CHEV }))));
+  }
+  const cnt = $('#hbCount'); if (cnt) cnt.textContent = `${PANELS.length} stüdyo`;
+  $('#studioBack')?.addEventListener('click', closeInlineStudio);
   $('#addWeb')?.addEventListener('click', () => openHub('web'));
   $('#dlgWeb')?.addEventListener('click', () => { $('#srcDlg')?.close(); openHub('web'); });
 }

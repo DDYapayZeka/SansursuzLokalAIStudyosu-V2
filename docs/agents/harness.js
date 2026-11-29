@@ -103,7 +103,8 @@ export function createHarnesses(options = {}) {
   };
 
   const detect = async (force = false) => {
-    if (cache && !force && now() - cache.at < 5 * 60 * 1000) return cache.result;
+    const ttl = cache?.result?.server ? 60 * 1000 : 8 * 1000;
+    if (cache && !force && now() - cache.at < ttl) return cache.result;
     const llm = await Promise.resolve(adapters.get('llm').available());
     const [server, rust] = await Promise.all([probe(), probePerf()]);
     cache = { at: now(), result: { browser: true, llm, server, rust } };

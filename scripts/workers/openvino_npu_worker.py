@@ -93,7 +93,7 @@ def make_handler(state: WorkerState):
             self._json(404, {"ok": False, "error": "Unknown endpoint"})
 
         def do_POST(self) -> None:
-            if self.path != "/generate":
+            if self.path not in ("/generate", "/sdapi/v1/txt2img", "/v1/images/generations"):
                 self._json(404, {"ok": False, "error": "Unknown endpoint"})
                 return
             if not state.ready or state.pipeline is None:
@@ -149,9 +149,10 @@ def make_handler(state: WorkerState):
                 encoded = base64.b64encode(buf.getvalue()).decode("ascii")
                 self._json(200, {
                     "ok": True,
+                    "images": [encoded],
                     "data": [{
                         "b64_json": encoded,
-                        "seed": request.get("seed"),
+                        "seed": generate_args["rng_seed"],
                     }],
                     "generated_size": f"{state.width}x{state.height}",
                     "output_size": f"{width}x{height}",

@@ -74,6 +74,7 @@ if exist "%APP%\tools\python-env\.ddyz-ready.json" (
 powershell -ExecutionPolicy Bypass -File "%~dp0scripts\setup\setup-vcredist.ps1"
 if exist "%CUDA_BACKEND%" goto :launch
 if exist "%VULKAN_BACKEND%" goto :launch
+if exist "%APP%\backend\win\cpu\sd-cpu.exe" goto :launch
 set SETUP_REASON=Yuklu motor dosyasi bulunamadi.
 goto :run_setup
 

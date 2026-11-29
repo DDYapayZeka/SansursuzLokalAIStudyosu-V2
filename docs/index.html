@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Class</title>
+<title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=68">
+<link rel="stylesheet" href="style.css?v=73">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="shortcut icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script src="coi-sw.js?v=68"></script>
+<script src="coi-sw.js?v=69"></script>
 </head>
 <body>
 <header class="top" id="top">
@@ -23,8 +23,15 @@
     <button class="pillBtn" id="filterBtn" aria-haspopup="menu"><span id="filterLabel">Tümü</span><i data-ic="caret"></i></button>
     <input id="nbTitle" class="nbTitle" hidden aria-label="Not defteri başlığı" maxlength="80">
   </div>
+  <div class="headSearchWrap">
+    <button class="headSearchPill" id="headSearchPill" type="button" aria-label="Ara (Ctrl+K)" title="Ara (Ctrl+K)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span class="headSearchTxt">Bul…</span>
+      <kbd class="headSearchKbd">Ctrl K</kbd>
+    </button>
+  </div>
   <div class="tr">
-    <button class="ib" id="searchBtn" aria-label="Not defterlerinde ara" title="Ara" data-ic="search"></button>
+    <button class="ib headSearchMob" id="searchBtn" aria-label="Not defterlerinde ara" title="Ara" data-ic="search"></button>
     <button class="ib" id="newNbBtn" hidden aria-label="Yeni not defteri" title="Yeni not defteri" data-ic="plus"></button>
     <button class="ib" id="shareBtn" hidden aria-label="Sohbeti .md olarak indir" title="Sohbeti indir (.md)" data-ic="share"></button>
     <button class="ib" id="moreBtn" hidden aria-label="Daha fazla" aria-haspopup="menu" title="Daha fazla" data-ic="more"></button>
@@ -44,12 +51,31 @@
     <i data-ic="search"></i><input id="nbSearch" type="search" placeholder="Not defterlerinde ara…" aria-label="Not defterlerinde ara" autocomplete="off">
     <button class="ib sm" id="searchClose" aria-label="Aramayı kapat" data-ic="close"></button>
   </div>
-  <div class="homeIn">
-    <div class="hRow"><h1 id="homeTitle">Son kullanılan not defterleri</h1><button class="ib" id="sortBtn" aria-haspopup="menu" aria-label="Sırala" title="Sırala" data-ic="sort"></button></div>
-    <div id="usageHome"></div>
-    <button class="newPill" id="newPill"><i data-ic="plus"></i><span>Yeni not defteri</span></button>
-    <div class="nbGrid" id="nbGrid"></div>
-    <p class="muted empty" id="nbEmpty" hidden>Henüz not defterin yok. “Yeni not defteri” ile başla.</p>
+  <div class="homeShell">
+    <div class="homeLayout">
+      <div class="homeIn homeMain">
+        <div class="hRow"><h1 id="homeTitle">Son kullanılan not defterleri</h1><button class="ib" id="sortBtn" aria-haspopup="menu" aria-label="Sırala" title="Sırala" data-ic="sort"></button></div>
+        <button class="newPill" id="newPill"><i data-ic="plus"></i><span>Yeni not defteri</span></button>
+        <div class="nbGrid" id="nbGrid"></div>
+        <p class="muted empty" id="nbEmpty" hidden>Henüz not defterin yok. “Yeni not defteri” ile başla.</p>
+      </div>
+      <!-- SAĞ ŞABLON (saved / neg.xml Popüler Post + Blogger yazılar stili + Etiketler) -->
+      <aside class="homeSide" id="homeSide" aria-label="Sistem kapasitesi ve hızlı erişim">
+        <div class="nsWidget">
+          <h2 class="nsWTitle"><svg class="nsWIc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Sistem &amp; Kapasite</span></h2>
+          <div id="ramPanel"></div>
+          <ol class="npList" id="homePopList" aria-label="Son defterler"></ol>
+        </div>
+        <div class="nsWidget">
+          <h2 class="nsWTitle"><svg class="nsWIc" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Etiketler</span></h2>
+          <div class="lbL" id="homeTags"></div>
+        </div>
+        <div class="nsWidget">
+          <h2 class="nsWTitle"><svg class="nsWIc" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9h6M12 9v7"/></svg><span>Token kullanımı</span></h2>
+          <div id="usageHome"></div>
+        </div>
+      </aside>
+    </div>
   </div>
 </section>
 
@@ -107,14 +133,18 @@
     </form>
   </section>
 
-  <!-- STÜDYO (+ NOTLAR bölümü) -->
+  <!-- STÜDYO (+ NOTLAR): Mobildeki temiz Stüdyo düzeniyle birebir uyumlu (PC'de de aynı .tlList / detay görünümü) -->
   <section class="panel" id="panelStudio" aria-label="Stüdyo">
-    <div class="ph"><h2>Stüdyo</h2></div>
-    <div id="ramPanel"></div>
-    <div class="hbStrip" id="hbStrip" aria-label="Stüdyolar"></div>
+    <div class="ph" id="studioHead">
+      <button class="ib sm" id="studioBack" type="button" hidden aria-label="Stüdyo listesine dön" title="Stüdyo listesine dön" data-ic="back"></button>
+      <h2 id="studioHeading">Stüdyo</h2>
+      <span class="muted" id="hbCount">9 stüdyo</span>
+    </div>
     <div class="genBar" id="genBar" hidden><span class="spin" aria-hidden="true"></span><span id="genText" role="status"></span><button class="btn sm" id="genStop" type="button">Durdur</button></div>
-    <div class="grid" id="studioBtns"></div>
-    <!-- NOTLAR: Stüdyo'nun altında kendi başlığıyla ayrı bölüm (bilgisayarda sütunda, telefonda alttan açılan Stüdyo sayfasında) -->
+    <div class="hbStrip tlList" id="hbStrip" aria-label="Stüdyolar"></div>
+    <div class="stInline" id="studioInline" hidden></div>
+    <div class="grid" id="studioBtns" hidden></div>
+    <!-- NOTLAR: sade NotebookLM çıktıları ve notlar -->
     <section class="panel" id="panelNotes" aria-label="Notlar">
       <div class="ph"><h2>Notlar</h2><span class="muted" id="noteCount">0 not</span></div>
       <button class="pillAct" id="addNote2" type="button"><i data-ic="plus"></i><span>Not ekle</span></button>
@@ -230,21 +260,21 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=68"></script>
-<script type="module" src="agents/index.js?v=68"></script>
-<script type="module" src="nav.js?v=68"></script>
-<script type="module" src="shell.js?v=68"></script>
-<script type="module" src="search.js?v=68"></script>
-<script type="module" src="plus.js?v=68"></script>
-<script type="module" src="authors.js?v=68"></script>
-<script type="module" src="translate.js?v=68"></script>
-<script type="module" src="hero.js?v=68"></script>
-<script type="module" src="contact.js?v=68"></script>
-<script type="module" src="hub.js?v=68"></script>
-<script type="module" src="dock.js?v=68"></script>
-<script type="module" src="slide.js?v=68"></script>
-<script type="module" src="storage.js?v=68"></script>
-<script type="module" src="settings.js?v=68"></script>
-<script type="module" src="reveal.js?v=68"></script>
+<script type="module" src="app.js?v=73"></script>
+<script type="module" src="agents/index.js?v=73"></script>
+<script type="module" src="nav.js?v=73"></script>
+<script type="module" src="shell.js?v=73"></script>
+<script type="module" src="search.js?v=73"></script>
+<script type="module" src="plus.js?v=73"></script>
+<script type="module" src="authors.js?v=73"></script>
+<script type="module" src="translate.js?v=73"></script>
+<script type="module" src="hero.js?v=73"></script>
+<script type="module" src="contact.js?v=73"></script>
+<script type="module" src="hub.js?v=73"></script>
+<script type="module" src="dock.js?v=73"></script>
+<script type="module" src="slide.js?v=73"></script>
+<script type="module" src="storage.js?v=73"></script>
+<script type="module" src="settings.js?v=73"></script>
+<script type="module" src="reveal.js?v=73"></script>
 </body>
 </html>

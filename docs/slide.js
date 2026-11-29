@@ -25,7 +25,17 @@ function placeGen(on) {
   const g = document.getElementById('genBar'), rail = document.getElementById('chRail'), st = document.getElementById('hbStrip'); if (!g || !rail || !st) return;
   if (on && g.previousElementSibling !== rail) rail.after(g); else if (!on && g.previousElementSibling !== st) st.after(g);
 }
-const DESC = { image: 'Stable Diffusion ile görsel üret', tts: 'Metni seslendir', stt: 'Ses ya da videoyu metne çevir', music: 'Müzik ve ses efekti üret', video: 'Metinden video üret', convert: 'Görsel, PDF, ses, video, belge', web: 'Web araması, adresten kaynak', models: 'Model indir, ara, sil', system: 'Güncelleme, temizlik, anahtarlar' };
+const DESC = {
+  image: 'Edge SD-Turbo / metinden görsel üret',
+  tts: 'Antalia Mini / metni seslendir',
+  stt: 'Whisper Tiny / ses ve videoyu metne dök',
+  music: 'MusicGen Small / müzik ve efekt',
+  video: 'AnimateDiff / metinden kısa video',
+  convert: 'Görsel, PDF, ses, video dönüştür',
+  web: 'Web araması, adresten kaynak ekle',
+  models: 'Google Edge Gallery GGUF modelleri',
+  system: 'Güncelleme, temizlik, anahtarlar',
+};
 /* Stüdyo listesi (Görsel, Ses, Yazıya dök…): alttan açılan sayfada gösterilir */
 let TL = null;
 function toolsList() {
@@ -42,13 +52,13 @@ function sync() {
   const on = enabled() && narrow();
   if (on) c.dataset.slide = 'on'; else delete c.dataset.slide;
   placeGen(on);
-  if (on && (c.dataset.tab === 'studio' || c.dataset.tab === 'sources')) { c.dataset.tab = 'chat'; showSheet('sources'); }
+  if (on && (c.dataset.tab === 'studio' || c.dataset.tab === 'sources')) { const target = c.dataset.tab === 'studio' ? 'tools' : 'sources'; c.dataset.tab = 'chat'; showSheet(target); }
   if (!on && H?.cur) H.hide();
 }
-/* app.js setTab buraya sorar: kayan modda Kaynaklar (ve eski Stüdyo sekmesi) alttan sayfa olur */
+/* app.js setTab buraya sorar: kayan modda Kaynaklar ve Stüdyo alttan sayfa olur */
 function take(t) {
   if (!active()) return false;
-  if (t === 'studio') t = 'sources'; /* telefonda Stüdyo üretim sayfası yok: Araçlar sohbet satırında, notlar Kaynaklar sayfasında */
+  if (t === 'studio') { if (H?.sheet.classList.contains('on') && H.cur !== 'sources') H.hide(); else showSheet('tools'); return true; }
   if (t === 'sources') { if (H?.sheet.classList.contains('on') && H.cur === t) H.hide(); else showSheet(t); return true; }
   H?.hide(); return false;
 }
@@ -142,18 +152,18 @@ function hubSheet() {
 window.defterSlide = {
   enabled, active, take,
   set: (on) => { lsSet(KEY, on ? 'on' : 'off'); sync(); },
-  /* hub.js sorar: telefonda kayan mod açıksa stüdyo alttan açılır */
-  openHub: (id) => { if (!enabled() || !narrow() || !window.defterHub) return false; hubSheet().show(id); return true; },
+  /* hub.js sorar: hem mobil hem PC'de (dock kapalıyken) mobil tarzı temiz Stüdyo sayfası açılır */
+  openHub: (id) => { if (!window.defterHub) return false; if (narrow() && !enabled()) return false; hubSheet().show(id || 'tools'); return true; },
   hideHub: () => H?.hide(),
   back: () => { if (!H?.sheet.classList.contains('on')) return false; const was = H.cur; H.back1(); if (!H.cur) focusMob(was); return true; },
-  /* alt menüdeki Stüdyo düğmesi: Stüdyo listesini alttan açar / kapatır */
-  toggleTools: () => { if (!active()) { window.defterHub?.open(); return; } if (H?.sheet.classList.contains('on') && H.cur !== 'sources') H.hide(); else showSheet('tools'); },
+  /* Stüdyo listesini mobil tarzı sayfada aç / kapat (mobil alt menü ve PC Stüdyo ↗ düğmesi) */
+  toggleTools: () => { if (!window.defterHub) return; if (H?.sheet.classList.contains('on') && H.cur !== 'sources') H.hide(); else showSheet('tools'); },
 };
 function boot() {
   sync(); addEventListener('resize', sync);
   const c = cols(); if (!c) return;
   new MutationObserver(() => { if (c.hidden) H?.hide(); sync(); }).observe(c, { attributes: true, attributeFilter: ['hidden'] });
   /* sekme başka yoldan Kaynaklar / Stüdyo yapılırsa (eski kod, eklenti, test) kayan panele çevir */
-  new MutationObserver(() => { const t = c.dataset.tab; if (active() && (t === 'studio' || t === 'sources')) { c.dataset.tab = 'chat'; showSheet('sources'); } }).observe(c, { attributes: true, attributeFilter: ['data-tab'] });
+  new MutationObserver(() => { const t = c.dataset.tab; if (active() && (t === 'studio' || t === 'sources')) { const target = t === 'studio' ? 'tools' : 'sources'; c.dataset.tab = 'chat'; showSheet(target); } }).observe(c, { attributes: true, attributeFilter: ['data-tab'] });
 }
 if (window.defterApp) boot(); else document.addEventListener('defter-ready', boot, { once: true });

@@ -7,6 +7,7 @@ import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { sheetize, phone } from './sheet.js';
+import { createAgent } from './agent.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
@@ -80,17 +81,15 @@ function closeMenu() { document.querySelector('.menuScrim')?.remove(); if (openM
 function showMenu(anchor, items, { align = 'right', title, body } = {}) {
   const same = openMenu && openMenu.anchor === anchor; closeMenu(); if (same) return;
   const m = el('div', { className: 'menu', role: 'menu' });
-  if (phone()) sheetize(m, { title: title || anchor.getAttribute('aria-label') || anchor.title || '', close: () => { if (openMenu?.el === m) closeMenu(); } });
+  sheetize(m, { title: title || anchor.getAttribute('aria-label') || anchor.title || '', close: () => { if (openMenu?.el === m) closeMenu(); } });
   items.forEach((it) => {
     if (it === '-') { m.append(el('hr')); return; }
     const b = el('button', { type: 'button', role: 'menuitem', className: it.danger ? 'danger' : '' }, el('span', { className: 'mi', innerHTML: it.icon ? IC[it.icon] : '' }), el('span', { className: 'ml' }, it.label, it.sub ? el('small', { textContent: it.sub }) : ''), it.check ? el('span', { className: 'mc', innerHTML: IC.check }) : '');
     b.onclick = () => { closeMenu(); it.run(); }; m.append(b);
   });
   if (body) m.append(body);
-  document.body.append(el('div', { className: 'menuScrim' }), m);
-  const r = anchor.getBoundingClientRect(); const w = m.offsetWidth;
-  m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8) + 'px';
-  m.style.left = Math.max(8, Math.min(align === 'right' ? r.right - w : r.left, innerWidth - w - 8)) + 'px';
+  const scrim = el('div', { className: 'menuScrim', onclick: closeMenu });
+  document.body.append(scrim, m);
   anchor.setAttribute('aria-expanded', 'true');
   const out = (e) => { if (!m.contains(e.target) && !anchor.contains(e.target)) closeMenu(); };
   const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); anchor.focus(); } };
@@ -242,16 +241,18 @@ async function readFile(file) {
   return t;
 }
 
-/* ---------------- Model motoru ---------------- */
+/* ---------------- Model motoru (Google AI Edge Gallery GGUF + Kodlama) ---------------- */
 const PRESETS = [
-  { id: 'q15', name: 'Qwen2.5 1.5B', note: '≈1 GB · en hızlı, basit işler', repo: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf' },
-  { id: 'l3', name: 'Llama 3.2 3B', note: '≈2 GB · hızlı ve dengeli', repo: 'bartowski/Llama-3.2-3B-Instruct-GGUF', file: 'Llama-3.2-3B-Instruct-Q4_K_M.gguf' },
-  { id: 'q3', name: 'Qwen2.5 3B', note: '≈2 GB · Türkçe için iyi bir başlangıç', repo: 'Qwen/Qwen2.5-3B-Instruct-GGUF', file: 'qwen2.5-3b-instruct-q4_k_m.gguf' },
-  { id: 'q7', name: 'Qwen2.5 7B', note: '≈4.7 GB · en akıllısı, 8 GB ekran kartı ister', repo: 'Qwen/Qwen2.5-7B-Instruct-GGUF', file: 'qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf' },
+  { id: 'g270', name: 'Gemma 3 270M IT (Google Edge · En Küçük)', note: '≈240 MB · Google Edge Gallery en hafif, anında açılır', repo: 'unsloth/gemma-3-270m-it-GGUF', file: 'gemma-3-270m-it-Q4_K_M.gguf' },
+  { id: 'g1b', name: 'Gemma 3 1B IT (Google Edge · Önerilen)', note: '≈750 MB · Google Edge Gallery varsayılan 1B sohbet', repo: 'unsloth/gemma-3-1b-it-GGUF', file: 'gemma-3-1b-it-Q4_K_M.gguf' },
+  { id: 'g3n', name: 'Gemma 3n E2B IT (Google Edge · E2B)', note: '≈2.8 GB · Google Edge Gallery güçlü akıl yürütme', repo: 'unsloth/gemma-3n-E2B-it-GGUF', file: 'gemma-3n-E2B-it-Q4_K_M.gguf' },
+  { id: 'g4b', name: 'Gemma 3 4B IT (Google Edge · 4B)', note: '≈2.5 GB · Google Edge Gallery araç ve sohbet modeli', repo: 'unsloth/gemma-3-4b-it-GGUF', file: 'gemma-3-4b-it-Q4_K_M.gguf' },
+  { id: 'q05', name: 'Qwen2.5 0.5B · Kodlama (Edge Mini)', note: '≈400 MB · Kodlama ve ultra hafif yerel özet', repo: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf' },
+  { id: 'q15', name: 'Qwen2.5 1.5B · Kodlama (Edge Dengeli)', note: '≈1 GB · Kodlama ve Türkçe için dengeli', repo: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf' },
 ];
 const engine = { kind: 'none', wllama: null, label: '', nctx: MOBILE ? 2048 : 4096, hardStopped: false };
 /* Ayarlar (Ayarlar panelinden değişir; yalnızca bu tarayıcıda saklanır) */
-const CFG_DEF = { temperature: 0.3, maxTokens: MOBILE ? 420 : 700, sys: '', enterSend: true, engine: 'wllama', ctx: MOBILE ? 2048 : 8192, api: { base: '', key: '', model: '', provider: '' }, media: { image: '', tts: '', voice: '', voice2: '', stt: '' } };
+const CFG_DEF = { temperature: 0.3, maxTokens: MOBILE ? 420 : 700, sys: '', enterSend: true, engine: 'wllama', ctx: MOBILE ? 2048 : 8192, agent: true, api: { base: '', key: '', model: '', provider: '' }, media: { image: '', tts: '', voice: '', voice2: '', stt: '' } };
 const CFG = (() => { try { const c = JSON.parse(localStorage.getItem('class-cfg') || '{}'); return { ...CFG_DEF, ...c, api: { ...CFG_DEF.api, ...(c.api || {}) }, media: { ...CFG_DEF.media, ...(c.media || {}) } }; } catch { return { ...CFG_DEF, api: { ...CFG_DEF.api }, media: { ...CFG_DEF.media } }; } })();
 function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)); } catch {} }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
@@ -290,7 +291,7 @@ function capabilityNote() {
   if (!wasmWorks()) return { blocked: true, text: NO_WASM };
   const notes = [];
   if (!navigator.gpu) notes.push('Bu tarayıcıda WebGPU yok; model yalnızca işlemciyle çalışır ve yavaş olur.');
-  if (navigator.deviceMemory && navigator.deviceMemory <= 4) notes.push('Cihaz belleği düşük görünüyor (≈' + navigator.deviceMemory + ' GB). "Qwen2.5 1.5B" gibi küçük bir model seç.');
+  if (navigator.deviceMemory && navigator.deviceMemory <= 4) notes.push('Cihaz belleği düşük görünüyor (≈' + navigator.deviceMemory + ' GB). "Gemma 3 270M IT" veya "Qwen2.5 0.5B" gibi en küçük Edge modelini seç.');
   return { blocked: false, text: notes.join(' ') };
 }
 async function getWllama() {
@@ -402,7 +403,8 @@ function renderSources() {
   $('#srcHint').hidden = sources.length > 0;
   $('#selAll').checked = sources.length > 0 && on === sources.length;
   $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
-  $('#q').placeholder = on ? 'Soru sorun ya da / yazın' : 'Bir şey sorun';
+  $('#q').placeholder = on ? 'Soru sorun ya da bir iş yazın (ör. görsel üret, özet çıkar)' : 'Bir şey sorun ya da görsel üretin';
+  renderSideTags();
 }
 function renderNotes() { renderOutputs(); }
 async function delNote(n) { await DB.del('notes', n.id); notes = notes.filter((x) => x.id !== n.id); renderOutputs(); }
@@ -542,8 +544,9 @@ function msgNode(m, i) {
   const pop = el('div', { className: 'rxPop', role: 'menu' }, ...RX.map((e) => el('button', { type: 'button', className: 'rxOpt' + (m.rx === e ? ' on' : ''), textContent: e, ariaLabel: 'Tepki: ' + e, onclick: () => setRx(m, e) })));
   trig.onclick = (e) => {
     e.stopPropagation();
-    if (phone()) { closeRx(); showMenu(trig, [], { title: 'Tepki ekle', body: el('div', { className: 'rxGrid' }, ...RX.map((x) => el('button', { type: 'button', className: 'rxOpt' + (m.rx === x ? ' on' : ''), textContent: x, ariaLabel: 'Tepki: ' + x, onclick: () => { closeMenu(); setRx(m, x); } }))) }); return; }
-    const open = !pop.classList.contains('open'); closeRx(); pop.classList.toggle('open', open); trig.setAttribute('aria-expanded', open); if (open) pop.firstChild.focus(); };
+    closeRx();
+    showMenu(trig, [], { title: 'Tepki ekle', body: el('div', { className: 'rxGrid' }, ...RX.map((x) => el('button', { type: 'button', className: 'rxOpt' + (m.rx === x ? ' on' : ''), textContent: x, ariaLabel: 'Tepki: ' + x, onclick: () => { closeMenu(); setRx(m, x); } }))) });
+  };
   rxWrap.append(trig, pop);
   const reply = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Yanıtla', ariaLabel: 'Yanıtla', innerHTML: IC.reply, onclick: () => startReply(m) });
   const lnk = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Mesaj bağlantısını kopyala', ariaLabel: 'Mesaj bağlantısını kopyala', innerHTML: LK });
@@ -670,7 +673,8 @@ async function chatTask({ cmd, via, label, run, signal: external } = {}) {
   if (!nb) throw new Error('Sonucun sohbete düşmesi için önce bir not defteri aç.');
   const ctl = external || beginTask(via || 'stüdyo');
   if (!ctl) throw new Error('Başka bir işlem sürüyor; önce Durdur’a bas.');
-  const signal = ctl.signal, owns = !external;
+  const signal = external ? (external.signal || external) : ctl.signal;
+  const owns = !external;
   if (cmd) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: cmd });
   const m = { id: uid(), role: 'assistant', via, text: `${label}…`, live: true, at: Date.now() };
   chat.push(m); renderChat();
@@ -760,16 +764,33 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   return reply;
 }
 
+const IMAGE_TOOL_HINT = '\n\nKullanıcı bir görsel/resim/çizim/illüstrasyon oluşturmanı isterse cevabının sonuna tek satırda [GORSEL_URET: <kısa İngilizce görsel istemi>] yaz; Class otomatik olarak görsel modelini çalıştırıp sohbette görseli üretir.';
+function extractImageToolRequest(text) {
+  const s = String(text || '');
+  const tag = s.match(/\[GORSEL_URET\s*:\s*([^\]]+)\]/i);
+  if (tag) return { prompt: tag[1].trim(), cleaned: s.replace(tag[0], '').trim() };
+  const line = s.match(/^\s*ARAÇ\s+(\{[\s\S]*?\})\s*$/m);
+  if (line) {
+    try {
+      const obj = JSON.parse(line[1]);
+      if (obj?.name === 'generate_image' && obj?.arguments?.prompt) {
+        return { prompt: String(obj.arguments.prompt).trim(), cleaned: s.replace(line[0], '').trim() };
+      }
+    } catch {}
+  }
+  return null;
+}
+
 function buildChatMessages(question) {
   const on = enabledSources(); const hist = chat.filter((m) => !m.err).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.slice(0, 1200) }));
   const extra = CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '';
-  if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + extra }, ...hist, { role: 'user', content: question }], cites: [] };
+  if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + IMAGE_TOOL_HINT + extra }, ...hist, { role: 'user', content: question }], cites: [] };
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
   let hits = search(question, on, 8); let used = 0; const picked = [];
   for (const h of hits) { if (used + h.text.length > budgetChars(histChars + question.length + 500)) break; picked.push(h); used += h.text.length; }
   const cites = picked.map((h, i) => ({ n: i + 1, title: h.src.title, text: h.text }));
   const ctx = cites.map((c) => `[${c.n}] (${c.title})\n${c.text}`).join('\n\n');
-  const sys = 'Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca aşağıdaki kaynak parçalarına dayanarak Türkçe cevap ver. Kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1] veya [2][3]. Kaynaklarda cevap yoksa bunu açıkça söyle, uydurma.\n\nKAYNAK PARÇALARI:\n' + ctx;
+  const sys = 'Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca aşağıdaki kaynak parçalarına dayanarak Türkçe cevap ver. Kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1] veya [2][3]. Kaynaklarda cevap yoksa bunu açıkça söyle, uydurma.' + IMAGE_TOOL_HINT + '\n\nKAYNAK PARÇALARI:\n' + ctx;
   return { messages: [{ role: 'system', content: sys + extra }, ...hist, { role: 'user', content: question }], cites };
 }
 async function fitSystem(messages) {
@@ -784,12 +805,54 @@ function demoAnswer(cites) {
   return 'Demo kipi — gerçek model yüklü değil. Sorunla en çok eşleşen kaynak parçaları:\n\n' + cites.slice(0, 3).map((c) => `- ${c.text.replace(/\s+/g, ' ').slice(0, 220)}… [${c.n}]`).join('\n');
 }
 
+const singleAgent = createAgent({
+  CFG, engine, chatStream, chatTask, studyMaterial, addSource, saveNote,
+  sources: () => enabledSources(),
+  searchMore: (q, n) => search(q, enabledSources(), n),
+});
+
+async function askAgent(question, { reply: rq, atts } = {}) {
+  const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
+  const { messages, cites } = buildChatMessages(full);
+  const fitted = await fitSystem(messages);
+  const ctl = beginTask('asistan'); if (!ctl) return null;
+  $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası · tek asistan` : 'Tek asistan (çevrimdışı/yerel destekli)';
+  chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
+  const node = (m) => $(`#msgs .msg[data-mid="${m.id}"] .mBd`);
+  const onLive = {
+    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); const n = node(m); if (n) n.innerHTML = '<span class="agThink">Düşünüyor…</span>'; return m; },
+    update: (m) => { const n = node(m); if (n) { n.innerHTML = md(m.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } },
+    close: (m) => { delete m.live; if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderChat(); },
+  };
+  let last = null;
+  try { last = await singleAgent.run(question, { messages: fitted, cites, signal: ctl.signal, onLive }); }
+  catch (e) {
+    last = chat.filter((m) => m.live).pop() || { id: uid(), role: 'assistant', at: Date.now() };
+    if (!chat.includes(last)) chat.push(last);
+    if (!ctl.signal.aborted) { last.err = true; last.text = `Hata: ${e.message || e}`; }
+  }
+  for (const m of chat) if (m.live && m !== last) delete m.live;
+  if (last) { delete last.live; if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : 'Tamam.'; }
+  endTask(ctl); renderChat(); persistChat();
+  return last;
+}
+
 async function ask(question, { reply: rq, atts } = {}) {
+  if (CFG.agent !== false && engine.kind !== 'demo' && engine.kind !== 'none') {
+    return askAgent(question, { reply: rq, atts });
+  }
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
   const { messages, cites } = buildChatMessages(full);
   const fitted = await fitSystem(messages);
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '';
-  await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
+  const res = await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
+  const imgReq = res && !res.err ? extractImageToolRequest(res.text) : null;
+  if (imgReq?.prompt) {
+    res.text = imgReq.cleaned || `Görsel motoru çalıştırılıyor: ${imgReq.prompt}`;
+    renderChat(); persistChat();
+    studioCmd('image', imgReq.prompt, '');
+  }
+  return res;
 }
 
 const STUDIO = [
@@ -960,6 +1023,7 @@ function redo(t) {
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
 const NAT = [
+  [/^(?:görsel|resim|fotoğraf|illüstrasyon|çizim)\s+(?:üret|oluştur|çiz|yap)\s*[:,-]?\s*(.*)$/i, 'image'],
   [/^(.{3,}?)\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?)\s+(?:çiz|oluştur|üret|yap)\s*[.!]*$/i, 'image'],
   [/^(.{3,}?)\s+çiz\s*[.!]*$/i, 'image'],
   [/^(.{3,}?)\s+(?:videosu(?:nu)?)\s+(?:oluştur|üret|yap|çek)\s*[.!]*$/i, 'video'],
@@ -1057,6 +1121,61 @@ async function renderHome() {
   $('#nbEmpty').hidden = list.length > 0 || notebooks.length === 0 ? true : false;
   if (!list.length && notebooks.length) { $('#nbEmpty').textContent = home.query ? 'Eşleşen not defteri bulunamadı.' : 'Sabitlenmiş not defteri yok.'; $('#nbEmpty').hidden = false; }
   else if (!notebooks.length) { $('#nbEmpty').textContent = 'Henüz not defterin yok. “Yeni not defteri” ile başla.'; $('#nbEmpty').hidden = false; }
+  renderHomeSide(counts);
+}
+function renderHomeSide(counts = {}) {
+  const pop = $('#homePopList');
+  if (pop) {
+    const top = [...notebooks].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
+    if (top.length) {
+      pop.replaceChildren(...top.map((n, idx) => {
+        const sc = counts[n.id] || 0;
+        const cat = n.pinned ? 'sabit' : 'defter';
+        const li = el('li', { className: 'npItem' + (idx === 0 ? ' isFirst' : ''), tabIndex: 0, role: 'button' },
+          el('div', { className: 'npMeta' }, el('span', { textContent: fmtShortDate(n.updatedAt || n.createdAt) }), el('em', { textContent: '—' }), el('span', { className: 'npCat', textContent: cat })),
+          el('div', { className: 'npRow' },
+            el('span', { className: 'npNum', textContent: `#${idx + 1}` }),
+            el('div', { className: 'npBody' },
+              el('b', { textContent: n.title || 'Adsız not defteri' }),
+              ...(idx === 0 ? [el('p', { className: 'npEx', textContent: sc ? `${sc} kaynak yüklü · sohbet, özet ve stüdyo için aç` : 'Kaynak ekle, sohbet et ve stüdyo çıktıları üret' })] : []))));
+        li.onclick = () => openNb(n.id);
+        li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNb(n.id); } };
+        return li;
+      }));
+    } else {
+      const items = [
+        { cat: 'başlangıç', title: 'Yeni Not Defteri Oluştur', ex: 'PDF, metin veya web kaynaklarını ekleyip yapay zekâyla sohbet et.', run: createNb },
+        { cat: 'edge gguf', title: 'Google Edge Gallery Modeli Seç', ex: '', run: () => $('#modelDlg').showModal() },
+        { cat: 'stüdyo', title: 'Görsel, Ses & Video Stüdyoları', ex: '', run: () => window.defterHub?.open('image') },
+      ];
+      pop.replaceChildren(...items.map((it, idx) => {
+        const li = el('li', { className: 'npItem' + (idx === 0 ? ' isFirst' : ''), tabIndex: 0, role: 'button', onclick: it.run },
+          el('div', { className: 'npMeta' }, el('span', { textContent: 'Class' }), el('em', { textContent: '—' }), el('span', { className: 'npCat', textContent: it.cat })),
+          el('div', { className: 'npRow' },
+            el('span', { className: 'npNum', textContent: `#${idx + 1}` }),
+            el('div', { className: 'npBody' },
+              el('b', { textContent: it.title }),
+              ...(it.ex ? [el('p', { className: 'npEx', textContent: it.ex })] : []))));
+        li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); it.run(); } };
+        return li;
+      }));
+    }
+  }
+  const tagsBox = $('#homeTags');
+  if (tagsBox) {
+    const totalSrc = Object.values(counts).reduce((a, b) => a + b, 0);
+    const pills = [
+      { label: 'defter', count: notebooks.length, run: () => { home.filter = 'all'; renderHome(); } },
+      { label: 'kaynak', count: totalSrc, run: () => (notebooks[0] ? openNb(notebooks[0].id) : createNb()) },
+      { label: 'modeller', run: () => $('#modelDlg').showModal() },
+      { label: 'görsel', run: () => window.defterHub?.open('image') },
+      { label: 'ses', run: () => window.defterHub?.open('tts') },
+      { label: 'dönüştür', run: () => window.defterHub?.open('convert') },
+    ];
+    tagsBox.replaceChildren(...pills.map((p) => el('button', { type: 'button', className: 'lbPill', onclick: p.run },
+      el('span', { textContent: p.label }),
+      ...(p.count != null ? [el('small', { textContent: `(${p.count})` })] : []))));
+  }
 }
 async function createNb() {
   const n = { id: uid(), title: 'Adsız not defteri', icon: ICONS[notebooks.length % ICONS.length], createdAt: Date.now(), updatedAt: Date.now() };
@@ -1089,7 +1208,8 @@ async function openNb(id) {
   const rows = await Promise.all([DB.all('sources').then((a) => a.filter((x) => x.nbId === id).sort((a, b) => a.addedAt - b.addedAt)), DB.all('notes').then((a) => a.filter((x) => x.nbId === id)), DB.all('outputs').then((a) => a.filter((x) => x.nbId === id)), DB.get('chat:' + id).then((c) => c || [])]);
   if (token !== nbOpenToken || busy) return;
   releaseBlobUrls(); nb = n; [sources, notes, outputs, chat] = rows;
-  setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — Class`;
+  setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
+  window.defterHub?.closeInline?.();
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
@@ -1098,7 +1218,8 @@ function goHome(force = false) {
   if (busy && !force) return;
   nbOpenToken++; releaseBlobUrls();
   nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
-  setView('home'); document.title = 'Class';
+  window.defterHub?.closeInline?.();
+  setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
   renderHome();
 }
@@ -1230,6 +1351,10 @@ async function studioFollow(out) {
   }
 }
 
+function fmtShortDate(t) {
+  return new Date(t).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' });
+}
+function renderSideTags() {}
 function renderOutputs() {
   const ul = $('#outList'); ul.replaceChildren();
   const all = [...outputs.filter((o) => TYPES[o.type]).map((o) => ({ o, at: o.createdAt })), ...notes.map((n) => ({ n, at: n.addedAt }))].sort((a, b) => b.at - a.at);
@@ -1243,7 +1368,10 @@ function renderOutputs() {
       ...(n ? [{ icon: 'share', label: 'Kopyala', run: () => navigator.clipboard?.writeText(n.text) }] : []),
       '-', { icon: 'trash', label: 'Sil', danger: true, run: async () => { if (o) { await DB.del('outputs', o.id); outputs = outputs.filter((x) => x.id !== o.id); renderOutputs(); } else await delNote(n); } },
     ]); };
-    const li = el('li', { className: 'outItem', tabIndex: 0, role: 'button' }, el('span', { className: 'tIc', innerHTML: o ? SIC[o.type] || '' : noteIc(n) }), el('div', { className: 't' }, el('b', { textContent: title, title }), el('small', { textContent: `${o ? T.label : 'Not'} · ${fmtDate(o ? o.createdAt : n.addedAt)}` })), menu);
+    const li = el('li', { className: 'outItem', tabIndex: 0, role: 'button' },
+      el('span', { className: 'tIc', innerHTML: o ? SIC[o.type] || '' : noteIc(n) }),
+      el('div', { className: 't' }, el('b', { textContent: title, title }), el('small', { textContent: `${o ? T.label : 'Not'} · ${fmtDate(o ? o.createdAt : n.addedAt)}` })),
+      menu);
     li.onclick = open; li.onkeydown = (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } };
     ul.append(li);
   });
@@ -1319,6 +1447,7 @@ const CK = 'defter_cookie_ok_v1';
     mountUsageHome('#usageHome', usage, { onOpenModel: () => $('#modelDlg').showModal(), toast });
     perf.probe();
     mountRamPanel('#ramPanel', { getEngine: () => engine, perf, onOpenModel: () => $('#modelDlg').showModal() });
+    $('#headSearchPill')?.addEventListener('click', () => (window.defterSearch?.open ? window.defterSearch.open() : $('#searchBtn')?.click()));
     notebooks = await DB.all('notebooks');
 
     if (params.has('demo')) { engine.kind = 'demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); }
@@ -1327,7 +1456,7 @@ const CK = 'defter_cookie_ok_v1';
     if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); await renderHome(); }
     if (!crossOriginIsolated && !params.has('nocoi')) toast('Not: çok çekirdekli mod için sayfa bir kez yenilenebilir (service worker).');
     const cap = capabilityNote();
-    const mobileNote = MOBILE ? ' Mobilde Qwen2.5 1.5B, 2048 bağlam ve CPU modu önerilir.' : '';
+    const mobileNote = MOBILE ? ' Mobilde Gemma 3 270M IT (240 MB) veya Qwen2.5 0.5B, 2048 bağlam ve CPU modu önerilir.' : '';
     if (cap.blocked) { $('#dlText').textContent = cap.text; $('#loadBtn').disabled = true; $('#loadBtn').title = 'Bu tarayıcıda WebAssembly kapalı'; }
     else {
       const base = [cap.text, mobileNote].filter(Boolean).join(' ');

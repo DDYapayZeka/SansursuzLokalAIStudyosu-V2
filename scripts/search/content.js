@@ -24,6 +24,7 @@ function isPrivateIpv4(ip) {
   const [a, b] = parts;
   return a === 0 ||
     a === 10 ||
+    (a === 100 && b >= 64 && b <= 127) ||
     a === 127 ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
@@ -32,18 +33,23 @@ function isPrivateIpv4(ip) {
 }
 
 function isPrivateIpv6(ip) {
-  const value = String(ip || "").toLowerCase();
+  const value = String(ip || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (value.startsWith("::ffff:")) {
+    const mapped = value.slice(7);
+    if (net.isIP(mapped) === 4) return isPrivateIpv4(mapped);
+  }
   return value === "::1" ||
+    value === "::" ||
     value.startsWith("fc") ||
     value.startsWith("fd") ||
-    value.startsWith("fe80:") ||
-    value === "::";
+    /^fe[89ab][0-9a-f]:/.test(value);
 }
 
 function isPrivateIp(ip) {
-  const family = net.isIP(ip);
-  if (family === 4) return isPrivateIpv4(ip);
-  if (family === 6) return isPrivateIpv6(ip);
+  const clean = String(ip || "").replace(/^\[|\]$/g, "");
+  const family = net.isIP(clean);
+  if (family === 4) return isPrivateIpv4(clean);
+  if (family === 6) return isPrivateIpv6(clean);
   return true;
 }
 
@@ -52,7 +58,7 @@ async function assertPublicUrl(rawUrl) {
   if (!["http:", "https:"].includes(parsed.protocol)) {
     throw new Error("Only HTTP and HTTPS URLs can be fetched.");
   }
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost")) {
     throw new Error("Localhost URLs are blocked.");
   }
@@ -90,11 +96,12 @@ function stripHtml(html) {
   return { title, text };
 }
 
-function decodeBody(buffer, encoding) {
+function decodeBody(buffer, encoding, maxOutputLength = 4 * 1024 * 1024) {
   const value = String(encoding || "").toLowerCase();
-  if (value.includes("gzip")) return zlib.gunzipSync(buffer).toString("utf8");
-  if (value.includes("br")) return zlib.brotliDecompressSync(buffer).toString("utf8");
-  if (value.includes("deflate")) return zlib.inflateSync(buffer).toString("utf8");
+  const opts = { maxOutputLength };
+  if (value.includes("gzip")) return zlib.gunzipSync(buffer, opts).toString("utf8");
+  if (value.includes("br")) return zlib.brotliDecompressSync(buffer, opts).toString("utf8");
+  if (value.includes("deflate")) return zlib.inflateSync(buffer, opts).toString("utf8");
   return buffer.toString("utf8");
 }
 
