@@ -166,3 +166,20 @@ test('yedek dışa/içe aktarma işleri ve olayları taşır', async () => {
   assert.ok(count >= data.jobs.length);
   assert.equal((await second.agents.listJobs()).length, data.jobs.length);
 });
+
+test('NotebookLM Toolkit istekleri doğru ajanlara yönlenir', () => {
+  const { agents } = setup();
+  const cases = [
+    ['notebooklm durumu', 'nlm.status'],
+    ['playlist listele https://youtube.com/playlist?list=U1', 'nlm.youtube'],
+    ['web linklerini çıkar https://example.com', 'nlm.webLinks'],
+    ['youtube transkript https://youtu.be/x', 'nlm.transcript'],
+    ['rss içe aktar https://example.com/feed', 'nlm.rss'],
+    ['youtube ara fizik', 'nlm.ytSearch'],
+    ['kanal tara https://youtube.com/@x', 'nlm.channelScan'],
+    ['defterlerde ara ısı', 'nlm.search'],
+    ['mükerrer tara', 'nlm.duplicates'],
+    ['yedek al', 'nlm.backup'],
+  ];
+  for (const [text, id] of cases) assert.equal(agents.match(text, { files: [] })?.pluginId, id, text);
+});

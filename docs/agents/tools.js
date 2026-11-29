@@ -186,6 +186,21 @@ function retrieve(ctx, query, limit = 6) {
     .sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
+const nlmServer = async (ctx) => {
+  const server = await ctx.harnesses.pick('server', 'api');
+  if (!server) throw new Error('NotebookLM Toolkit için yerel Class sunucusu gerekir. linux.sh / mac.sh / windows.bat ile sunucuyu başlat.');
+  return server;
+};
+const nlmPost = async (ctx, path, payload) => {
+  const server = await nlmServer(ctx);
+  const result = await server.fetchApi(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  if (result?.ok === false) throw new Error(result.error || 'NotebookLM Toolkit işlemi başarısız.');
+  return result;
+};
+const nlmList = (rows, fn, empty = 'Sonuç yok.') => (rows?.length ? rows.map((r, i) => `${i + 1}. ${fn(r)}`).join('\n') : empty);
+const nlmUrl = (input) => String(input.url || input.text || input.query || '').match(/https?:\/\/[^\s<>"')]+/i)?.[0] || '';
+const nlmImport = (r) => r?.imported ? `\n\n**İçe aktarma:** ${r.imported.added} eklendi, ${r.imported.failed} başarısız (toplam ${r.imported.total}).` : '';
+
 export function registerCoreTools(tools) {
   tools.register('text.write', async (input, ctx) => {
     const prompt = String(input.prompt || '');
@@ -355,6 +370,52 @@ export function registerCoreTools(tools) {
     }
     const local = retrieve(ctx, input.query || '', 5);
     return { type: 'web', mime: '', filename: 'class-web.md', content: local, text: local.length ? `Çevrimdışı: kaynaklarında eşleşen ${local.length} parça bulundu.\n\n` + local.map((r, i) => `**${i + 1}. ${r.title}**\n${truncate(r.text, 300)}`).join('\n\n') : 'Çevrimdışı ve kaynaklarında eşleşme yok. İnternet varken web araması yapıp sonucu kaynak olarak ekleyebilirsin.', size: 0, offline: true };
+  });
+
+  tools.register('nlm.status', async (input, ctx) => {
+    const server = await nlmServer(ctx);
+    const r = await server.fetchApi('/api/nlm/status');
+    return artifactText(`**NotebookLM Toolkit durumu**\n\n- notebooklm CLI: ${r.notebooklm ? 'hazır' : 'yok'}\n- yt-dlp: ${r.ytDlp ? 'hazır' : 'yok'}\n- hazır: ${r.ready ? 'evet' : 'hayır'}${r.hint ? `\n\n${r.hint}` : ''}`, 'class-nlm-durum.md');
+  });
+
+  tools.register('nlm.youtube', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/youtube', { action: input.action || 'list-only', url: nlmUrl(input), limit: Number(input.limit) || 50, notebook: input.notebook });
+    return artifactText(`**YouTube · ${r.action} · ${r.count} video**\n\n${nlmList(r.videos, (v) => `[${v}](${v})`, 'Video bulunamadı.')}${nlmImport(r)}`, 'class-youtube.md');
+  });
+
+  tools.register('nlm.webLinks', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/web-links', { mode: input.mode || 'extract', target: input.target || nlmUrl(input), filter: input.filter, exclude: input.exclude, limit: Number(input.limit) || 30, notebook: input.notebook });
+    return artifactText(`**Web bağlantıları · ${r.count}**\n\n${nlmList(r.links, (v) => `[${v}](${v})`, 'Bağlantı bulunamadı.')}${nlmImport(r)}`, 'class-web-linkler.md');
+  });
+
+  tools.register('nlm.transcript', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/transcript', { url: nlmUrl(input), lang: input.lang || 'tr', timestamps: Boolean(input.timestamps), format: input.format || 'md' });
+    return artifactText(`# ${r.title}\n\n**Kaynak:** ${r.url} · **Dil:** ${r.lang}\n\n---\n\n${r.text}`, 'class-transkript.md');
+  });
+
+  tools.register('nlm.rss', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/rss', { mode: input.mode || 'list', url: nlmUrl(input), limit: Number(input.limit) || 20, notebook: input.notebook });
+    return artifactText(`**RSS/Atom · ${r.count} öğe**\n\n${nlmList(r.items, (i) => `**${i.title || 'Başlıksız'}** — ${i.url}${i.description ? `\n  ${truncate(i.description, 180)}` : ''}`, 'Öğe bulunamadı.')}${nlmImport(r)}`, 'class-rss.md');
+  });
+
+  tools.register('nlm.ytSearch', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/yt-search', { mode: input.mode || 'list', query: input.query || input.text || '', limit: Number(input.limit) || 10, notebook: input.notebook });
+    return artifactText(`**YouTube araması · ${r.count} sonuç**\n\n${nlmList(r.rows, (v) => `**${v.title || 'Başlıksız'}** — ${v.duration || '??:??'} · ${v.views} izlenme · ${v.url}`, 'Sonuç yok.')}${nlmImport(r)}`, 'class-youtube-ara.md');
+  });
+
+  tools.register('nlm.channelScan', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/channel-scan', { mode: input.mode || 'scan', url: nlmUrl(input), playlist: input.playlist, limit: Number(input.limit) || 50, notebook: input.notebook });
+    const body = r.playlists?.length
+      ? nlmList(r.playlists, (p) => `**${p.title || 'Playlist'}** (${p.count}) — ${p.url}`, 'Playlist bulunamadı.')
+      : nlmList(r.videos, (v) => `[${v}](${v})`, 'Video bulunamadı.');
+    return artifactText(`**Kanal taraması · ${r.count}**\n\n${body}${nlmImport(r)}`, 'class-kanal.md');
+  });
+
+  tools.register('nlm.notebooks', async (input, ctx) => {
+    const r = await nlmPost(ctx, '/api/nlm/notebooks', { mode: input.mode || 'search', query: input.query || input.text || '', notebook: input.notebook, output: input.output });
+    if (input.mode === 'backup') return artifactText(`**Yedek hazır**\n\nDosya: \`${r.file}\`\nDefter: ${r.total_notebooks} · Kaynak: ${r.total_sources}`, 'class-yedek.md');
+    if (input.mode === 'duplicates') return artifactText(`**Mükerrer kaynaklar · ${r.count}**\n\n${nlmList(r.duplicates, (d) => `**${d.title}** — ${d.notebooks.join(', ')} (${d.count})`, 'Mükerrer yok.')}`, 'class-mukerrer.md');
+    return artifactText(`**Defterlerde arama · ${r.count}**\n\n${nlmList(r.matches, (m) => `**${m.title || 'Başlıksız'}** — ${m.notebook} · ${m.status || ''}`, 'Eşleşme yok.')}`, 'class-defter-ara.md');
   });
 
   tools.register('note.save', async (input, ctx) => {

@@ -14,7 +14,7 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
 - Yerel Class sunucusu varsa görsel üretimi, ses/video dönüştürme, yazıya dökme ve web araması ek araçlarla genişler; yoksa tarayıcıdaki çevrimdışı araçlar devreye girer.
 - Model olarak cihazda wllama/WASM, yerel sunucu ya da OpenAI uyumlu API kullanılabilir. Model yoksa çoğu ajan yine çalışır.
 - Mobil cihazlarda varsayılan olarak Qwen2.5 1.5B, 2048 bağlam, 420 token ve CPU modu seçilir; WebGPU kapalı başlar.
-- Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar yazılı komutlarla tetiklenir (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). Aynı anda yalnızca tek işlem çalışır; komut/stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; "Düşünüyor…" sonsuza dek kalmaz. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
+- Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar yazılı komutlarla tetiklenir (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). Aynı anda yalnızca tek işlem çalışır; komut/stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; bekleme göstergesi olarak mesaj başlığında küçük dairesel spinner ve saniye sayacı döner, yazının üstüne binmez. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
 - iOS/Android dâhil tüm platformlarda sanal klavye, güvenli alan (safe-area), 16 px giriş yazısı ve 44 px dokunma hedefleri desteklenir. Eski tarayıcılarda `<dialog>` için yedek, IndexedDB hatalarında anlaşılır uyarı vardır.
 
 ## Hızlı başlangıç
@@ -59,6 +59,23 @@ Ajan katmanı arayüz düğmesi olmadan çalışır: tablodaki ifadeleri sohbete
 Ajan işleri şu durumlardan geçer: `queued` → `running` → `awaiting_review` / `needs_revision` → `done` / `rejected`. Hata ve iptal durumları da kaydedilir. Onay gerektiren işler otomatik kabul edilir; elle karar için `window.defterAgents.review()` kullanılabilir.
 
 Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde tahmini girdi/çıktı token sayısını gösterir. Sağdaki **Stüdyo** panelindeki **RAM kullanımı** kartı tarayıcının ölçebildiği sayfa/JS yığını belleğini ve cihaz RAM bilgisini canlı gösterir.
+
+### NotebookLM Toolkit (yerel sunucu)
+
+`notebooklm-toolkit` akışı Class ajanlarına taşındı. Kurulum için yerel sunucuyu başlat (`linux.sh` / `mac.sh` / `windows.bat`), ardından `pip install notebooklm-py yt-dlp` ve `notebooklm login` çalıştır. Sohbete şunları yazman yeterli; `/nlm ...` ile de zorla çalıştırabilirsin:
+
+| Yazdığın şey | Yapılan iş |
+| :--- | :--- |
+| `notebooklm durumu` | `notebooklm` ve `yt-dlp` kurulumunu kontrol eder |
+| `playlist listele <URL>` / `kanalı içe aktar <URL>` | Video listeler veya deftere toplu ekler |
+| `web linklerini çıkar <URL>` / `linkleri içe aktar <URL>` | Sayfadaki bağlantıları çıkarır / ekler |
+| `youtube transkript <URL>` | Alt yazıyı metne çevirir, zaman damgalarını korur |
+| `rss içe aktar <URL>` / `rss listele <URL>` | RSS/Atom girdilerini listeler veya ekler |
+| `youtube ara <konu>` | Sonuçları getirir, istersen deftere ekler |
+| `kanal tara <URL>` | Kanalın playlistlerini tarar |
+| `defterlerde ara <kelime>` / `mükerrer tara` / `yedek al` | Defterler arası arama, tekrar tespiti ve JSON yedek |
+
+Uçlar: `GET /api/nlm/status`, `POST /api/nlm/youtube`, `/api/nlm/web-links`, `/api/nlm/transcript`, `/api/nlm/rss`, `/api/nlm/yt-search`, `/api/nlm/channel-scan`, `/api/nlm/notebooks`. Sunucu yoksa ilgili ajan net bir kurulum mesajı gösterir; statik Pages sürümünde sohbet ve yerel araçlar çalışmaya devam eder.
 
 ## Kod dosyası desteği
 

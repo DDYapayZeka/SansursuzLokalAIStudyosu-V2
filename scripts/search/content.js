@@ -156,4 +156,5 @@ async function fetchPageContent(rawUrl, options = {}, redirects = 0) {
 
 module.exports = {
   fetchPageContent,
+  assertPublicUrl,
 };

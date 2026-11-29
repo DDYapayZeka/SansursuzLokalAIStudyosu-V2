@@ -460,11 +460,17 @@ function flashMsg(id) {
 const LK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 10.9c2.3 2.3 2.3 5.9 0 8.1s-5.9 2.3-8.1 0c-2.2-2.2-2.2-5.8 0-8.1"/><path d="M10.6 13.4c-2.3-2.3-2.3-6.1 0-8.5s6.1-2.3 8.5 0c2.3 2.3 2.3 6.1 0 8.5"/></svg>';
 function msgWhen(t) { if (!t) return ''; const d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? 'Bugün' : fmtDate(t)} • ${d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`; }
 /* XML: .cmBd > .cmAv + .cmCh (.aNm + rozet + .cmTi) — avatar, ad, rozet, tarih */
+function liveBadge() {
+  return el('span', { className: 'mLive', role: 'status', ariaLabel: 'Yanıt bekleniyor', title: 'Yanıt bekleniyor' },
+    el('span', { className: 'spin', ariaHidden: 'true' }),
+    el('span', { className: 'mLiveSec', textContent: '0 sn' }));
+}
 function msgHead(m, me, i) {
   const more = el('button', { type: 'button', className: 'mMore', title: 'Mesaj işlemleri', ariaLabel: 'Mesaj işlemleri', ariaHaspopup: 'menu', innerHTML: IC.more });
   more.onclick = (e) => { e.stopPropagation(); msgMenu(more, m, i); };
   return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
-    el('div', { className: 'mWho' }, el('div', { className: 'mNm' }, el('b', { textContent: me ? 'Sen' : 'Class' }), el('span', { className: 'mBadge', textContent: m.via || (m.kind === 'slides' ? 'Slayt' : me ? (m.cmd ? 'Komut' : 'Soru') : 'Yanıt') }), m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''), el('time', { className: 'mTi', textContent: msgWhen(m.at) })), more);
+    el('div', { className: 'mWho' }, el('div', { className: 'mNm' }, el('b', { textContent: me ? 'Sen' : 'Class' }), el('span', { className: 'mBadge', textContent: m.via || (m.kind === 'slides' ? 'Slayt' : me ? (m.cmd ? 'Komut' : 'Soru') : 'Yanıt') }), m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''), el('time', { className: 'mTi', textContent: msgWhen(m.at) })),
+    ...(m.live && !me ? [liveBadge()] : []), more);
 }
 /* Mesaj işlemleri: sabitle, sesli oku, düzenle, yeniden üret, sil */
 let speakingId = null;
@@ -526,6 +532,7 @@ function msgNode(m, i) {
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a)))); }
   else bd.innerHTML = md(m.text);
+  if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
   if (m.live || m.err || !m.text && !m.atts?.length) return d;
   /* XML: .btt-cm-rx-wrap — seçili tepki rozeti + tepki ekle, sağda Yanıtla */
   const rxWrap = el('span', { className: 'rxWrap' });
@@ -707,22 +714,24 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   const ctl = beginTask('sohbet'); if (!ctl) return;
   const signal = ctl.signal;
   const reply = { id: uid(), role: 'assistant', text: '', live: true, cites, title, at: Date.now() };
-  let status = 'Düşünüyor…', ticker = null, lastTokenAt = Date.now(), timedOut = false, hinted = false;
+  let ticker = null, lastTokenAt = Date.now(), timedOut = false, hinted = false;
   bumpActivity = () => { lastTokenAt = Date.now(); };
   try {
     chat.push({ id: uid(), at: Date.now(), role: 'user', text: shownText ?? userText, ...(cmd ? { cmd: true } : {}), ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
     chat.push(reply); renderChat();
     const node = () => { const n = $(`#msgs .msg[data-mid="${reply.id}"]`); return n?.querySelector('.mBd') || n || el('div'); };
-    const paint = () => { node().innerHTML = md((status ? `*${status}*\n\n` : '') + reply.text); const b = $('#msgs'); if (b) b.scrollTop = b.scrollHeight; };
+    const sub = (s) => $(`#msgs .msg[data-mid="${reply.id}"] ${s}`);
+    const paint = () => { node().innerHTML = md(reply.text); const b = $('#msgs'); if (b) b.scrollTop = b.scrollHeight; };
+    const paintNote = () => { const n = sub('.mWait'); if (n) { n.innerHTML = reply.note ? md(reply.note) : ''; n.hidden = !reply.note; } };
+    const setSec = (s) => { const n = sub('.mLiveSec'); if (n) n.textContent = `${s} sn`; };
     ticker = setInterval(() => {
-      if (signal.aborted) { status = timedOut ? 'İşlem iptal edildi.' : 'Durduruluyor…'; paint(); return; }
-      const idle = Math.round((Date.now() - lastTokenAt) / 1000);
-      status = `Düşünüyor… ${idle} sn`;
-      if (idle >= 25 && !hinted) { hinted = true; status += '\n\nİlk sözcük gecikiyor. İşlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük model ya da CPU seçeneğini deneyebilirsin.'; }
-      if (idle >= 180 && !timedOut) { timedOut = true; ctl.abort('Zaman aşımı'); status = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; }
-      paint();
+      const idle = Math.max(0, Math.round((Date.now() - lastTokenAt) / 1000));
+      setSec(idle);
+      if (signal.aborted) { if (!timedOut && reply.note !== 'Durduruluyor…') { reply.note = 'Durduruluyor…'; paintNote(); } return; }
+      if (idle >= 25 && !hinted) { hinted = true; reply.note = 'İlk sözcük gecikiyor. İşlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük model ya da CPU seçeneğini deneyebilirsin.'; paintNote(); }
+      if (idle >= 180 && !timedOut) { timedOut = true; ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
     }, 1000);
-    const stream = chatStream(messages, { maxTokens, signal, demo, onToken: (t) => { bumpActivity(); status = ''; reply.text += t; paint(); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
+    const stream = chatStream(messages, { maxTokens, signal, demo, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text += t; paint(); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     await raceAbort(stream, signal);
     if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : signal.aborted ? '(Durduruldu.)' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
   } catch (e) {
@@ -733,6 +742,7 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   } finally {
     if (ticker) clearInterval(ticker);
     bumpActivity = () => {};
+    delete reply.note;
     reply.live = false;
     endTask(ctl);
     if (!reply.text.trim()) reply.text = reply.err ? 'Yanıt alınamadı.' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
@@ -931,6 +941,7 @@ const CMDS = [
   { cmd: '/indir', label: 'indir', title: 'Sohbeti indir', hint: 'Sohbeti .md olarak indir', svg: '<path d="M12 3v12M7 10l5 5 5-5M5 19h14"/>', run: () => $('#expChat').click() },
   { cmd: '/model', label: 'model', title: 'Model seç', hint: 'Model penceresini aç', svg: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', run: () => $('#modelDlg').showModal() },
   { cmd: '/ajan', label: 'ajan', title: 'Ajan işi', hint: 'Yazılı komutla ajan çalıştır · /ajan görsel üret', arg: 'need', ex: '/ajan kaynaklardan quiz hazırla', svg: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M9 7V4h6v3M8 12h.01M16 12h.01M9 16h6"/>', run: (a) => { const route = window.defterAgents?.match?.(a, { files: pending }); if (!route) { toast('Bu iş için ajan bulunamadı. Örnek: /ajan kaynaklardan quiz hazırla'); return; } const files = pending; pending = []; renderPending(); const rq = replyTo; cancelReply(); ingestFiles(files); window.defterAgents.run(route, { text: a, files, reply: rq }); } },
+  { cmd: '/nlm', label: 'nlm', title: 'NotebookLM Toolkit', hint: 'YouTube/RSS/web/transkript/defter araçları · /nlm kanal tara', arg: 'need', ex: '/nlm playlist https://youtube.com/playlist?list=... içe aktar', svg: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h10M7 17h5"/>', run: (a) => nlmCmd(a) },
   { cmd: '/temizle', label: 'temizle', title: 'Sohbeti temizle', hint: 'Bu defterin sohbetini sil', svg: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', run: () => $('#clearChat').click() },
 ];
 const fold = (t) => t.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' }[c]));
@@ -985,8 +996,20 @@ const NAT = [
   [/^seslendir\s*[:,-]\s*(.+)$/i, 'tts'],
   [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i, 'web'],
 ];
+const NLM_IDS = new Set(['nlm.status', 'nlm.youtube', 'nlm.webLinks', 'nlm.transcript', 'nlm.rss', 'nlm.ytSearch', 'nlm.channelScan', 'nlm.search', 'nlm.duplicates', 'nlm.backup']);
+function nlmCmd(t, quiet = false) {
+  if (t.length > 400) return false;
+  const route = window.defterAgents?.match?.(t, { files: pending });
+  if (!route || !NLM_IDS.has(route.pluginId)) { if (!quiet) toast('Bu istek NotebookLM Toolkit araçlarından biriyle eşleşmedi. Örnek: “youtube ara ...”, “transkript indir ...”, “rss içe aktar ...”'); return false; }
+  const files = pending; pending = []; renderPending();
+  const rq = replyTo; cancelReply(); ingestFiles(files);
+  q.value = ''; q.style.height = 'auto'; closeCmds();
+  window.defterAgents.run(route, { text: t, files, reply: rq });
+  return true;
+}
 function naturalCmd(t) {
   if (t.length > 400) return false;
+  if (window.defterAgents?.match && nlmCmd(t, true)) return true;
   for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) { q.value = ''; q.style.height = 'auto'; closeCmds(); studioCmd(kind, fixed ?? m[1].trim(), t); return true; } }
   return false;
 }

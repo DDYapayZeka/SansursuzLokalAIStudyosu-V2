@@ -17,7 +17,7 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
 
 1. Sağ üstten **Model seç** → bir model seç → **Yükle**. İlk seferde Hugging Face'ten iner (birkaç yüz MB – birkaç GB), sonra tarayıcı depolamasında kalır ve bir daha indirilmez.
 2. Soldan **Dosya ekle** / **Metin yapıştır** ile kaynak ekle. Kutuyu işaretleyip kaldırarak hangi kaynakların kullanılacağını seç.
-3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur. Düz sohbet varsayılandır; araçlar yazılı komutlarla çalışır (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). "Düşünüyor…" yalnızca model düşünürken görünür; takılırsa 180 saniyede iş iptal edilir. **Durdur** askıda kalan akışı anında bitirir; sohbet, stüdyo komutları ve ajan işleri aynı tek sıraya girer. iOS, Android, macOS, Linux ve Windows’ta aynı davranır. Yerel model ilk sözcüğü üretemeden takıldığında worker sonlandırılır; yeniden devam etmek için modeli tekrar yükle.
+3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur. Düz sohbet varsayılandır; araçlar yazılı komutlarla çalışır (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). Model düşünürken mesaj başlığında küçük dairesel spinner ve saniye sayacı görünür; yazının üstüne binmez. Takılırsa 180 saniyede iş iptal edilir. **Durdur** askıda kalan akışı anında bitirir; sohbet, stüdyo komutları ve ajan işleri aynı tek sıraya girer. iOS, Android, macOS, Linux ve Windows’ta aynı davranır. Yerel model ilk sözcüğü üretemeden takıldığında worker sonlandırılır; yeniden devam etmek için modeli tekrar yükle.
 4. Sağdaki **Stüdyo** seçili kaynaklardan çıktı üretir:
    - **Sesli özet:** Ayşe ve Can'ın sohbet ettiği bir metin; cihazının konuşma sentezi iki farklı sesle okur. Yerel sunucu açıksa **🎙 Gerçek sesle oluştur** her satırı sunucunun TTS motoruyla iki ayrı sesle seslendirir, tek bir `.wav` dosyasında birleştirir; dosya çıktıyla birlikte saklanır ve indirilebilir.
    - **Zihin haritası:** renkli SVG harita, PNG indirilir.
@@ -26,14 +26,18 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
    - **Quiz:** çoktan seçmeli, anında doğru/yanlış, puan.
    - **Özet, ana fikirler, SSS, çalışma rehberi:** sohbete metin olarak gelir, **Nota kaydet** ile saklanır.
    Üretilen çıktılar not defterinde **Çıktılar** listesinde kalır. Model, çıktıyı JSON şemasına uyarak üretir; küçük modeller bazen başarısız olur, "tekrar dene" ya da daha büyük model.
-5. **Demo (model yok)** düğmesi modeli indirmeden arayüzü dener (cevap yerine eşleşen kaynak parçalarını gösterir). Adrese `?demo` eklersen doğrudan demo açılır.
+ 5. **Demo (model yok)** düğmesi modeli indirmeden arayüzü dener (cevap yerine eşleşen kaynak parçalarını gösterir). Adrese `?demo` eklersen doğrudan demo açılır.
+
+### NotebookLM Toolkit
+
+Yerel sunucu açıksa `notebooklm durumu`, `playlist listele <URL>`, `kanalı içe aktar <URL>`, `web linklerini çıkar <URL>`, `youtube transkript <URL>`, `rss içe aktar <URL>`, `youtube ara <konu>`, `kanal tara <URL>`, `defterlerde ara <kelime>`, `mükerrer tara` ve `yedek al` ifadeleri sohbetten çalışır. `/nlm <isteğin>` komutu aynı araçları doğrudan seçer. Kurulum: `pip install notebooklm-py yt-dlp` + `notebooklm login` + `linux.sh` / `mac.sh` / `windows.bat`. Sunucu kapalıysa bu işler için kurulum mesajı görünür; diğer özellikler etkilenmez.
 
 ## Sohbet: komutlar, tepki, yanıt, dosya
 
 Blogger şablonundaki yorum sistemiyle aynı mantık:
 
 - **/komutlar:** yazma alanına `/` yaz, liste açılır (↑ ↓ ile gez, Enter ya da Tab ile seç, Esc ile kapat). Yazma alanının üstündeki **/ Komutlar** düğmesi aynı komutları yana kayan kutucuklar olarak açar/kapatır (telefonda varsayılan kapalı, tercih hatırlanır).
-  `/ozet` `/fikir` `/sss` `/rehber` `/sesli` `/harita` `/gorsel` `/kart` `/quiz` `/ekle` `/not` `/yanitla` `/indir` `/model` `/temizle`
+  `/ozet` `/fikir` `/sss` `/rehber` `/sesli` `/harita` `/gorsel` `/kart` `/quiz` `/ekle` `/not` `/yanitla` `/indir` `/model` `/nlm` `/temizle`
 - **Tepki:** her mesajın altındaki gülen yüz düğmesi emoji menüsünü açar; seçilen tepki mavi rozet olarak kalır, rozete basınca kalkar.
 - **Yanıtla:** mesajı alıntılayarak yazarsın; gönderilen mesajın üstündeki alıntı çubuğuna basınca yanıtlanan mesaja gider ve onu parlatır. Model yanıtlanan mesajı da bağlam olarak görür.
 - **Dosya ekleme:** ataç düğmesi, sürükle bırak ya da yapıştır. Ekler gönderilmeden önce kart olarak önizlenir, ✕ ile kaldırılır; gönderince okunabilen dosyalar (PDF, TXT, MD, HTML, CSV, JSON) not defterine kaynak olarak eklenir.

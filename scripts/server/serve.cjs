@@ -19,6 +19,7 @@ const { spawn, spawnSync, execSync, execFileSync, exec, execFile } = require("ch
 const { createHash } = require("crypto");
 const { comprehensiveWebSearch } = require("../search/core");
 const { fetchPageContent } = require("../search/content");
+const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
 const llmHttpAgent = new http.Agent({
@@ -8332,6 +8333,20 @@ const server = http.createServer(async (req, res) => {
 
   if (req.url.startsWith("/api/perf/") && ["GET", "POST"].includes(req.method)) {
     return proxyPerfRequest(req, res);
+  }
+
+  if (req.url === "/api/nlm/status" && req.method === "GET") {
+    return json(res, 200, await nlmStatus());
+  }
+
+  if (req.url.startsWith("/api/nlm/") && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      return json(res, 200, await nlmHandleApi(req.url.split("?")[0], body));
+    } catch (err) {
+      return json(res, 502, { ok: false, error: String(err?.message || err) });
+    }
   }
 
   if ((req.url.startsWith("/v1/") || req.url.startsWith("/sdapi/")) && ["GET", "POST"].includes(req.method)) {

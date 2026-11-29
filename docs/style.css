@@ -626,6 +626,9 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .mBadge{flex:none;padding:3px 10px;border-radius:12px;background:rgba(127,127,127,.2);color:var(--mu);font-size:12.5px;font-weight:500}
 .mTi{font-size:12.5px;color:var(--mu)}
 .mBd{font-size:15px;line-height:1.65;overflow-wrap:anywhere;word-break:break-word}.mBd>:first-child{margin-top:0}.mBd>:last-child{margin-bottom:0}.mBd .mTx{white-space:pre-wrap}
+.mLive{display:inline-flex;align-items:center;gap:6px;flex:none;padding:2px 8px;border-radius:12px;background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--mu);font-size:12px;line-height:18px}
+.mLive .spin{width:12px;height:12px;border-width:2px}.mLiveSec{min-width:26px;text-align:end;font-variant-numeric:tabular-nums;color:var(--ac);font-weight:600}
+.mWait{margin-top:8px;font-size:13px;color:var(--mu);font-style:italic}.mWait p{margin:0}
 .msgs .msg.c .acts{margin-top:10px;gap:8px;flex-wrap:nowrap;align-items:center}
 .msgs .msg.c .rxWrap{margin-inline-end:auto;gap:8px}
 .msgs .msg.c.me .acts{justify-content:flex-start}
