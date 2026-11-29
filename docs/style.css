@@ -551,7 +551,8 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .qeI:checked~.qeL>:nth-child(13){bottom:118px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(14){bottom:80px;inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(15){bottom:118px;inset-inline-end:118px}
 @media (max-width:900px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body:has(#cols[data-tab=chat]:not([hidden])) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}.mobM.isHome .mobB span{display:none}.mobM.isHome .mobB{min-width:52px}}
 .ntfBar{position:relative;display:flex;align-items:center;gap:10px;padding:8px;margin:0 0 14px;border-radius:12px;background:rgba(30,30,30,.92);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 24px rgba(0,0,0,.25)}
-:root[data-theme="light"] .ntfBar{background:#fff;border-color:rgba(0,0,0,.08)}
+:root[data-theme="light"] .ntfBar{background:#fff;border-color:rgba(0,0,0,.08);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) .ntfBar{background:#fff;border-color:rgba(0,0,0,.08);box-shadow:0 8px 24px rgba(0,0,0,.06)}}
 .ntfX{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:12px;background:var(--btn);color:var(--tx);cursor:pointer;padding:0}.ntfX:hover{color:var(--ac)}.ntfX svg{width:17px;height:17px}
 .ntfS{position:relative;flex:1;height:36px;min-width:0}
 .ntfSl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:14px;opacity:0;transform:translateX(-14px);pointer-events:none;transition:all .35s cubic-bezier(.16,1,.3,1)}
@@ -1417,19 +1418,18 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 :root #chRail button[data-f="all"].on{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}
 
 /* ================= saved + neg.xml Ana Sayfa Düzeni & Mobil Tarzı PC Stüdyo ================= */
-/* Üst çubuk: saved ile birebir (60px, ortada Bul... Ctrl K hapı, sağda sade ikonlar) */
-.top{position:relative;height:60px;min-height:60px;padding:0 16px;background:var(--bg);border:0}
-.top .ib{background:transparent;width:34px;height:34px;border-radius:10px}
-.top .ib:hover{background:var(--p2);transform:none;box-shadow:none}
+/* Üst çubuk: Blogger .mainH ile birebir (60px, #1e1e1e, ortada Bul... Ctrl K hapı, sağda sade ikonlar) */
+.top{position:relative;height:60px;min-height:60px;padding:0 16px;background:#1e1e1e!important;border:0!important;border-bottom:1px solid #252526!important}
+.top .ib{background:transparent!important;width:34px;height:34px;border-radius:10px;color:#fffdfc}
+.top .ib:hover{background:rgba(255,255,255,.08)!important;color:var(--ac);transform:none;box-shadow:none}
 .headSearchWrap{display:none}
 @media (min-width:800px){
   body:not(.in-nb) .headSearchWrap{display:flex;position:absolute;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 440px));align-items:center;justify-content:center;pointer-events:auto;z-index:2}
   body:not(.in-nb) .headSearchMob{display:none}
 }
-.headSearchPill{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 12px 0 14px;border-radius:12px;background:var(--p);border:1px solid var(--line);color:var(--mu);font:inherit;font-size:13.5px;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
-.headSearchPill:hover,.headSearchPill:focus-visible{border-color:color-mix(in srgb,var(--ac) 50%,var(--line));color:var(--tx);outline:none}
+.headSearchPill{display:flex;align-items:center;gap:10px;width:100%;font:inherit;cursor:pointer}
+.headSearchPill:focus-visible{outline:none}
 .headSearchTxt{flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.headSearchKbd{font-family:'Google Sans Mono',ui-monospace,monospace;font-size:11px;padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--mu);line-height:1.2}
 
 /* Ana sayfa (#home): saved 2-sütun (max-width 1280px, main + 300px sağ şablon, gap 25px) */
 .home{padding:0}
