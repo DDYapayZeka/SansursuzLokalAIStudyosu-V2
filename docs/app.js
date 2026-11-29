@@ -1268,6 +1268,7 @@ $('#gearBtn').onclick = () => {
 };
 $('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
   { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
+  ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
   { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
   { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
   { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet geçmişe taşınır', run: () => newChat() },
