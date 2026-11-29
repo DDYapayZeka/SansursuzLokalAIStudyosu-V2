@@ -1432,10 +1432,18 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 :root #chRail button[data-f="all"].on{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}
 
 /* ================= saved + neg.xml Ana Sayfa Düzeni & Mobil Tarzı PC Stüdyo ================= */
-/* Üst çubuk: Blogger .mainH ile birebir (60px, #1e1e1e, ortada Bul... Ctrl K hapı, sağda sade ikonlar) */
-.top{position:relative;height:60px;min-height:60px;padding:0 16px;background:#1e1e1e!important;border:0!important;border-bottom:1px solid #252526!important}
+/* Üst çubuk: Saved ile birebir (60px, koyu modda #1e1e1e, aydınlık modda #ffffff) */
+.top{position:relative;height:60px;min-height:60px;padding:0 16px;background:#1e1e1e!important;border:0!important;border-bottom:1px solid #252526!important;color:#fffdfc}
 .top .ib{background:transparent!important;width:34px;height:34px;border-radius:10px;color:#fffdfc}
 .top .ib:hover{background:rgba(255,255,255,.08)!important;color:var(--ac);transform:none;box-shadow:none}
+:root[data-theme="light"] .top{background:#ffffff!important;border-bottom-color:rgba(0,0,0,.06)!important;color:#1f1f1f!important}
+:root[data-theme="light"] .top .wm,:root[data-theme="light"] .top .wmI,:root[data-theme="light"] .top .logoLink,:root[data-theme="light"] .top .ib{color:#1f1f1f!important}
+:root[data-theme="light"] .top .ib:hover{background:rgba(0,0,0,.06)!important;color:var(--ac)!important}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme]) .top{background:#ffffff!important;border-bottom-color:rgba(0,0,0,.06)!important;color:#1f1f1f!important}
+  :root:not([data-theme]) .top .wm,:root:not([data-theme]) .top .wmI,:root:not([data-theme]) .top .logoLink,:root:not([data-theme]) .top .ib{color:#1f1f1f!important}
+  :root:not([data-theme]) .top .ib:hover{background:rgba(0,0,0,.06)!important;color:var(--ac)!important}
+}
 .headSearchWrap{display:none}
 @media (min-width:800px){
   body:not(.in-nb) .headSearchWrap{display:flex;position:absolute;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 440px));align-items:center;justify-content:center;pointer-events:auto;z-index:2}
