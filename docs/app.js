@@ -124,6 +124,7 @@ const DB = (() => {
     all: (s) => tx(s, 'readonly', (st) => st.getAll()),
     put: (s, v) => tx(s, 'readwrite', (st) => st.put(v)),
     del: (s, k) => tx(s, 'readwrite', (st) => st.delete(k)),
+    clear: (s) => tx(s, 'readwrite', (st) => st.clear()),
     get: async (k) => { const r = await tx('kv', 'readonly', (st) => st.get(k)); return r ? r.value : undefined; },
     set: (k, value) => tx('kv', 'readwrite', (st) => st.put({ key: k, value })),
     close: async () => { const d = await p; p = null; try { d?.close(); } catch {} },
@@ -610,7 +611,7 @@ async function archiveCurrent() {
 async function updateHistN() { const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
   if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
-  await archiveCurrent(); chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat'); toast('Yeni sohbet başladı. Öncekine Geçmiş’ten dönebilirsin.');
+  await archiveCurrent(); releaseBlobUrls(); chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat'); toast('Yeni sohbet başladı. Öncekine Geçmiş’ten dönebilirsin.');
 }
 let HD = null;
 function histDlg() {
@@ -651,9 +652,17 @@ async function persistChat() { try { if (nb) { await DB.set('chat:' + nb.id, cha
    Araçlar, Stüdyo panelleri ve yazılan emirler aynı yoldan geçer: (varsa) emir balonu → canlı ilerleme → sonuç.
    Sonuç görsel / ses / video (adres ya da dosya), web sonuçları, dosya listesi ya da metin olabilir. */
 const blobUrls = new WeakMap();
+const liveBlobUrls = new Set();
+function makeBlobUrl(blob) {
+  let u = blobUrls.get(blob);
+  if (!u) { u = URL.createObjectURL(blob); blobUrls.set(blob, u); }
+  liveBlobUrls.add(u);
+  return u;
+}
+function releaseBlobUrls() { for (const u of liveBlobUrls) URL.revokeObjectURL(u); liveBlobUrls.clear(); }
 function withBlob(m) {
   if (!m.blob || m.img || m.audio || m.video) return m;
-  let u = blobUrls.get(m.blob); if (!u) { u = URL.createObjectURL(m.blob); blobUrls.set(m.blob, u); }
+  const u = makeBlobUrl(m.blob);
   const t = m.blob.type || ''; const k = /^image\//.test(t) ? 'img' : /^audio\//.test(t) ? 'audio' : /^video\//.test(t) ? 'video' : '';
   return k ? { ...m, [k]: u } : m;
 }
@@ -667,7 +676,7 @@ async function chatTask({ cmd, via, label, run, signal: external } = {}) {
   chat.push(m); renderChat();
   const set = (t) => { if (signal.aborted) return; bumpActivity(); m.text = t; const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) n.innerHTML = md(t); };
   try {
-    const r = await raceAbort(run(set), signal);
+    const r = await raceAbort(run(set, signal), signal);
     delete m.live; Object.assign(m, r || {}); if (!m.text) m.text = label;
     return m;
   } catch (e) {
@@ -694,7 +703,7 @@ function webNode(m) {
 function filesNode(m) {
   const head = el('div'); head.innerHTML = md(m.text || '');
   return el('div', { className: 'filesMsg' }, head, el('ul', { className: 'fileList' }, ...(m.files || []).map((f) => {
-    let u = f.url; if (f.blob) { u = blobUrls.get(f.blob); if (!u) { u = URL.createObjectURL(f.blob); blobUrls.set(f.blob, u); } }
+    let u = f.url; if (f.blob) u = makeBlobUrl(f.blob);
     const t = f.blob?.type || f.type || '';
     const thumb = /^image\//.test(t) ? el('img', { className: 'fileTh', src: u, alt: '', loading: 'lazy' }) : el('span', { className: 'fileTh fileExt', textContent: (f.name.split('.').pop() || '').slice(0, 4).toUpperCase() });
     return el('li', { className: 'fileRow' }, thumb, el('span', { className: 'fileNm' }, el('b', { textContent: f.name }), el('small', { textContent: fmtSize(f.blob?.size || f.size || 0) })), u ? el('a', { className: 'btn sm', href: u, download: f.name, textContent: 'İndir' }) : null);
@@ -980,7 +989,7 @@ let lastStopAt = 0;
 const stopActive = () => { const now = Date.now(); if (now - lastStopAt < 150) return; lastStopAt = now; if (!abortTasks('Kullanıcı durdurdu')) toast('Durdurulacak bir işlem yok.'); };
 $('#stop').addEventListener('click', stopActive);
 $('#stop').addEventListener('pointerdown', stopActive);
-$('#clearChat').onclick = async () => { if (busy) return; chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); };
+$('#clearChat').onclick = async () => { if (busy) return; releaseBlobUrls(); chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); };
 function download(name, text) { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 $('#expChat').onclick = () => download('defter-sohbet.md', '# Class sohbeti\n\n' + chat.map((m) => (m.role === 'user' ? `${m.reply ? `> @${m.reply.who}: ${m.reply.text}\n\n` : ''}**Sen:** ${m.text}${m.atts?.length ? `\n\n📎 ${m.atts.map((a) => a.name).join(', ')}` : ''}` : `**Class:**\n\n${m.text}`) + (m.rx ? `\n\n${m.rx}` : '')).join('\n\n---\n\n') + '\n');
 $('#expNotes').onclick = () => download('defter-notlar.md', '# Class notları\n\n' + notes.slice().sort((a, b) => a.addedAt - b.addedAt).map((n) => `## ${n.title}\n\n${n.text}`).join('\n\n---\n\n') + '\n');
@@ -1072,17 +1081,23 @@ function setView(v) {
   $('#backBtn').hidden = !inNb; $('#nbTitle').hidden = !inNb; $('#newNbBtn').hidden = !inNb; $('#shareBtn').hidden = !inNb; $('#moreBtn').hidden = !inNb;
   $('#filterBtn').hidden = inNb; $('#searchBtn').hidden = inNb; if (inNb) $('#searchBar').hidden = true;
 }
+let nbOpenToken = 0;
 async function openNb(id) {
   const n = notebooks.find((x) => x.id === id); if (!n) return goHome();
-  if (busy) return; nb = n; closeMenu();
-  [sources, notes, outputs, chat] = await Promise.all([DB.all('sources').then((a) => a.filter((x) => x.nbId === id).sort((a, b) => a.addedAt - b.addedAt)), DB.all('notes').then((a) => a.filter((x) => x.nbId === id)), DB.all('outputs').then((a) => a.filter((x) => x.nbId === id)), DB.get('chat:' + id).then((c) => c || [])]);
+  if (busy) return;
+  const token = ++nbOpenToken; closeMenu();
+  const rows = await Promise.all([DB.all('sources').then((a) => a.filter((x) => x.nbId === id).sort((a, b) => a.addedAt - b.addedAt)), DB.all('notes').then((a) => a.filter((x) => x.nbId === id)), DB.all('outputs').then((a) => a.filter((x) => x.nbId === id)), DB.get('chat:' + id).then((c) => c || [])]);
+  if (token !== nbOpenToken || busy) return;
+  releaseBlobUrls(); nb = n; [sources, notes, outputs, chat] = rows;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — Class`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
 }
-function goHome() {
-  if (busy) return; nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
+function goHome(force = false) {
+  if (busy && !force) return;
+  nbOpenToken++; releaseBlobUrls();
+  nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
   setView('home'); document.title = 'Class';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
   renderHome();
@@ -1092,7 +1107,14 @@ $('#homeLink').onclick = (e) => { e.preventDefault(); goHome(); };
 $('#newPill').onclick = createNb; $('#newNbBtn').onclick = createNb;
 $('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.value.trim() || 'Adsız not defteri'; e.target.value = nb.title; document.title = `${nb.title} — Class`; await touchNb(); };
 $('#nbTitle').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
-window.addEventListener('popstate', () => { if (busy) { abortTasks('Sayfa değiştirildi'); return; } const m = location.hash.match(/^#nb-(.+)$/); if (m) openNb(m[1]); else goHome(); });
+function applyRoute() { const m = location.hash.match(/^#nb-(.+)$/); return m ? openNb(m[1]) : goHome(); }
+window.addEventListener('popstate', () => {
+  if (!busy) return applyRoute();
+  abortTasks('Sayfa değiştirildi');
+  let tries = 0;
+  const wait = () => { if (!busy) return applyRoute(); if (++tries < 100) setTimeout(wait, 50); };
+  setTimeout(wait, 50);
+});
 window.addEventListener('pagehide', () => { if (busy) abortTasks('Sayfa kapatıldı'); });
 
 // üst çubuk menüleri
@@ -1198,12 +1220,12 @@ async function studioFollow(out) {
   const srv = !!(await H.server()).ok, api = H.gen.apiCaps();
   if (out.type === 'podcast' ? !(srv || api.tts) : out.type === 'infographic' ? !(srv || api.image) : true) return;
   if (out.type === 'podcast' && out.data.turns?.length) {
-    chatTask({ via: 'Ses', label: 'Ses stüdyosu seslendiriyor', run: async (set) => { const blob = await H.gen.podcast(out.data.turns, {}, set); out.audioBlob = blob; await DB.put('outputs', out); return { blob, text: `${out.title} · Sesli özet` }; } }).catch(() => {});
+    chatTask({ via: 'Ses', label: 'Ses stüdyosu seslendiriyor', run: async (set, signal) => { const blob = await H.gen.podcast(out.data.turns, {}, set, signal); out.audioBlob = blob; await DB.put('outputs', out); return { blob, text: `${out.title} · Sesli özet` }; } }).catch(() => {});
   } else if (out.type === 'infographic') {
-    chatTask({ via: 'Görsel', label: 'Görsel stüdyosu çiziyor', run: async (set) => {
+    chatTask({ via: 'Görsel', label: 'Görsel stüdyosu çiziyor', run: async (set, signal) => {
       set('Görsel istemi yazılıyor…'); let p;
       try { if (engine.kind === 'demo') throw 0; p = await H.gen.imagePrompt(`${out.title}\n${JSON.stringify(out.data).slice(0, 3000)}`); } catch { p = `clean editorial infographic illustration about ${out.title}`; }
-      return H.gen.image({ prompt: p }, set);
+      return H.gen.image({ prompt: p }, set, signal);
     } }).catch(() => {});
   }
 }
@@ -1324,8 +1346,11 @@ const CK = 'defter_cookie_ok_v1';
 async function exportAll() { const o = { app: 'Class', version: 1, at: new Date().toISOString() }; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) o[s] = await DB.all(s); return o; }
 async function importAll(o) {
   if (!o || o.app !== 'Class') throw new Error('Bu bir Class yedeği değil.');
-  let n = 0; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) for (const v of o[s] || []) { await DB.put(s, v); n++; }
-  notebooks = await DB.all('notebooks'); goHome(); return n;
+  if (busy) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
+  const stores = ['notebooks', 'sources', 'notes', 'outputs', 'kv'];
+  for (const s of stores) await DB.clear(s);
+  let n = 0; for (const s of stores) for (const v of o[s] || []) { await DB.put(s, v); n++; }
+  notebooks = await DB.all('notebooks'); goHome(true); return n;
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind, lang); }

@@ -80,7 +80,7 @@ function picker(accept, multiple, hint, onChange) {
 }
 function results() {
   const ul = el('ul', { className: 'cvOut' }), items = [], urls = [];
-  const zipB = btn('Hepsini indir (.zip)', async () => { zipB.disabled = true; try { for (const it of items) if (!it.blob && it.url) it.blob = await (await fetch(it.url)).blob(); const z = await zip(items); const a = el('a', { href: URL.createObjectURL(z), download: 'class-donusturulen.zip' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } finally { zipB.disabled = false; } }, 'primary');
+  const zipB = btn('Hepsini indir (.zip)', async () => { zipB.disabled = true; try { for (const it of items) if (!it.blob && it.url) it.blob = await (await fetch(it.url)).blob(); const z = await zip(items); const u = URL.createObjectURL(z); const a = el('a', { href: u, download: 'class-donusturulen.zip' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); } finally { zipB.disabled = false; } }, 'primary');
   zipB.hidden = true;
   const add = (name, blob, { text, note, url: link, size, type } = {}) => {
     const taken = new Set(items.map((x) => x.name)); let n0 = name, i = 2; while (taken.has(n0)) n0 = `${base(name)} (${i++})${ext(name) ? '.' + ext(name) : ''}`; name = n0;
@@ -256,13 +256,16 @@ export async function processAudio(buf, o = {}) {
 /* ---------- video ---------- */
 function loadVideo(file) {
   return new Promise((res, rej) => {
-    const v = el('video', { muted: true, playsInline: true, preload: 'auto' }); v.muted = true; v.src = URL.createObjectURL(file);
-    const to = setTimeout(() => rej(new Error(`${file.name}: video açılamadı (zaman aşımı).`)), 20000);
-    v.onloadeddata = () => { clearTimeout(to); if (!v.videoWidth) rej(new Error(`${file.name}: videoda görüntü yok ya da kodlama desteklenmiyor.`)); else res(v); };
-    v.onerror = () => { clearTimeout(to); rej(new Error(`${file.name}: bu tarayıcı bu videoyu açamıyor (MKV / HEVC için PC’de Gelişmiş aracı kullanın).`)); };
+    const url = URL.createObjectURL(file);
+    const v = el('video', { muted: true, playsInline: true, preload: 'auto' }); v.muted = true; v.src = url;
+    let settled = false;
+    const fail = (msg) => { if (settled) return; settled = true; clearTimeout(to); URL.revokeObjectURL(url); rej(new Error(msg)); };
+    const to = setTimeout(() => fail(`${file.name}: video açılamadı (zaman aşımı).`), 20000);
+    v.onloadeddata = () => { if (settled) return; if (!v.videoWidth) fail(`${file.name}: videoda görüntü yok ya da kodlama desteklenmiyor.`); else { settled = true; clearTimeout(to); res(v); } };
+    v.onerror = () => fail(`${file.name}: bu tarayıcı bu videoyu açamıyor (MKV / HEVC için PC’de Gelişmiş aracı kullanın).`);
   });
 }
-const seek = (v, t) => new Promise((res) => { let ok = false; const done = () => { if (ok) return; ok = true; v.removeEventListener('seeked', done); setTimeout(res, 20); }; v.addEventListener('seeked', done); v.currentTime = Math.min(Math.max(0, t), Math.max(0, v.duration - 0.04)); setTimeout(done, 4000); });
+const seek = (v, t) => new Promise((res) => { let ok = false; const done = () => { if (ok) return; ok = true; clearTimeout(to); v.removeEventListener('seeked', done); setTimeout(res, 20); }; const to = setTimeout(done, 4000); v.addEventListener('seeked', done); v.currentTime = Math.min(Math.max(0, t), Math.max(0, v.duration - 0.04)); });
 const freeVideo = (v) => { URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); };
 
 /* GIF: ortak palet (medyan kesim) + düzenli titreme + LZW */
@@ -385,7 +388,7 @@ function htmlDoc(title, text) {
 }
 function printHtml(html) {
   const w = window.open('', '_blank');
-  if (w) { w.document.open(); w.document.write(html); w.document.close(); w.onload = () => setTimeout(() => w.print(), 200); setTimeout(() => { try { w.print(); } catch {} }, 800); return; }
+  if (w) { let printed = false; const once = () => { if (printed) return; printed = true; try { w.print(); } catch {} }; w.document.open(); w.document.write(html); w.document.close(); w.onload = () => setTimeout(once, 200); setTimeout(once, 800); return; }
   const f = el('iframe', { style: 'position:fixed;width:0;height:0;border:0;right:0;bottom:0' }); document.body.append(f); f.srcdoc = html; f.onload = () => { f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
 }
 

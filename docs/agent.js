@@ -36,21 +36,21 @@ export function createAgent(d) {
       } },
     { name: 'generate_image', label: 'Görsel', desc: 'Görsel stüdyosuyla resim çizer ve sohbette gösterir. İstemi ayrıntılı ve tercihen İngilizce yaz.',
       params: { prompt: ['string', 'Çizilecek şeyin ayrıntılı tarifi'] }, need: ['prompt'], avail: (c) => c.image,
-      run: async ({ prompt }) => { await d.chatTask({ via: 'Görsel', label: 'Görsel üretiliyor', run: (set) => H().gen.image({ prompt: str(prompt, 1000) }, set) }); return 'Görsel üretildi ve sohbette gösterildi.'; } },
+      run: async ({ prompt }, x) => { await d.chatTask({ via: 'Görsel', label: 'Görsel üretiliyor', signal: x.signal, run: (set, signal) => H().gen.image({ prompt: str(prompt, 1000) }, set, signal) }); return 'Görsel üretildi ve sohbette gösterildi.'; } },
     { name: 'text_to_speech', label: 'Ses', desc: 'Ses stüdyosuyla metni seslendirir; ses dosyası sohbette oynatıcıyla görünür.',
       params: { text: ['string', 'Seslendirilecek metin'] }, need: ['text'], avail: (c) => c.tts,
-      run: async ({ text }) => { await d.chatTask({ via: 'Ses', label: 'Seslendiriliyor', run: (set) => H().gen.speech({ text: str(text, 4000) }, set) }); return 'Seslendirildi; ses sohbette gösterildi.'; } },
+      run: async ({ text }, x) => { await d.chatTask({ via: 'Ses', label: 'Seslendiriliyor', signal: x.signal, run: (set, signal) => H().gen.speech({ text: str(text, 4000) }, set, signal) }); return 'Seslendirildi; ses sohbette gösterildi.'; } },
     { name: 'generate_music', label: 'Müzik', desc: 'Müzik stüdyosuyla kısa müzik ya da ses efekti üretir (istem İngilizce olursa daha iyi).',
       params: { prompt: ['string', 'Müziğin tarifi (tür, tempo, enstrüman, hava)'] }, need: ['prompt'], avail: (c) => c.music,
-      run: async ({ prompt }) => { await d.chatTask({ via: 'Müzik', label: 'Müzik üretiliyor', run: (set) => H().gen.music({ prompt: str(prompt, 500) }, set) }); return 'Müzik üretildi ve sohbette gösterildi.'; } },
+      run: async ({ prompt }, x) => { await d.chatTask({ via: 'Müzik', label: 'Müzik üretiliyor', signal: x.signal, run: (set, signal) => H().gen.music({ prompt: str(prompt, 500) }, set, signal) }); return 'Müzik üretildi ve sohbette gösterildi.'; } },
     { name: 'generate_video', label: 'Video', desc: 'Video stüdyosuyla birkaç saniyelik video üretir (istem İngilizce olursa daha iyi).',
       params: { prompt: ['string', 'Videonun tarifi'] }, need: ['prompt'], avail: (c) => c.video,
-      run: async ({ prompt }) => { await d.chatTask({ via: 'Video', label: 'Video üretiliyor', run: (set) => H().gen.video({ prompt: str(prompt, 500) }, set) }); return 'Video üretildi ve sohbette gösterildi.'; } },
+      run: async ({ prompt }, x) => { await d.chatTask({ via: 'Video', label: 'Video üretiliyor', signal: x.signal, run: (set, signal) => H().gen.video({ prompt: str(prompt, 500) }, set, signal) }); return 'Video üretildi ve sohbette gösterildi.'; } },
     { name: 'web_search', label: 'Web', desc: 'Web’de arar; sonuçlar sohbette "Kaynak ekle" düğmeleriyle görünür. Sana başlık, adres ve içerik özeti döner.',
       params: { query: ['string', 'Arama sorgusu'] }, need: ['query'], avail: (c) => c.web,
-      run: async ({ query }) => {
+      run: async ({ query }, x) => {
         let src = []; const q = str(query, 200);
-        await d.chatTask({ via: 'Web', label: 'Aranıyor', run: async (set) => { src = await H().gen.web(q, set); return H().gen.webMsg(q, src); } });
+        await d.chatTask({ via: 'Web', label: 'Aranıyor', signal: x.signal, run: async (set, signal) => { src = await H().gen.web(q, set, signal); return H().gen.webMsg(q, src); } });
         if (!src.length) return 'Sonuç bulunamadı.';
         return src.slice(0, 6).map((r, i) => `${i + 1}. ${r.title || r.url} — ${r.url}\n${str(r.content || r.snippet, 900)}`).join('\n\n');
       } },
@@ -190,7 +190,7 @@ export function createAgent(d) {
         if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken });
         else r = await callText(last ? [...msgs, { role: 'user', content: 'Araç sınırına ulaşıldı; artık araç kullanmadan kısaca cevap ver.' }] : msgs, { signal, onToken });
       } catch (e) {
-        if (native && !signal?.aborted && [400, 404, 422].includes(e.status) && turn === 0 && tools.length) { nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; continue; }
+        if (native && !signal?.aborted && [400, 404, 422].includes(e.status) && turn === 0 && tools.length) { nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
         throw e;
       }
       if (signal?.aborted) break;

@@ -37,6 +37,10 @@ function readPort(value, fallback) {
   return Number.isInteger(port) && port > 0 && port < 65536 ? port : fallback;
 }
 
+function safeDecode(value, fallback = "") {
+  try { return decodeURIComponent(value || ""); } catch { return fallback; }
+}
+
 const PORT_FRONTEND = readPort(process.env.PORT || process.env.FRONTEND_PORT, 1420);
 const PREFERRED_BACKEND_PORT = readPort(process.env.BACKEND_PORT || process.env.SD_BACKEND_PORT, 8080);
 const PREFERRED_LLM_PORT = readPort(process.env.LLM_PORT, 10086);
@@ -4894,10 +4898,39 @@ function requestJson(url, payload = null, timeoutMs = 120000) {
   });
 }
 
+const HOP_BY_HOP_HEADERS = new Set([
+  "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+  "te", "trailer", "transfer-encoding", "upgrade", "host",
+  "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
+]);
+
+function buildProxyHeaders(req, targetPort) {
+  const headers = {};
+  for (const [key, value] of Object.entries(req.headers || {})) {
+    if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) headers[key] = value;
+  }
+  headers.host = `127.0.0.1:${targetPort}`;
+  headers["x-forwarded-for"] = String(req.socket?.remoteAddress || "");
+  headers["x-forwarded-host"] = String(req.headers?.host || "");
+  headers["x-forwarded-proto"] = "http";
+  return headers;
+}
+
+function guardProxyStream(res, proxyReq, proxyRes) {
+  const abortUpstream = () => {
+    if (!res.writableFinished && !proxyReq.destroyed) proxyReq.destroy();
+  };
+  res.once("close", abortUpstream);
+  proxyRes.on("error", (err) => {
+    if (!res.headersSent) json(res, 502, { ok: false, error: err.message || String(err) });
+    else if (!res.writableEnded) res.end();
+  });
+  proxyRes.on("aborted", () => { if (!res.writableEnded) res.end(); });
+  proxyRes.on("end", () => res.off("close", abortUpstream));
+}
+
 function proxyImageBackendRequest(req, res) {
-  const headers = { ...req.headers };
-  delete headers.host;
-  headers.host = `127.0.0.1:${PORT_BACKEND}`;
+  const headers = buildProxyHeaders(req, PORT_BACKEND);
 
   const proxyReq = http.request({
     hostname: "127.0.0.1",
@@ -4909,6 +4942,7 @@ function proxyImageBackendRequest(req, res) {
     // minutes on low-memory systems. Let the browser/user control cancellation.
     timeout: 0,
   }, (proxyRes) => {
+    guardProxyStream(res, proxyReq, proxyRes);
     res.writeHead(proxyRes.statusCode || 502, {
       ...proxyRes.headers,
     });
@@ -4916,6 +4950,7 @@ function proxyImageBackendRequest(req, res) {
   });
 
   proxyReq.on("error", (err) => {
+    if (res.destroyed) return;
     json(res, 502, { ok: false, error: `Image backend is not reachable: ${err.message}` });
   });
   proxyReq.on("timeout", () => {
@@ -4951,9 +4986,7 @@ async function getPerfHealth() {
 }
 
 function proxyPerfRequest(req, res) {
-  const headers = { ...req.headers };
-  delete headers.host;
-  headers.host = `127.0.0.1:${PORT_PERF}`;
+  const headers = buildProxyHeaders(req, PORT_PERF);
   const proxyReq = http.request({
     hostname: "127.0.0.1",
     port: PORT_PERF,
@@ -4962,6 +4995,7 @@ function proxyPerfRequest(req, res) {
     headers,
     timeout: 8000,
   }, (proxyRes) => {
+    guardProxyStream(res, proxyReq, proxyRes);
     res.writeHead(proxyRes.statusCode || 502, {
       "Content-Type": proxyRes.headers["content-type"] || "application/json; charset=utf-8",
       "Cache-Control": "no-store",
@@ -4969,6 +5003,7 @@ function proxyPerfRequest(req, res) {
     proxyRes.pipe(res);
   });
   proxyReq.on("error", (err) => {
+    if (res.destroyed) return;
     json(res, 503, { ok: false, available: false, error: `Rust perf servisi yok: ${err.message}` });
   });
   proxyReq.on("timeout", () => proxyReq.destroy(new Error("Rust perf isteği zaman aşımına uğradı")));
@@ -5056,9 +5091,9 @@ function parseHuggingFaceResolveUrl(fileUrl) {
     const parts = parsed.pathname.split("/").filter(Boolean);
     const resolveIndex = parts.findIndex((part) => part === "resolve" || part === "blob");
     if (resolveIndex < 2 || resolveIndex + 2 >= parts.length) return null;
-    const repoId = `${decodeURIComponent(parts[0])}/${decodeURIComponent(parts[1])}`;
-    const revision = decodeURIComponent(parts[resolveIndex + 1] || "main");
-    const repositoryFilename = parts.slice(resolveIndex + 2).map(decodeURIComponent).join("/");
+    const repoId = `${safeDecode(parts[0])}/${safeDecode(parts[1])}`;
+    const revision = safeDecode(parts[resolveIndex + 1] || "main");
+    const repositoryFilename = parts.slice(resolveIndex + 2).map((part) => safeDecode(part)).join("/");
     return { repoId, revision, repositoryFilename };
   } catch (_) {
     return null;
@@ -8789,7 +8824,7 @@ const server = http.createServer(async (req, res) => {
 
   // GET /api/audio/reference-voice-file/:filename
   if (req.url.startsWith("/api/audio/reference-voice-file/") && req.method === "GET") {
-    const filename = path.basename(decodeURIComponent(req.url.replace(/^\/api\/audio\/reference-voice-file\//, "").split("?")[0] || ""));
+    const filename = path.basename(safeDecode(req.url.replace(/^\/api\/audio\/reference-voice-file\//, "").split("?")[0] || ""));
     const filePath = path.join(REFERENCE_VOICES, filename);
     if (!filename || !fs.existsSync(filePath)) {
       return json(res, 404, { ok: false, error: "Reference voice not found" });
@@ -10265,6 +10300,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       }
 
       let updatedFilesCount = 0;
+      const updatedPaths = [];
       function copyRecursiveSafe(srcPath, dstPath) {
         if (!fs.existsSync(srcPath)) return;
         const stat = fs.statSync(srcPath);
@@ -10274,8 +10310,10 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
             copyRecursiveSafe(path.join(srcPath, child), path.join(dstPath, child));
           }
         } else {
+          if (fs.existsSync(dstPath) && fs.readFileSync(srcPath).equals(fs.readFileSync(dstPath))) return;
           fs.mkdirSync(path.dirname(dstPath), { recursive: true });
           fs.copyFileSync(srcPath, dstPath);
+          updatedPaths.push(path.relative(ROOT, dstPath).split(path.sep).join("/"));
           updatedFilesCount++;
         }
       }
@@ -10289,11 +10327,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         "README.md",
         "YENI_SURUM_GUNCELLEMELERI.md",
         "scripts",
-        "app/frontend/src",
-        "app/frontend/public",
-        "app/frontend/index.html",
-        "app/frontend/package.json",
-        "app/frontend/vite.config.js",
+        "docs",
         "app/dist"
       ];
 
@@ -10302,46 +10336,27 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         fs.rmSync(path.join(ROOT, "app", "dist", "assets"), { recursive: true, force: true });
       }
 
+      const uiUpdated = fs.existsSync(path.join(unpackedRoot, "docs", "index.html"));
       for (const relTarget of safeOverlayTargets) {
         copyRecursiveSafe(path.join(unpackedRoot, relTarget), path.join(ROOT, relTarget));
       }
-
-      // Rebuild app/frontend -> app/dist if npm is available
-      let distRebuilt = false;
-      try {
-        const frontendDir = path.join(ROOT, "app", "frontend");
-        const portableNpm = path.join(ROOT, "app", "tools", "node-win", "npm.cmd");
-        const portableNodeDir = path.join(ROOT, "app", "tools", "node-win");
-        if (fs.existsSync(path.join(frontendDir, "node_modules"))) {
-          if (osPlatform === "win32" && fs.existsSync(portableNpm)) {
-            execSync(`"${portableNpm}" run build`, {
-              cwd: frontendDir,
-              env: { ...process.env, PATH: `${portableNodeDir};${process.env.PATH || ""}` },
-              stdio: "ignore",
-              timeout: 90000,
-            });
-            distRebuilt = true;
-          } else {
-            execSync("npm run build", { cwd: frontendDir, stdio: "ignore", timeout: 90000 });
-            distRebuilt = true;
-          }
-        }
-      } catch (buildErr) {
-        console.warn("  [updater] Frontend derleme uyarisi:", buildErr.message);
-      }
+      const distRebuilt = uiUpdated;
+      const restartRequired = updatedPaths.some((rel) => rel.startsWith("scripts/") || rel.startsWith("app/dist/"));
 
       try {
         fs.rmSync(tmpBase, { recursive: true, force: true });
       } catch (_) {}
 
+      const nextStep = restartRequired
+        ? "Yeni özelliklerin tamamen etkinleşmesi için uygulamayı kapatıp yeniden başlatın (Windows'ta windows.bat)."
+        : "Arayüz dosyaları güncellendi; değişiklikleri görmek için sayfayı yenileyin.";
       return json(res, 200, {
         ok: true,
         updatedVersion: incomingVersion,
         updatedFilesCount,
         distRebuilt,
-        restartRequired: true,
-        // The running server keeps the old code, and new Python packages are installed by windows.bat on launch.
-        message: `Güncelleme başarıyla tamamlandı (${incomingVersion}). ${updatedFilesCount} dosya güncellendi. Yeni özelliklerin tamamen etkinleşmesi için uygulamayı kapatıp yeniden başlatın (Windows'ta windows.bat).`
+        restartRequired,
+        message: `Güncelleme başarıyla tamamlandı (${incomingVersion}). ${updatedFilesCount} dosya güncellendi. ${nextStep}`
       });
     } catch (err) {
       console.error("  [updater] Guncelleme hatasi:", err);
@@ -11094,13 +11109,35 @@ async function doCloudLlmChat(req, res, body, webAugmentation) {
         res.write(`event: web_sources\ndata: ${JSON.stringify({ sources: webAugmentation.webSources })}\n\n`);
       }
       const reader = upstreamRes.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) res.write(Buffer.from(value));
+      let clientClosed = false;
+      const cancelUpstream = () => {
+        clientClosed = true;
+        reader.cancel().catch(() => {});
+      };
+      res.once("close", cancelUpstream);
+      try {
+        while (!clientClosed) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && !clientClosed && !res.write(Buffer.from(value))) {
+            await new Promise((resolve) => {
+              const resume = () => {
+                res.off("drain", resume);
+                res.off("close", resume);
+                resolve();
+              };
+              res.once("drain", resume);
+              res.once("close", resume);
+            });
+          }
+        }
+      } catch (err) {
+        if (!clientClosed) throw err;
+      } finally {
+        res.off("close", cancelUpstream);
+        isLlmGenerating = false;
+        if (!clientClosed && !res.writableEnded) res.end();
       }
-      isLlmGenerating = false;
-      res.end();
       return;
     } else {
       const data = await upstreamRes.json();
@@ -11192,12 +11229,19 @@ async function doLlmChat(req, res, body, retryCount = 0) {
         if (webAugmentation.webSources.length) {
           res.write(`event: web_sources\ndata: ${JSON.stringify({ sources: webAugmentation.webSources })}\n\n`);
         }
-        clientRes.on("data", (chunk) => res.write(chunk));
+        const resumeStream = () => clientRes.resume();
+        res.on("drain", resumeStream);
+        clientRes.on("data", (chunk) => {
+          if (res.destroyed) { clientRes.destroy(); return; }
+          if (!res.write(chunk)) clientRes.pause();
+        });
         clientRes.on("end", () => {
+          res.off("drain", resumeStream);
           isLlmGenerating = false;
           res.end();
         });
         clientRes.on("error", (err) => {
+          res.off("drain", resumeStream);
           isLlmGenerating = false;
           res.destroy(err);
         });
@@ -11989,7 +12033,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   if (req.url.startsWith("/tts-outputs/") && req.method === "GET") {
-    const filename = path.basename(decodeURIComponent(req.url.replace(/^\/tts-outputs\//, "").split("?")[0] || ""));
+    const filename = path.basename(safeDecode(req.url.replace(/^\/tts-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(TTS_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, TTS_OUTPUTS) || !fs.existsSync(filePath)) {
       return json(res, 404, { ok: false, error: "TTS output not found" });
@@ -12048,7 +12092,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   if (req.url.startsWith("/video-outputs/") && (req.method === "GET" || req.method === "HEAD")) {
-    const filename = path.basename(decodeURIComponent(req.url.replace(/^\/video-outputs\//, "").split("?")[0] || ""));
+    const filename = path.basename(safeDecode(req.url.replace(/^\/video-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(VIDEO_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, VIDEO_OUTPUTS) || !fs.existsSync(filePath)) {
       return json(res, 404, { ok: false, error: "Video output not found" });
@@ -12114,7 +12158,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   if (req.url.startsWith("/convert-outputs/") && (req.method === "GET" || req.method === "HEAD")) {
-    const filename = path.basename(decodeURIComponent(req.url.replace(/^\/convert-outputs\//, "").split("?")[0] || ""));
+    const filename = path.basename(safeDecode(req.url.replace(/^\/convert-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(CONVERT_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, CONVERT_OUTPUTS) || !fs.existsSync(filePath)) return json(res, 404, { ok: false, error: "Çıktı bulunamadı" });
     const stat = fs.statSync(filePath);
@@ -12134,7 +12178,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   if (req.url.startsWith("/audio-outputs/") && (req.method === "GET" || req.method === "HEAD")) {
-    const filename = path.basename(decodeURIComponent(req.url.replace(/^\/audio-outputs\//, "").split("?")[0] || ""));
+    const filename = path.basename(safeDecode(req.url.replace(/^\/audio-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(AUDIO_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, AUDIO_OUTPUTS) || !fs.existsSync(filePath)) {
       return json(res, 404, { ok: false, error: "Audio output not found" });
@@ -12256,15 +12300,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         if (cleanUrl.includes("/video-outputs/")) {
           targetDir = VIDEO_OUTPUTS;
           const part = cleanUrl.substring(cleanUrl.indexOf("/video-outputs/") + "/video-outputs/".length).split("?")[0];
-          targetFile = path.basename(decodeURIComponent(part));
+          targetFile = path.basename(safeDecode(part));
         } else if (cleanUrl.includes("/audio-outputs/")) {
           targetDir = AUDIO_OUTPUTS;
           const part = cleanUrl.substring(cleanUrl.indexOf("/audio-outputs/") + "/audio-outputs/".length).split("?")[0];
-          targetFile = path.basename(decodeURIComponent(part));
+          targetFile = path.basename(safeDecode(part));
         } else if (cleanUrl.includes("/tts-outputs/")) {
           targetDir = TTS_OUTPUTS;
           const part = cleanUrl.substring(cleanUrl.indexOf("/tts-outputs/") + "/tts-outputs/".length).split("?")[0];
-          targetFile = path.basename(decodeURIComponent(part));
+          targetFile = path.basename(safeDecode(part));
         } else if (cleanUrl.includes("/api/output-file")) {
           targetDir = OUTPUTS;
           try {
@@ -12275,7 +12319,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         } else if (cleanUrl.includes("/outputs/")) {
           targetDir = OUTPUTS;
           const part = cleanUrl.substring(cleanUrl.indexOf("/outputs/") + "/outputs/".length).split("?")[0];
-          targetFile = path.basename(decodeURIComponent(part));
+          targetFile = path.basename(safeDecode(part));
         }
       }
 
@@ -12409,10 +12453,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   // -- Static frontend files -------------------------------------------------
-  let requestPath = "/";
-  try {
-    requestPath = decodeURIComponent(String(req.url || "/").split("?")[0]);
-  } catch (_) {}
+  const requestPath = safeDecode(String(req.url || "/").split("?")[0], "/");
   let filePath = path.join(DIST, requestPath === "/" ? "index.html" : requestPath);
   if (!pathInside(filePath, DIST) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST, "index.html");
@@ -12439,6 +12480,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
 
 server.timeout = 0; // Disable socket timeout for large model uploads/downloads
 
+server.on("error", (err) => {
+  console.error(`  [frontend] ${LISTEN_HOST}:${PORT_FRONTEND} dinlenemedi: ${err?.code || err?.message || err}`);
+  process.exit(1);
+});
+
 server.listen(PORT_FRONTEND, LISTEN_HOST, () => {
   console.log("");
   console.log("  ============================================================");
@@ -12462,5 +12508,20 @@ server.listen(PORT_FRONTEND, LISTEN_HOST, () => {
 });
 
 // Graceful shutdown
-process.on("SIGINT",  async () => { await killBackend(); await killOpenVinoWorker(); await killLlm(); await stopSpeech(); await stopTts(); process.exit(0); });
-process.on("SIGTERM", async () => { await killBackend(); await killOpenVinoWorker(); await killLlm(); await stopSpeech(); await stopTts(); process.exit(0); });
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const force = setTimeout(() => process.exit(0), 5000);
+  if (force.unref) force.unref();
+  try {
+    await Promise.allSettled([killBackend(), killOpenVinoWorker(), killLlm(), stopSpeech(), stopTts()]);
+    await new Promise((resolve) => { server.close(resolve); server.closeAllConnections?.(); });
+  } catch (err) {
+    console.warn("  [shutdown] Kapatma uyarisi:", err?.message || err);
+  }
+  clearTimeout(force);
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

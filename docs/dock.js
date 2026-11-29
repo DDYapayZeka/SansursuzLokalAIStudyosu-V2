@@ -68,7 +68,7 @@ function loadLib() {
 }
 
 /* ---------- içerik: mevcut bölümler taşınır (kopyalanmaz) ---------- */
-let api = null, wrap = null, park = null, bar = null, saveT = 0, cntObs = null;
+let api = null, wrap = null, park = null, hubPark = null, bar = null, saveT = 0, cntObs = null;
 function parkEl(n) { if (n && park && n.parentNode !== park) park.append(n); }
 function mount(box, k) {
   if (CORE[k]) { const s = document.getElementById(CORE[k][0]); if (s) box.append(s); return; }
@@ -81,7 +81,10 @@ function createComponent() {
   return {
     element,
     init(p) { element.dataset.k = p.params?.k || ''; mount(element, p.params?.k); },
-    dispose() { for (const id of Object.values(CORE).map((c) => c[0])) { const s = element.querySelector('#' + id); if (s) parkEl(s); } },
+    dispose() {
+      for (const id of Object.values(CORE).map((c) => c[0])) { const s = element.querySelector('#' + id); if (s) parkEl(s); }
+      element.querySelectorAll('.dkHub > .hbPanel').forEach((p) => hubPark?.append(p));
+    },
   };
 }
 /* grup başlığındaki düğmeler: yüzdür / yerleştir, büyüt */
@@ -163,6 +166,7 @@ async function enter() {
   if (api || !S.on || !wide()) return;
   const dv = window.dockview;
   park = el('div', { className: 'dkPark', hidden: true });
+  hubPark = el('div');
   bar = el('div', { className: 'dkBar', role: 'toolbar', 'aria-label': 'Pencere düzeni' });
   const host = el('div', { className: 'dkHost' });
   wrap = el('div', { className: 'dkWrap', id: 'dkWrap' }, bar, host, park);
@@ -189,7 +193,7 @@ function leave() {
   const c = cols(); const secs = Object.values(CORE).map(([id]) => document.getElementById(id));
   cntObs?.disconnect(); cntObs = null;
   try { api.dispose(); } catch {}
-  api = null; secs.forEach((s) => s && c.append(s)); wrap?.remove(); wrap = park = bar = null;
+  api = null; secs.forEach((s) => s && c.append(s)); wrap?.remove(); wrap = park = bar = hubPark = null;
   c.dataset.wm = 'off'; document.body.classList.remove('docked');
 }
 export function setOn(on) { S.on = !!on; save(); if (S.on && wide()) enter(); else leave(); }

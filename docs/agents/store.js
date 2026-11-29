@@ -67,7 +67,7 @@ export async function createIndexedDbStore(idb = globalThis.indexedDB) {
       const index = s.indexNames.contains('by' + key[0].toUpperCase() + key.slice(1)) ? s.index('by' + key[0].toUpperCase() + key.slice(1)) : null;
       if (index) return index.getAll(value);
       return s.getAll();
-    }).then((rows) => (Object.keys(match).length > 1 ? rows.filter((row) => Object.entries(match).every(([k, v]) => row?.[k] === v)) : rows)),
+    }).then((rows) => rows.filter((row) => Object.entries(match).every(([k, v]) => row?.[k] === v))),
     clear: (name) => run(name, 'readwrite', (s) => s.clear()),
   };
 }

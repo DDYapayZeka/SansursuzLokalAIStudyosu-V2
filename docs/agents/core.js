@@ -14,6 +14,7 @@ export function createAgents(options = {}) {
   const onJob = options.onJob || (() => {});
   const plugins = new Map();
   const controllers = new Map();
+  const retryFiles = new Map();
 
   const validate = (manifest) => {
     for (const key of REQUIRED) if (!manifest?.[key]) throw new Error(`Eklenti eksik alan: ${key}`);
@@ -30,9 +31,14 @@ export function createAgents(options = {}) {
     return manifest;
   };
 
-  const registerPlugin = (manifest) => { validate(manifest); plugins.set(manifest.id, clone(manifest)); return plugins.get(manifest.id); };
+  const registerPlugin = (manifest, persist = true) => {
+    validate(manifest);
+    plugins.set(manifest.id, clone(manifest));
+    if (persist && store) store.put('plugins', clone(manifest)).catch(() => {});
+    return plugins.get(manifest.id);
+  };
 
-  const registerBuiltins = () => BUILTIN_PLUGINS.forEach(registerPlugin);
+  const registerBuiltins = () => BUILTIN_PLUGINS.forEach((p) => registerPlugin(p, false));
 
   const score = (manifest, text, files = []) => {
     const t = normalizeText(text);
@@ -88,7 +94,7 @@ export function createAgents(options = {}) {
       if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
       const ready = [...pending].filter((id) => (byId.get(id).dependsOn || []).every((dep) => done.has(dep)));
       if (!ready.length) throw new Error('İş akışı ilerleyemedi: bağımlılıklar çözümlenemedi.');
-      await Promise.all(ready.map(async (id) => {
+      const settled = await Promise.allSettled(ready.map(async (id) => {
         const n = byId.get(id);
         const config = resolveConfig(n, job, done, files);
         const step = job.steps.find((s) => s.id === id);
@@ -101,15 +107,14 @@ export function createAgents(options = {}) {
           const output = await tools.run(n.tool, config, {
             bridge, store, audit, harnesses, tools,
             nbId: job.nbId, signal,
-            onPhase: (phase) => { step.phase = phase; save(job); },
+            onPhase: (phase) => { if (!signal?.aborted) { step.phase = phase; save(job).catch(() => {}); } },
           });
           done.set(id, { output, agent: n.agent || 'worker', at: now() });
           step.status = 'done';
           step.endedAt = now();
-          step.harness = (await harnesses.describe()).find((h) => h.id === step.harness)?.id || (n.harness === 'rules' ? 'rules' : 'browser');
           await audit.append('step.completed', { step: id, summary: typeof output?.content === 'string' ? output.content.slice(0, 240) : output?.filename || output?.type || '' }, { jobId: job.id, actor: n.agent || 'worker' });
         } catch (err) {
-          step.status = 'failed';
+          step.status = signal?.aborted && String(err?.name) === 'AbortError' ? 'cancelled' : 'failed';
           step.error = String(err?.message || err);
           step.endedAt = now();
           await audit.append('step.failed', { step: id, error: step.error }, { jobId: job.id, actor: n.agent || 'worker' });
@@ -119,6 +124,8 @@ export function createAgents(options = {}) {
         }
         pending.delete(id);
       }));
+      const errors = settled.filter((r) => r.status === 'rejected').map((r) => r.reason);
+      if (errors.length) throw errors.find((e) => String(e?.name) !== 'AbortError') || errors[0];
     }
     const outputId = manifest.workflow.artifactNode || manifest.workflow.output || nodes.at(-1).id;
     return { artifact: done.get(outputId)?.output, outputs: Object.fromEntries([...done].map(([id, r]) => [id, r.output])) };
@@ -135,6 +142,7 @@ export function createAgents(options = {}) {
     if (!plugin) throw new Error('Eklenti bulunamadı.');
     const files = options.files || [];
     if (plugin.triggers?.files && !files.length) throw new Error('Bu ajan için sohbete bir dosya eklemelisin.');
+
     const existing = options.retryJobId ? await store.get('jobs', options.retryJobId) : null;
     const job = existing || {
       id: makeId('job'), pluginId: plugin.id, title: plugin.name,
@@ -147,6 +155,11 @@ export function createAgents(options = {}) {
     if (existing) {
       job.status = 'queued'; job.error = ''; job.criteria = []; job.review = { status: 'pending' };
       job.steps = plugin.workflow.nodes.map((n) => ({ id: n.id, status: 'queued', agent: n.agent || 'worker' }));
+    }
+    if (files.length) {
+      retryFiles.delete(job.id);
+      retryFiles.set(job.id, files);
+      if (retryFiles.size > 20) retryFiles.delete(retryFiles.keys().next().value);
     }
     await save(job);
     await audit.append(existing ? 'job.retried' : 'job.created', { pluginId: plugin.id, request: job.request.text.slice(0, 500), files: job.request.files }, { jobId: job.id, actor: 'requester' });
@@ -169,6 +182,7 @@ export function createAgents(options = {}) {
       notify(job);
       return job;
     } catch (err) {
+      if (!controller.signal.aborted) controller.abort(err);
       job.status = String(err?.name) === 'AbortError' ? 'cancelled' : 'failed';
       job.error = String(err?.message || err);
       await audit.append('job.failed', { error: job.error }, { jobId: job.id, actor: plugin.id });
@@ -198,6 +212,7 @@ export function createAgents(options = {}) {
   const cancel = async (jobId, reason = '') => {
     const job = await store.get('jobs', jobId);
     if (!job) throw new Error('İş bulunamadı.');
+    if (['done', 'failed', 'rejected', 'cancelled'].includes(job.status)) return job;
     controllers.get(jobId)?.abort();
     job.status = 'cancelled';
     job.error = reason;
@@ -211,7 +226,9 @@ export function createAgents(options = {}) {
     const job = await store.get('jobs', jobId);
     if (!job) throw new Error('İş bulunamadı.');
     if (!['failed', 'needs_revision', 'cancelled', 'rejected'].includes(job.status)) throw new Error('Bu iş yeniden başlatılamaz.');
-    return run({ pluginId: job.pluginId }, { text: job.request.text, files: [], reply: job.request.reply, retryJobId: jobId });
+    const files = retryFiles.get(jobId) || [];
+    if (plugins.get(job.pluginId)?.triggers?.files && !files.length) throw new Error('Bu işin dosyası artık bellekte yok; dosyayı sohbete yeniden ekleyip görevi başlatın.');
+    return run({ pluginId: job.pluginId }, { text: job.request.text, files, reply: job.request.reply, retryJobId: jobId });
   };
 
   const listJobs = async ({ nbId, limit = 50 } = {}) => {
@@ -231,7 +248,7 @@ export function createAgents(options = {}) {
     for (const name of ['jobs', 'events', 'plugins', 'approvals', 'meta']) {
       for (const row of data[name] || []) { await store.put(name, row); count++; }
     }
-    for (const row of data.plugins || []) { try { registerPlugin(row); } catch {} }
+    for (const row of data.plugins || []) { try { registerPlugin(row, false); } catch {} }
     return count;
   };
 

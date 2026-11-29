@@ -18,15 +18,16 @@ if (typeof window === 'undefined') {
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */
   const UA = self.navigator.userAgent || '';
+  const SAFARI = /Safari\//.test(UA) && !/(Chrome|Chromium|CriOS|EdgiOS|FxiOS|Android)/.test(UA);
   const CRED = /(Chrome|Chromium|Firefox)\//.test(UA) && !/(CriOS|FxiOS|EdgiOS)/.test(UA);
-  const COEP = CRED ? 'credentialless' : 'require-corp';
+  const COEP = SAFARI ? '' : (CRED ? 'credentialless' : 'require-corp');
   self.addEventListener('fetch', (e) => {
     let r = e.request;
     if (r.cache === 'only-if-cached' && r.mode !== 'same-origin') return;
     const same = r.method === 'GET' && new URL(r.url).origin === self.location.origin;
     if (!same && r.mode === 'no-cors') {
       if (CRED) r = new Request(r, { credentials: 'omit' });
-      else if (r.destination === 'image') {
+      else if (!SAFARI && r.destination === 'image') {
         const orig = r;
         e.respondWith(fetch(r.url, { mode: 'cors', credentials: 'omit' }).then((res) => (res.ok ? wrap(res) : fetch(orig))).catch(() => fetch(orig)));
         return;
@@ -44,7 +45,7 @@ if (typeof window === 'undefined') {
     );
   });
   function wrap(res) {
-      if (res.status === 0) return res;
+      if (!COEP || res.status === 0) return res;
       const h = new Headers(res.headers);
       h.set('Cross-Origin-Embedder-Policy', COEP);
       h.set('Cross-Origin-Opener-Policy', 'same-origin');
@@ -71,6 +72,8 @@ if (typeof window === 'undefined') {
   (() => {
     if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
     if (new URLSearchParams(location.search).has('nocoi')) return;
+    const ua = navigator.userAgent || '';
+    if (/Safari\//.test(ua) && !/(Chrome|Chromium|CriOS|EdgiOS|FxiOS|Android)/.test(ua)) return;
     const seen = () => { try { return sessionStorage.getItem('class-coi-reload') === '1'; } catch { return false; } };
     const mark = () => { try { sessionStorage.setItem('class-coi-reload', '1'); } catch {} };
     navigator.serviceWorker

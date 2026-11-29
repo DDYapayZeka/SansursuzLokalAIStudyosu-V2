@@ -17,16 +17,28 @@ const IC = {
 };
 const isLocal = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);
 async function J(url, opt = {}) {
-  if (srvState && !srvState.ok && url.startsWith('/')) throw Object.assign(new Error(OFF), { off: true });
   const o = { ...opt }; if (o.body && typeof o.body !== 'string' && !(o.body instanceof Blob)) { o.body = JSON.stringify(o.body); o.headers = { 'Content-Type': 'application/json', ...(o.headers || {}) }; }
   const r = await fetch(url, o); const t = await r.text(); let j = {};
   try { j = JSON.parse(t || '{}'); } catch { throw new Error('Yerel sunucu yanıt vermedi ya da bu uç yok.'); }
   if (!r.ok || j.ok === false) throw new Error(j.error || j.detail || `HTTP ${r.status}`); return j;
 }
-let srvState = null;
+let srvState = null, srvCheckedAt = 0;
 const OFF = 'Yerel sunucu bağlı değil';
-async function server() { if (srvState) return srvState; if (!isLocal()) return (srvState = { ok: false, why: 'pages' }); try { const h = await J('/api/health'); return (srvState = { ok: true, h }); } catch { return (srvState = { ok: false, why: 'down' }); } }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clearServer = () => { srvState = null; srvCheckedAt = 0; };
+async function server(force = false) {
+  if (!force && srvState?.ok) return srvState;
+  if (!isLocal()) return (srvState = { ok: false, why: 'pages' });
+  if (!force && srvState && Date.now() - srvCheckedAt < 5000) return srvState;
+  srvCheckedAt = Date.now();
+  try { const h = await J('/api/health'); return (srvState = { ok: true, h }); }
+  catch { return (srvState = { ok: false, why: 'down' }); }
+}
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) return reject(new DOMException('İptal edildi', 'AbortError'));
+  const t = setTimeout(() => { signal?.removeEventListener?.('abort', onAbort); resolve(); }, ms);
+  const onAbort = () => { clearTimeout(t); reject(new DOMException('İptal edildi', 'AbortError')); };
+  signal?.addEventListener?.('abort', onAbort, { once: true });
+});
 
 /* ---------- ortak arayüz parçaları ---------- */
 const btn = (label, onclick, cls = '') => el('button', { type: 'button', className: 'btn ' + cls, textContent: label, onclick });
@@ -60,7 +72,7 @@ const cut = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); r
 async function task(cmd, via, label, run, st, pb) {
   const local = (t, pct) => { st?.set(t); if (pct != null) pb?.set(pct); };
   const app = A();
-  if (app?.current?.() && app.chatTask) return app.chatTask({ cmd, via, label, run: (chatSet) => run((t, pct) => { local(t, pct); chatSet(t); }) });
+  if (app?.current?.() && app.chatTask) return app.chatTask({ cmd, via, label, run: (chatSet, signal) => run((t, pct) => { local(t, pct); chatSet(t); }, signal) });
   return run(local);
 }
 const done = (st, msg = 'Hazır') => st.set(A()?.current?.() ? `${msg} · sonuç sohbete eklendi.` : `${msg}. Sonucun sohbete düşmesi için bir not defteri aç.`, 'ok');
@@ -68,20 +80,20 @@ async function need(what, api) { const s = await server(); if (!s.ok) throw Obje
 /* ---------- API üzerinden stüdyolar (yerel sunucu yokken): OpenAI uyumlu /images, /audio uçları ---------- */
 const apiC = () => { const C = A()?.CFG || {}; return { base: String(C.api?.base || '').replace(/\/+$/, ''), key: C.api?.key || '', m: C.media || {} }; };
 export function apiCaps() { const a = apiC(); return { image: !!(a.base && a.m.image), tts: !!(a.base && a.m.tts), stt: !!(a.base && a.m.stt) }; }
-async function apiFetch(path, body, form) {
+async function apiFetch(path, body, form, signal) {
   const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
-  const r = await fetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body) });
+  const r = await fetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body), signal });
   if (!r.ok) { let m = `HTTP ${r.status}`; try { const j = await r.json(); m = j.error?.message || j.error || j.message || m; if (typeof m !== 'string') m = JSON.stringify(m); } catch {} throw new Error(`API: ${m}`); }
   return r;
 }
 const srvOk = async () => !!(await server()).ok;
-async function apiSpeech(text, voice) {
-  const a = apiC(); const r = await apiFetch('/audio/speech', { model: a.m.tts, input: text, voice: voice || a.m.voice || 'alloy', response_format: 'mp3' });
+async function apiSpeech(text, voice, signal) {
+  const a = apiC(); const r = await apiFetch('/audio/speech', { model: a.m.tts, input: text, voice: voice || a.m.voice || 'alloy', response_format: 'mp3' }, null, signal);
   const b = await r.blob(); return /^audio\//.test(b.type) ? b : new Blob([b], { type: 'audio/mpeg' });
 }
-export async function apiTranscribe(blob, { language = 'auto', name = 'ses.wav' } = {}) {
+export async function apiTranscribe(blob, { language = 'auto', name = 'ses.wav', signal } = {}) {
   const a = apiC(); const fd = new FormData(); fd.append('file', blob, name); fd.append('model', a.m.stt); if (language && language !== 'auto') fd.append('language', language);
-  const j = await (await apiFetch('/audio/transcriptions', null, fd)).json(); return String(j.text || '').trim();
+  const j = await (await apiFetch('/audio/transcriptions', null, fd, signal)).json(); return String(j.text || '').trim();
 }
 /* bir web sayfasının metni: yerel sunucu her siteyi okur; yoksa tarayıcı dener (CORS izin verirse) */
 export async function fetchPage(u) {
@@ -91,25 +103,25 @@ export async function fetchPage(u) {
   const text = (h.body?.innerText || h.body?.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); if (!text) throw new Error('Sayfada okunabilir metin bulunamadı.');
   return { title: (h.title || u).trim(), text };
 }
-async function firstModel(url, what, ok = (m) => m.installed !== false) { const ms = (await J(url)).models || []; const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
+async function firstModel(url, what, ok = (m) => m.installed !== false, signal) { const ms = (await J(url, { signal })).models || []; const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
 
-export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 20, cfg = 7, seed = -1 }, set = () => {}) {
+export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 20, cfg = 7, seed = -1 }, set = () => {}, signal) {
   if (!(await srvOk())) {
     if (!apiCaps().image) await need('Görsel stüdyosu', true);
     set('API’de görsel üretiliyor…'); const m = apiC().m.image; const body = { model: m, prompt, n: 1 }; if (/^dall-e/i.test(m)) body.response_format = 'b64_json';
-    const it = (await (await apiFetch('/images/generations', body)).json()).data?.[0] || {};
+    const it = (await (await apiFetch('/images/generations', body, null, signal)).json()).data?.[0] || {};
     const img = it.b64_json ? 'data:image/png;base64,' + it.b64_json : it.url; if (!img) throw new Error('API görsel döndürmedi.');
     return { img, text: prompt };
   }
   await need('Görsel stüdyosu');
   if (!model) { const m = await firstModel('/api/models', 'Görsel', () => true); model = m.filename || m.name; }
   set('Görsel motoru hazırlanıyor…', 0);
-  await J('/api/restart-backend', { method: 'POST', body: { model, width: w, height: h, steps, cfgScale: cfg, sampler: 'euler_a', backend_type: 'auto', autoSwap: true } });
-  for (let i = 0; i < 300; i++) { const b = await J('/api/backend-status'); if (b.ready) break; if (b.error) throw new Error(b.error); await sleep(1000); }
+  await J('/api/restart-backend', { method: 'POST', body: { model, width: w, height: h, steps, cfgScale: cfg, sampler: 'euler_a', backend_type: 'auto', autoSwap: true }, signal });
+  for (let i = 0; i < 300; i++) { const b = await J('/api/backend-status', { signal }); if (b.ready) break; if (b.error) throw new Error(b.error); await sleep(1000, signal); }
   set('Görsel üretiliyor…', 0); let over = false;
-  const poll = setInterval(async () => { try { const g = await J('/api/generation-progress'); if (over) return; const p = g.totalSteps ? (g.step / g.totalSteps) * 100 : g.progress; set(g.step ? `Görsel üretiliyor… ${g.step}/${g.totalSteps || steps}` : 'Görsel üretiliyor…', p); } catch {} }, 800);
+  const poll = setInterval(async () => { if (signal?.aborted) { over = true; clearInterval(poll); return; } try { const g = await J('/api/generation-progress', { signal }); if (over) return; const p = g.totalSteps ? (g.step / g.totalSteps) * 100 : g.progress; set(g.step ? `Görsel üretiliyor… ${g.step}/${g.totalSteps || steps}` : 'Görsel üretiliyor…', p); } catch {} }, 800);
   try {
-    const j = await J('/sdapi/v1/txt2img', { method: 'POST', body: { prompt, negative_prompt: neg, width: w, height: h, steps, cfg_scale: cfg, seed: seed >= 0 ? seed : Math.floor(Math.random() * 1e6), sampler_name: 'euler_a', batch_size: 1 } });
+    const j = await J('/sdapi/v1/txt2img', { method: 'POST', body: { prompt, negative_prompt: neg, width: w, height: h, steps, cfg_scale: cfg, seed: seed >= 0 ? seed : Math.floor(Math.random() * 1e6), sampler_name: 'euler_a', batch_size: 1 }, signal });
     const b64 = String(j.images?.[0] || j.data?.[0]?.b64_json || '').replace(/^data:[^;]+;base64,/, ''); if (!b64) throw new Error('Sunucu görsel döndürmedi.');
     return { img: 'data:image/png;base64,' + b64, text: prompt };
   } finally { over = true; clearInterval(poll); }
@@ -119,35 +131,35 @@ export async function imagePrompt(text) {
   const t = await A().complete([{ role: 'system', content: 'Write ONE vivid, concise English prompt (max 60 words) for a Stable Diffusion illustration that represents the main idea of the text. Output only the prompt.' }, { role: 'user', content: String(text).slice(0, 3500) }], { maxTokens: 160, temperature: 0.7 });
   return t.trim().replace(/^"|"$/g, '');
 }
-export async function genSpeech({ text, voice, model, speed = 1 }, set = () => {}) {
-  if (!(await srvOk())) { if (!apiCaps().tts) await need('Ses stüdyosu', true); set('API’de seslendiriliyor…'); return { blob: await apiSpeech(text), text: cut(text, 120), name: 'class-ses.mp3' }; }
+export async function genSpeech({ text, voice, model, speed = 1 }, set = () => {}, signal) {
+  if (!(await srvOk())) { if (!apiCaps().tts) await need('Ses stüdyosu', true); set('API’de seslendiriliyor…'); return { blob: await apiSpeech(text, voice, signal), text: cut(text, 120), name: 'class-ses.mp3' }; }
   await need('Ses stüdyosu'); set('Seslendiriliyor…');
-  const o = await speak(text, { voice: voice || undefined, model: model || undefined, speed });
+  const o = await speak(text, { voice: voice || undefined, model: model || undefined, speed, signal });
   return { audio: o.url, text: cut(text, 120), name: o.audioFile || 'class-ses.wav' };
 }
-export async function genMusic({ prompt, model, duration = 10, mode = 'music' }, set = () => {}) {
+export async function genMusic({ prompt, model, duration = 10, mode = 'music' }, set = () => {}, signal) {
   await need('Müzik stüdyosu');
-  if (!model) model = (await firstModel('/api/music/models', 'Müzik')).id;
+  if (!model) model = (await firstModel('/api/music/models', 'Müzik', undefined, signal)).id;
   set('Müzik üretiliyor… (modele göre 1-5 dakika)');
-  const j = await J('/api/audio/music', { method: 'POST', body: { prompt, model, duration, mode } });
+  const j = await J('/api/audio/music', { method: 'POST', body: { prompt, model, duration, mode }, signal });
   return { audio: j.audioUrl || j.url, text: prompt, name: j.filename || 'class-muzik.wav', note: j.message };
 }
-export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }, set = () => {}) {
+export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }, set = () => {}, signal) {
   await need('Video stüdyosu');
-  if (!engine) engine = (await firstModel('/api/video/models', 'Video')).id;
+  if (!engine) engine = (await firstModel('/api/video/models', 'Video', undefined, signal)).id;
   set('Video hazırlanıyor…', 0);
-  await J('/api/video/generate', { method: 'POST', body: { prompt, mode: 't2v', engine, duration, fps: 16, resolution: res } });
+  await J('/api/video/generate', { method: 'POST', body: { prompt, mode: 't2v', engine, duration, fps: 16, resolution: res }, signal });
   for (let i = 0; i < 3600; i++) {
-    await sleep(1500); const s = await J('/api/video/status');
+    await sleep(1500, signal); const s = await J('/api/video/status', { signal });
     set(`${s.phase || 'Video üretiliyor'}${s.step ? ` · ${s.step}/${s.totalSteps || '?'}` : ''}${s.progress != null ? ` · %${Math.round(s.progress)}` : ''}`, s.progress);
     if (s.error) throw new Error(s.error);
     if (!s.active) { const url = s.video?.url; if (!url) throw new Error('Video adresi gelmedi.'); return { video: url, text: prompt, name: s.video?.name || 'class-video.mp4' }; }
   }
   throw new Error('Video çok uzun sürdü.');
 }
-export async function webSearch(query, set = () => {}) {
+export async function webSearch(query, set = () => {}, signal) {
   await need('Web araması'); set('Aranıyor ve sayfalar okunuyor…');
-  const j = await J('/api/web-search', { method: 'POST', body: { query, resultLimit: 6, fetchLimit: 4 } }); return j.sources || [];
+  const j = await J('/api/web-search', { method: 'POST', body: { query, resultLimit: 6, fetchLimit: 4 }, signal }); return j.sources || [];
 }
 /* web sonuçları sohbet mesajı olarak (içerik kısaltılarak saklanır; "Kaynak ekle" düğmesiyle eklenir) */
 export const webMsg = (q, src) => ({ kind: 'web', web: src.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet || '', content: (r.content || '').slice(0, 8000) })), text: src.length ? `**“${q}”** için ${src.length} sonuç` : `“${q}” için sonuç bulunamadı.` });
@@ -157,18 +169,18 @@ export function podVoices(vs) {
   const mal = (vs.find((v) => /ema_erkek|antalia|^tr.*m|male/i.test(v.id + ' ' + v.gender) && !/female/i.test(v.gender || '')) || vs[1] || vs[0])?.id;
   return [fem, mal];
 }
-export async function podcastAudio(turns, { va, vb } = {}, set = () => {}) {
+export async function podcastAudio(turns, { va, vb } = {}, set = () => {}, signal) {
   if (!(await srvOk()) && apiCaps().tts) {
     const m = apiC().m, urls = [];
     try {
-      for (const [k, t] of turns.entries()) { set(`API’de seslendiriliyor… ${k + 1}/${turns.length}`, ((k + 1) / turns.length) * 100); urls.push(URL.createObjectURL(await apiSpeech(t.text, t.speaker === 'Can' ? m.voice2 || 'onyx' : m.voice || 'nova'))); }
+      for (const [k, t] of turns.entries()) { if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError'); set(`API’de seslendiriliyor… ${k + 1}/${turns.length}`, ((k + 1) / turns.length) * 100); urls.push(URL.createObjectURL(await apiSpeech(t.text, t.speaker === 'Can' ? m.voice2 || 'onyx' : m.voice || 'nova', signal))); }
       set('Sesler birleştiriliyor…'); return await window.ClassExtract.joinAudio(urls, 0.35);
     } finally { urls.forEach((u) => URL.revokeObjectURL(u)); }
   }
   await need('Ses stüdyosu', true);
   if (!va || !vb) { const [f, m] = podVoices((await ttsVoices()).voices || []); va = va || f; vb = vb || m; }
   const urls = [];
-  for (const [k, t] of turns.entries()) { set(`Ses stüdyosu seslendiriyor… ${k + 1}/${turns.length}`, ((k + 1) / turns.length) * 100); urls.push((await speak(t.text, { voice: t.speaker === 'Can' ? vb : va })).url); }
+  for (const [k, t] of turns.entries()) { if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError'); set(`Ses stüdyosu seslendiriyor… ${k + 1}/${turns.length}`, ((k + 1) / turns.length) * 100); urls.push((await speak(t.text, { voice: t.speaker === 'Can' ? vb : va, signal })).url); }
   set('Sesler birleştiriliyor…'); return window.ClassExtract.joinAudio(urls, 0.35);
 }
 
@@ -189,7 +201,7 @@ function pImage() {
       if (!prompt.value.trim()) { st.set('Bir istem yazın.', 'err'); return; } if (!model.value && srvState?.ok) { st.set('Önce bir görsel modeli indirin.', 'err'); return; }
       const [w, h] = wh(), cap = prompt.value.trim(); go.disabled = true; pb.set(0);
       try {
-        const r = await task(`/ciz ${cut(cap)}`, 'Görsel', 'Görsel üretiliyor', (set) => genImage({ prompt: cap, neg: neg.value.trim(), model: model.value, w, h, steps, cfg, seed: +seed.value }, set), st, pb);
+        const r = await task(`/ciz ${cut(cap)}`, 'Görsel', 'Görsel üretiliyor', (set, signal) => genImage({ prompt: cap, neg: neg.value.trim(), model: model.value, w, h, steps, cfg, seed: +seed.value }, set, signal), st, pb);
         grid.prepend(el('figure', { className: 'hbImg' }, el('img', { src: r.img, alt: cap }), el('figcaption', {}, el('small', { textContent: `${w}×${h} · ${steps} adım` }), el('span', { className: 'stBtns' }, saveBlobLink(r.img, `class-gorsel-${Date.now()}.png`)))));
         done(st);
       } catch (e) { st.set('Üretilemedi: ' + e.message, 'err'); } finally { pb.set(null); go.disabled = false; }
@@ -205,11 +217,11 @@ function pImage() {
 /* ---------- Ses (TTS) ---------- */
 let voicesCache = null;
 async function ttsVoices() { if (voicesCache) return voicesCache; const [s, m] = await Promise.all([J('/api/tts/status').catch(() => ({})), J('/api/tts/models').catch(() => ({}))]); voicesCache = { voices: s.voices || m.voices || [], models: m.models || [], settings: s.settings || {} }; return voicesCache; }
-export async function speak(text, { voice, model, speed = 1 } = {}) { const j = await J('/api/tts/speak', { method: 'POST', body: { text, voice, model, speed } }); return j.output; }
+export async function speak(text, { voice, model, speed = 1, signal } = {}) { const j = await J('/api/tts/speak', { method: 'POST', body: { text, voice, model, speed }, signal }); return j.output; }
 function pTts() {
   const root = el('div', { className: 'hbP' });
   gate(root, 'Seslendirme', () => {
-    const st = status(), out = el('div', { className: 'hbOut' }); let speed = 1;
+    const st = status(), out = el('div', { className: 'hbOut' }); let speed = 1, lastAudio = null;
     const voice = select([['', 'Sesler yükleniyor…']]); const model = select([['', 'Sunucunun varsayılanı']]);
     ttsVoices().then(({ voices, models }) => {
       voice.replaceChildren(...(voices.length ? voices.map((v) => el('option', { value: v.id, textContent: `${v.name || v.id}${v.language ? ' · ' + v.language : ''}${v.gender ? ' · ' + (v.gender === 'Female' ? 'Kadın' : v.gender === 'Male' ? 'Erkek' : v.gender) : ''}` })) : [el('option', { value: '', textContent: srvState?.ok ? 'Ses bulunamadı' : 'Sunucu bağlanınca listelenir' })]));
@@ -219,7 +231,7 @@ function pTts() {
     const go = btn('Seslendir', async () => {
       if (!text.value.trim()) { st.set('Metin yazın.', 'err'); return; } go.disabled = true; st.set('Ses üretiliyor…');
       const t = text.value.trim();
-      try { const r = await task(`/seslendir ${cut(t)}`, 'Ses', 'Seslendiriliyor', (set) => genSpeech({ text: t, voice: voice.value, model: model.value, speed }, set), st); const u = r.audio || URL.createObjectURL(r.blob); out.replaceChildren(el('audio', { controls: true, src: u }), el('div', { className: 'stBtns' }, saveBlobLink(u, r.name))); done(st); }
+      try { const r = await task(`/seslendir ${cut(t)}`, 'Ses', 'Seslendiriliyor', (set, signal) => genSpeech({ text: t, voice: voice.value, model: model.value, speed }, set, signal), st); const u = r.audio || URL.createObjectURL(r.blob); if (lastAudio && lastAudio.startsWith('blob:')) URL.revokeObjectURL(lastAudio); lastAudio = u; out.replaceChildren(el('audio', { controls: true, src: u }), el('div', { className: 'stBtns' }, saveBlobLink(u, r.name))); done(st); }
       catch (e) { st.set('Seslendirilemedi: ' + e.message, 'err'); } finally { go.disabled = false; }
     }, 'primary');
     return el('div', {}, sec('Ses', field('Ses', voice), field('Model', model), field('Hız', rangeF(0.5, 1.6, 0.05, 1, (v) => v.toFixed(2) + '×', (v) => (speed = v)))), sec('Metin', text, el('div', { className: 'stBtns' }, go)), st, out);
@@ -266,7 +278,7 @@ function pMusic() {
     const go = btn('Üret', async () => {
       if (!prompt.value.trim()) { st.set('Bir istem yazın.', 'err'); return; } go.disabled = true; st.set('Üretiliyor… (modele göre 1-5 dakika)');
       const p = prompt.value.trim();
-      try { const r = await task(`/muzik ${cut(p)}`, 'Müzik', 'Müzik üretiliyor', (set) => genMusic({ prompt: p, model: model.value, duration: dur, mode }, set), st); out.replaceChildren(el('audio', { controls: true, src: r.audio }), el('div', { className: 'stBtns' }, saveBlobLink(r.audio, r.name))); done(st, r.note || 'Hazır'); }
+      try { const r = await task(`/muzik ${cut(p)}`, 'Müzik', 'Müzik üretiliyor', (set, signal) => genMusic({ prompt: p, model: model.value, duration: dur, mode }, set, signal), st); out.replaceChildren(el('audio', { controls: true, src: r.audio }), el('div', { className: 'stBtns' }, saveBlobLink(r.audio, r.name))); done(st, r.note || 'Hazır'); }
       catch (e) { st.set(e.message, 'err'); } finally { go.disabled = false; }
     }, 'primary');
     return el('div', {}, sec('Müzik', field('Model', model), field('Tür', chips([['music', 'Müzik'], ['sfx', 'Ses efekti']], mode, (v) => (mode = v))), field('Süre', chips([[5, '5 sn'], [10, '10 sn'], [20, '20 sn'], [30, '30 sn']], dur, (v) => (dur = v))), prompt), el('div', { className: 'stBtns' }, go), st, out);
@@ -285,7 +297,7 @@ function pVideo() {
     const go = btn('Üret', async () => {
       if (!prompt.value.trim()) { st.set('Bir istem yazın.', 'err'); return; } go.disabled = true; pb.set(0); const p = prompt.value.trim();
       try {
-        const r = await task(`/video ${cut(p)}`, 'Video', 'Video üretiliyor', (set) => genVideo({ prompt: p, engine: model.value, duration: dur, res }, set), st, pb);
+        const r = await task(`/video ${cut(p)}`, 'Video', 'Video üretiliyor', (set, signal) => genVideo({ prompt: p, engine: model.value, duration: dur, res }, set, signal), st, pb);
         out.replaceChildren(el('video', { controls: true, src: r.video, playsInline: true }), el('div', { className: 'stBtns' }, saveBlobLink(r.video, r.name))); done(st);
       } catch (e) { st.set(e.message, 'err'); } finally { pb.set(null); go.disabled = false; }
     }, 'primary');
@@ -303,8 +315,8 @@ function pWeb() {
     if (!q.value.trim()) return; const s = await server(); if (!s.ok) { list.replaceChildren(needSrv('Web araması')); return; }
     search.disabled = true; const qq = q.value.trim();
     try {
-      await task(`/ara ${cut(qq)}`, 'Web', 'Aranıyor', async (set) => {
-        const src = await webSearch(qq, set);
+      await task(`/ara ${cut(qq)}`, 'Web', 'Aranıyor', async (set, signal) => {
+        const src = await webSearch(qq, set, signal);
         list.replaceChildren(...src.map((r) => { const cb = el('input', { type: 'checkbox', checked: !!r.content }); const row = el('label', { className: 'hbRes' }, cb, el('span', {}, el('b', { textContent: r.title || r.url }), el('small', { textContent: r.url }), el('span', { textContent: (r.snippet || '').slice(0, 220) }), el('em', { textContent: r.content ? `${r.content.length} karakter içerik okundu` : 'yalnızca özet' }))); row._r = r; row._cb = cb; return row; }));
         if (src.length) list.append(el('div', { className: 'stBtns' }, btn('Seçilenleri kaynak ekle', async () => { let n = 0; for (const row of list.querySelectorAll('.hbRes')) if (row._cb.checked) { const r = row._r; await A().addSource(r.title || r.url, `Kaynak: ${r.url}\n\n${r.content || r.snippet || ''}`, 'Web'); n++; } st.set(`${n} kaynak eklendi.`, 'ok'); }, 'primary')));
         st.set(src.length ? `${src.length} sonuç.` : 'Sonuç bulunamadı.', src.length ? 'ok' : 'err');
@@ -378,7 +390,7 @@ function pSystem() {
     const loadClean = () => J('/api/cleanup-candidates').then((j) => { const c = j.candidates || j.items || []; clean.replaceChildren(...(c.length ? c.map((x) => { const cb = el('input', { type: 'checkbox' }); const r = el('label', { className: 'hbRes' }, cb, el('span', {}, el('b', { textContent: x.label || x.name || x.id }), el('small', { textContent: [x.size || x.sizeLabel, x.path || x.reason].filter(Boolean).join(' · ') }))); r._id = x.id; r._cb = cb; return r; }) : [el('p', { className: 'muted', textContent: 'Temizlenecek bir şey yok.' })])); }).catch(() => {});
     loadClean();
     return el('div', {}, st,
-      sec('Güncelleme', el('div', { className: 'stBtns' }, btn('Güncelleme var mı?', async () => { try { const j = await J('/api/updater/check'); upd.replaceChildren(el('p', { textContent: j.message || (j.updateAvailable ? `Yeni sürüm: ${j.latest || ''}` : 'Güncel.') })); if (j.updateAvailable) upd.append(btn('Güncelle', async () => { if (!confirm('Güncelleme uygulansın mı? Sunucu yeniden başlar.')) return; try { const r = await J('/api/updater/apply', { method: 'POST', body: {} }); st.set(r.message || 'Uygulandı.', 'ok'); } catch (e) { st.set(e.message, 'err'); } }, 'primary')); } catch (e) { st.set(e.message, 'err'); } })), upd),
+      sec('Güncelleme', el('div', { className: 'stBtns' }, btn('Güncelleme var mı?', async () => { try { const j = await J('/api/updater/check'); upd.replaceChildren(el('p', { textContent: j.message || (j.updateAvailable ? `Yeni sürüm: ${j.latest || ''}` : 'Güncel.') })); if (j.updateAvailable) upd.append(btn('Güncelle', async () => { if (!confirm('Güncelleme uygulansın mı?')) return; try { const r = await J('/api/updater/apply', { method: 'POST', body: {} }); clearServer(); st.set((r.message || 'Uygulandı.') + (r.restartRequired ? '' : ' · sayfayı yenile.'), 'ok'); } catch (e) { st.set(e.message, 'err'); } }, 'primary')); } catch (e) { st.set(e.message, 'err'); } })), upd),
       sec('Hugging Face anahtarı', tok, el('div', { className: 'stBtns' }, btn('Kaydet', async () => { try { await J('/api/hf-token', { method: 'POST', body: { token: tok.value.trim() } }); tok.value = ''; tokState.textContent = 'Kaydedildi (yalnızca bu bilgisayarda).'; } catch (e) { st.set(e.message, 'err'); } }, 'primary'), btn('Sil', async () => { try { await J('/api/hf-token', { method: 'DELETE' }); tokState.textContent = 'Silindi.'; } catch (e) { st.set(e.message, 'err'); } })), tokState),
       sec('Disk temizliği', clean, el('div', { className: 'stBtns' }, btn('Seçilenleri temizle', async () => { const ids = [...clean.querySelectorAll('.hbRes')].filter((r) => r._cb.checked).map((r) => r._id); if (!ids.length) return; try { const j = await J('/api/cleanup', { method: 'POST', body: { ids } }); st.set(j.message || 'Temizlendi.', 'ok'); loadClean(); } catch (e) { st.set(e.message, 'err'); } }, 'danger'))),
       sec('Tanılama', diag));
@@ -409,7 +421,7 @@ function hubDialog() {
   const bar2 = el('div', { className: 'fsBar' }, el('b', { textContent: '#Stüdyolar' }), chip, el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', innerHTML: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => d.close() }));
   d.append(el('div', { className: 'dlg stBody hbWrap' }, tabs, body), bar2); document.body.append(d);
   PANELS.forEach((p) => { const b = el('button', { type: 'button', className: 'hbTab', role: 'tab', 'data-id': p.id, innerHTML: p.icon }, el('span', { textContent: p.title })); b.onclick = () => show(p.id); tabs.append(b); });
-  function show(id) { try { localStorage.setItem('class-hub-tab', id); } catch {} tabs.querySelectorAll('.hbTab').forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); const pe = panelEl(id); if (pe.closest('#dkWrap')) { body.replaceChildren(el('p', { className: 'hint', textContent: 'Bu stüdyo pencere düzeninde açık.' })); return; } body.replaceChildren(pe); }
+  function show(id) { try { localStorage.setItem('class-hub-tab', id); } catch {} tabs.querySelectorAll('.hbTab').forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); const pe = panelEl(id); if (pe.isConnected && pe.closest('#dkWrap')) { body.replaceChildren(el('p', { className: 'hint', textContent: 'Bu stüdyo pencere düzeninde açık.' })); return; } body.replaceChildren(pe); }
   server().then((s) => { chip.lastChild.textContent = s.ok ? 'Yerel sunucu bağlı' : 'Sunucu yok'; chip.classList.toggle('off', !s.ok); });
   H = { d, show }; return H;
 }
@@ -419,7 +431,7 @@ export function openHub(id) {
   if (window.defterSlide?.openHub(t)) return; /* telefonda kayan modda alttan docker sayfası */
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }
-window.defterHub = { open: openHub, panelEl, PANELS, speak, server, ttsVoices, gen: { need, apiCaps, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
+window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
 
 /* Stüdyo panelinin üstündeki şerit ve kaynak düğmeleri */
 function wire() {

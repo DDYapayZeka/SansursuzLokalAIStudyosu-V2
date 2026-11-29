@@ -144,10 +144,12 @@ function viewPodcast(d, out) {
 /* Gerçek sesli özet: yerel sunucunun TTS motoruyla iki sesli podcast dosyası (WAV). Dosya çıktıyla birlikte saklanır. */
 function realAudio(d, out) {
   const box = el('div', { className: 'pcReal' }); const H = window.defterHub, X = window.ClassExtract;
-  const player = (blob) => { const u = URL.createObjectURL(blob); return el('div', { className: 'pcPlay' }, window.classPlayer ? window.classPlayer.card({ audio: u, text: out?.title || 'Sesli özet' }) : el('audio', { controls: true, src: u }), el('div', { className: 'row' }, el('a', { className: 'btn', href: u, download: `${(out?.title || 'sesli-ozet').replace(/[^\w\u00C0-\u024F -]+/g, '').trim() || 'sesli-ozet'}.wav`, textContent: 'İndir (.wav)' }))); };
+  const urls = new Set(); let closed = false;
+  const player = (blob) => { const u = URL.createObjectURL(blob); urls.add(u); return el('div', { className: 'pcPlay' }, window.classPlayer ? window.classPlayer.card({ audio: u, text: out?.title || 'Sesli özet' }) : el('audio', { controls: true, src: u }), el('div', { className: 'row' }, el('a', { className: 'btn', href: u, download: `${(out?.title || 'sesli-ozet').replace(/[^\w\u00C0-\u024F -]+/g, '').trim() || 'sesli-ozet'}.wav`, textContent: 'İndir (.wav)' }))); };
   if (out?.audioBlob) box.append(el('b', { textContent: 'Sesli özet dosyası' }), player(out.audioBlob));
   if (!H || !X) return box;
   H.server().then(async (s) => {
+    if (closed) return;
     if (!s.ok) { box.append(el('p', { className: 'hint small', textContent: 'Gerçek insan sesiyle podcast dosyası için Class’ı yerel sunucuyla (başlatıcı) aç.' })); return; }
     let vs = []; try { vs = (await H.ttsVoices()).voices || []; } catch {}
     const opt = (sel) => vs.map((v) => el('option', { value: v.id, selected: v.id === sel, textContent: `${v.name || v.id}${v.language ? ' · ' + v.language : ''}` }));
@@ -165,11 +167,23 @@ function realAudio(d, out) {
     };
     box.append(el('div', { className: 'row pcVoices' }, el('label', {}, 'Ayşe ', va), el('label', {}, 'Can ', vb), go), st, slot);
   });
+  box.cleanup = () => { closed = true; for (const u of urls) URL.revokeObjectURL(u); urls.clear(); };
   return box;
 }
 
 export function renderOutput(out, actions) {
-  const d = out.data;
-  const r = { cards: viewCards, quiz: viewQuiz, map: viewMap, infographic: viewInfographic, podcast: viewPodcast }[out.type](d, out, actions);
+  const makers = { cards: viewCards, quiz: viewQuiz, map: viewMap, infographic: viewInfographic, podcast: viewPodcast };
+  const make = makers[out?.type];
+  const bad = () => ({ node: el('div', { className: 'hint', textContent: 'Bu çıktı bozuk ya da desteklenmeyen bir biçimde.' }) });
+  if (!make) return bad();
+  const d = out.data || {};
+  const fields = { cards: 'cards', quiz: 'questions', map: 'branches', infographic: 'points', podcast: 'turns' };
+  if (!Array.isArray(d[fields[out.type]]) || !d[fields[out.type]].length) return bad();
+  const r = make(d, out, actions);
+  const real = r.node?.querySelector?.('.pcReal');
+  if (real?.cleanup) {
+    const prev = r.cleanup;
+    r.cleanup = () => { prev?.(); real.cleanup(); };
+  }
   return r;
 }

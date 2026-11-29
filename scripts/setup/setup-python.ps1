@@ -9,7 +9,8 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$UvVersion     = "0.12.24"
+$UvVersion     = "0.13.10"
+$UvSha256      = "297b3881fe1adfb922becc2c1613202abb41dc83ea5ff43d472aa087ca1f8683"
 $PythonVersion = "3.12"
 
 $scriptDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -55,6 +56,35 @@ function Get-RequirementsHash {
 }
 
 try {
+    New-Item -ItemType Directory -Force -Path $toolsDir, $uvDir | Out-Null
+    Remove-Item $failedFile -Force -ErrorAction SilentlyContinue
+
+    if (Test-Path $uvExe) {
+        $currentUv = $null
+        try { $currentUv = (& $uvExe --version 2>$null | Select-Object -First 1) } catch {}
+        if ($currentUv -notmatch [regex]::Escape($UvVersion)) {
+            Info "Updating uv ($currentUv) to $UvVersion..."
+            Remove-Item $uvExe -Force
+        }
+    }
+
+    if (-not (Test-Path $uvExe)) {
+        Info "Downloading uv $UvVersion (Python package manager)..."
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+        $zip = Join-Path $toolsDir "uv.zip"
+        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-x86_64-pc-windows-msvc.zip" -OutFile $zip
+        $uvSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+        if ($uvSha256 -ne $UvSha256) {
+            Remove-Item $zip -Force
+            throw "uv $UvVersion failed its SHA256 check (got $uvSha256)."
+        }
+        Expand-Archive -Path $zip -DestinationPath $uvDir -Force
+        Remove-Item $zip -Force
+        $found = Get-ChildItem $uvDir -Recurse -Filter uv.exe | Select-Object -First 1
+        if (-not $found) { throw "uv.exe was not found in the downloaded archive." }
+        if ($found.FullName -ne $uvExe) { Copy-Item $found.FullName $uvExe -Force }
+    }
+
     $requirementsHash = Get-RequirementsHash
     if ((Test-Path $readyFile) -and (Test-Path $envPython) -and -not $Force) {
         $ready = $null
@@ -64,25 +94,6 @@ try {
             exit 0
         }
         Info "New Python AI components were added by an update; installing only what is missing..."
-    }
-    New-Item -ItemType Directory -Force -Path $toolsDir, $uvDir | Out-Null
-    Remove-Item $failedFile -Force -ErrorAction SilentlyContinue
-
-    if (-not (Test-Path $uvExe)) {
-        Info "Downloading uv $UvVersion (Python package manager)..."
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
-        $zip = Join-Path $toolsDir "uv.zip"
-        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-x86_64-pc-windows-msvc.zip" -OutFile $zip
-        $uvSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
-        if ($uvSha256 -ne "7c38608c8a18ee137d748a1773053b07ec8f3a30fab49aebaa6f4e4efeceb019") {
-            Remove-Item $zip -Force
-            throw "uv $UvVersion failed its SHA256 check (got $uvSha256)."
-        }
-        Expand-Archive -Path $zip -DestinationPath $uvDir -Force
-        Remove-Item $zip -Force
-        $found = Get-ChildItem $uvDir -Recurse -Filter uv.exe | Select-Object -First 1
-        if (-not $found) { throw "uv.exe was not found in the downloaded archive." }
-        if ($found.FullName -ne $uvExe) { Copy-Item $found.FullName $uvExe -Force }
     }
 
     # Keep Python, the package cache and the environment inside the project folder.

@@ -50,6 +50,7 @@ async function boot() {
   const tools = registerCoreTools(createTools());
   const agents = createAgents({ store, audit, harnesses, tools, bridge });
   agents.registerBuiltins();
+  for (const manifest of await store.all('plugins')) { try { agents.registerPlugin(manifest, false); } catch {} }
 
   const present = async (job) => {
     if (job?.status === 'cancelled') return { text: `**${job.title}**\n\nİş durduruldu.` };

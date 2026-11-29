@@ -3,6 +3,8 @@
    - Ses / video: tarayıcıda çözülür, 16 kHz mono WAV'a çevrilir, yerel sunucunun Whisper motoruna gönderilir. */
 
 /* ---- ZIP (yalnızca okuma; merkezi dizinden) ---- */
+const RAW_INFLATE = (() => { try { return !!new DecompressionStream('deflate-raw'); } catch { return false; } })();
+const decodePath = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 async function unzip(buf) {
   const u8 = new Uint8Array(buf), dv = new DataView(buf);
   let eocd = -1;
@@ -24,6 +26,7 @@ async function unzip(buf) {
       const data = u8.subarray(f.off + 30 + lnl + lxl, f.off + 30 + lnl + lxl + f.csize);
       if (f.method === 0) return dec.decode(data);
       if (f.method !== 8) throw new Error('Desteklenmeyen sıkıştırma yöntemi');
+      if (!RAW_INFLATE) throw new Error('Bu tarayıcı sıkıştırılmış belgeleri açamıyor (deflate-raw desteklenmiyor). Tarayıcıyı güncelleyin ya da Class yerel uygulamasını kullanın.');
       const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
       return await new Response(ds).text();
     },
@@ -65,7 +68,7 @@ async function epub(z) {
   const out = [];
   for (const ref of opf.querySelectorAll('spine > itemref')) {
     const href = items[ref.getAttribute('idref')]; if (!href) continue;
-    const t = await z.text(decodeURIComponent(base + href)); if (!t) continue;
+    const t = await z.text(decodePath(base + href)); if (!t) continue;
     const h = new DOMParser().parseFromString(t, 'text/html'); h.querySelectorAll('script,style').forEach((n) => n.remove()); h.body?.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,div,br,tr,blockquote').forEach((n) => n.append('\n'));
     out.push(h.body?.innerText || h.body?.textContent || '');
   }

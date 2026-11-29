@@ -41,4 +41,5 @@ ema-lightning==1.1.2
 trnorm @ https://github.com/ozguradmin/ahenk-turkish-tts/archive/14ec3660fffb3086530dc6dc65d4cfbac901887f.zip
 supertonic
 omnivoice
-faster-whisper
+faster-whisper==1.2.1
+av==18.1.0

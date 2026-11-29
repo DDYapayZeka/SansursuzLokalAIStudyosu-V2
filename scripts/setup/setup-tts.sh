@@ -59,7 +59,7 @@ fi
 
 if [[ ! -f "$RUNTIME_DIR/package.json" ]]; then
   cat > "$RUNTIME_DIR/package.json" <<'JSON'
-{"private":true,"type":"module","dependencies":{"kokoro-js":"^1.2.1"}}
+{"private":true,"type":"module","dependencies":{"kokoro-js":"1.2.1"}}
 JSON
 fi
 

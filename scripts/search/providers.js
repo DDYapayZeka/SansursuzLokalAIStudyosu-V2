@@ -9,16 +9,27 @@ function decodeHtml(value) {
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(parseInt(num, 10)));
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => { const n = parseInt(hex, 16); return Number.isInteger(n) && n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : "\uFFFD"; })
+    .replace(/&#(\d+);/g, (_, num) => { const n = parseInt(num, 10); return Number.isInteger(n) && n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : "\uFFFD"; });
 }
 
 function stripTags(value) {
   return decodeHtml(String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
 }
 
-function requestText(url, timeoutMs = 12000) {
+function safeRedirect(next, base) {
+  const u = new URL(next, base);
+  const host = u.hostname.toLowerCase();
+  if (!["http:", "https:"].includes(u.protocol) || host === "localhost" || host.endsWith(".localhost") ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(host)) {
+    throw new Error("Güvenli olmayan yönlendirme engellendi.");
+  }
+  return u.toString();
+}
+
+function requestText(url, timeoutMs = 12000, hops = 0) {
   return new Promise((resolve, reject) => {
+    if (hops > 4) return reject(new Error("Çok fazla yönlendirme."));
     const req = https.get(url, {
       headers: {
         "User-Agent": USER_AGENT,
@@ -28,7 +39,8 @@ function requestText(url, timeoutMs = 12000) {
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        resolve(requestText(new URL(res.headers.location, url).toString(), timeoutMs));
+        try { resolve(requestText(safeRedirect(res.headers.location, url), timeoutMs, hops + 1)); }
+        catch (err) { reject(err); }
         return;
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -54,7 +66,7 @@ function extractDuckDuckGoUrl(rawHref) {
   try {
     const parsed = new URL(href, "https://duckduckgo.com");
     const uddg = parsed.searchParams.get("uddg");
-    if (uddg) return decodeURIComponent(uddg);
+    if (uddg) return uddg;
     if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.toString();
   } catch (_) {}
   return "";

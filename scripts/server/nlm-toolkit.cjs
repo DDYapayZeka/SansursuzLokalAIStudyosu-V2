@@ -25,8 +25,8 @@ const exec = (cmd, args = [], opts = {}) => new Promise((resolve, reject) => {
 const decode = (s) => String(s ?? '')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const n = parseInt(h, 16); return Number.isInteger(n) && n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD'; })
+  .replace(/&#(\d+);/g, (_, d) => { const n = Number(d); return Number.isInteger(n) && n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD'; })
   .trim();
 
 const stripTags = (s) => String(decode(s)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -34,6 +34,11 @@ const stripTags = (s) => String(decode(s)).replace(/<[^>]+>/g, ' ').replace(/\s+
 function safeUrl(value) {
   const url = new URL(decode(value));
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Yalnızca http/https adresleri desteklenir.');
+  const host = url.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+      /^\[?(::1|fe[89ab][0-9a-f]*:|::ffff:(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.))/i.test(host)) {
+    throw new Error('Yerel/ağ içi adresler engellendi.');
+  }
   return url.toString();
 }
 
@@ -99,24 +104,44 @@ function parseVtt(raw, input = {}) {
   }).join(withTime ? '\n' : ' ');
 }
 
-function underRoot(target, root) {
+async function underRoot(target, root) {
   const file = path.resolve(target);
   const base = path.resolve(root);
-  if (file !== base && !file.startsWith(base + path.sep)) throw new Error(`Dosya yalnızca ${base} altında olabilir.`);
+  const canonical = async (p) => {
+    let cur = path.resolve(p);
+    for (;;) {
+      try { return await fs.realpath(cur); } catch {}
+      const parent = path.dirname(cur);
+      if (parent === cur) return cur;
+      cur = parent;
+    }
+  };
+  const [resolvedFile, resolvedBase] = await Promise.all([canonical(file), canonical(base)]);
+  if (resolvedFile !== resolvedBase && !resolvedFile.startsWith(resolvedBase + path.sep)) throw new Error(`Dosya yalnızca ${base} altında olabilir.`);
   return file;
 }
 
 async function fetchText(url, opts = {}) {
-  await assertPublicUrl(safeUrl(url));
-  const res = await fetch(safeUrl(url), {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(opts.timeout || 15000),
-    headers: { 'User-Agent': 'Class-NotebookLM-Toolkit/1.0', Accept: 'text/html,application/xml,text/plain,*/*' },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = await res.text();
-  if (text.length > 2 * 1024 * 1024) throw new Error('İçerik çok büyük (2 MB sınırı).');
-  return text;
+  let next = safeUrl(url);
+  for (let hop = 0; hop < 5; hop++) {
+    await assertPublicUrl(next);
+    const res = await fetch(next, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(opts.timeout || 15000),
+      headers: { 'User-Agent': 'Class-NotebookLM-Toolkit/1.0', Accept: 'text/html,application/xml,text/plain,*/*' },
+    });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      if (!loc) throw new Error('Yönlendirme adresi bulunamadı.');
+      next = safeUrl(new URL(loc, next).toString());
+      continue;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    if (text.length > 2 * 1024 * 1024) throw new Error('İçerik çok büyük (2 MB sınırı).');
+    return text;
+  }
+  throw new Error('Çok fazla yönlendirme.');
 }
 
 async function has(cmd, opts = {}) {
@@ -177,7 +202,7 @@ async function webLinks(input = {}, opts = {}) {
   const mode = String(input.mode || 'extract');
   const source = String(input.target || input.url || '');
   const raw = mode === 'import-file'
-    ? await fs.readFile(underRoot(source, opts.importDir || path.join(os.tmpdir(), 'class-nlm-imports')), 'utf8')
+    ? await fs.readFile(await underRoot(source, opts.importDir || path.join(os.tmpdir(), 'class-nlm-imports')), 'utf8')
     : await fetchText(source, opts);
   const links = extractLinks(raw, input);
   if (mode === 'extract') return { ok: true, links, count: links.length };
@@ -283,7 +308,7 @@ async function notebooks(input = {}, opts = {}) {
   }
   if (mode === 'backup') {
     const root = opts.backupRoot || path.join(os.homedir(), 'Downloads', 'notebooklm-backup');
-    const dir = underRoot(input.output || root, root);
+    const dir = await underRoot(input.output || root, root);
     await fs.mkdir(dir, { recursive: true });
     const file = path.join(dir, `notebooklm_backup_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
     const backup = {

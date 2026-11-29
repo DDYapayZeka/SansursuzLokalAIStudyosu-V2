@@ -31,7 +31,7 @@ if (-not (Test-Path $nodeExe) -or -not (Test-Path $npmCmd)) {
 
 $packageJson = Join-Path $runtimeDir "package.json"
 if (-not (Test-Path $packageJson)) {
-    '{"private":true,"type":"module","dependencies":{"kokoro-js":"^1.2.1"}}' | Out-File -FilePath $packageJson -Encoding utf8
+    '{"private":true,"type":"module","dependencies":{"kokoro-js":"1.2.1"}}' | Out-File -FilePath $packageJson -Encoding utf8
 }
 
 Push-Location $runtimeDir

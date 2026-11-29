@@ -152,7 +152,7 @@ body.in-nb .logoLink{display:none}
 .cols>*{min-width:0}.composer textarea{min-width:0;width:0;flex:1 1 0}.welcome{max-width:100%;padding:0 12px}
 @media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat,.cols[data-tab=studio] #panelStudio{display:flex}
- .composer textarea{font-size:15.5px;line-height:1.35;height:24px}.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+ .composer textarea{font-size:16px;line-height:1.35;height:24px}.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media (max-width:900px){.nbCard{border:0;border-bottom:1px solid var(--line)}}
 .pillAct{white-space:nowrap;font-size:14px;padding:12px 8px}
 
@@ -1371,7 +1371,7 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (max-width:900px),(pointer:coarse){
  #composer textarea,dialog.ct .chSearch input,.ctInRow input,.ctInRow textarea,input,textarea,select{font-size:16px}
- :root .ib,.top .ib,.chRail button,.ctGh,.fsBar button,.histItem .x,.cmpChip,:root dialog.ct .ctStep,:root dialog.ct .ctSend{min-height:44px}
+  :root .ib,.top .ib,.chRail button,.ctGh,.fsBar button,.histItem .x,.cmpChip,:root dialog.ct .ctStep,:root dialog.ct .ctSend,.dkWs,.dkB,.dkI,.rxBtn,.rxPill,.rxOpt{min-width:44px;min-height:44px}
  button,input,select,textarea,.cmpChip{touch-action:manipulation}
  .msgs,.hubSheet,.cSheet,.ctMsgs,.codeBlock pre{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 }
