@@ -14,6 +14,8 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
 - Yerel Class sunucusu varsa görsel üretimi, ses/video dönüştürme, yazıya dökme ve web araması ek araçlarla genişler; yoksa tarayıcıdaki çevrimdışı araçlar devreye girer.
 - Model olarak cihazda wllama/WASM, yerel sunucu ya da OpenAI uyumlu API kullanılabilir. Model yoksa çoğu ajan yine çalışır.
 - Mobil cihazlarda varsayılan olarak Qwen2.5 1.5B, 2048 bağlam, 420 token ve CPU modu seçilir; WebGPU kapalı başlar.
+- Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar yazılı komutlarla tetiklenir (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). Aynı anda yalnızca tek işlem çalışır; komut/stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; "Düşünüyor…" sonsuza dek kalmaz. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
+- iOS/Android dâhil tüm platformlarda sanal klavye, güvenli alan (safe-area), 16 px giriş yazısı ve 44 px dokunma hedefleri desteklenir. Eski tarayıcılarda `<dialog>` için yedek, IndexedDB hatalarında anlaşılır uyarı vardır.
 
 ## Hızlı başlangıç
 
@@ -157,6 +159,10 @@ node --test tests/*.test.mjs
 ```
 
 Testler dönüşüm araçlarını, denetim zincirini, adapter tespitini, görsel ajanını, dosya dönüştürme ajanını, Rust/JS hızlandırma yedeğini, kod dili algılamayı ve yedek aktarımını kapsar. Tarayıcı kodu ESM modülleridir; `docs/agents/` içinde `npm install` gerekmez.
+
+## Blogger ve başka bir siteye taşıma
+
+Uygulama `docs/` altında bağımsız ESM modüllerinden oluşur; sunucu mantığı opsiyoneldir. Blogger’a taşırken `docs/` klasörü statik olarak yayınlanır, tema şablonuna tek bir kapsayıcı (`<div id="class-root">`) ve `app.js` girişi konur. Veri katmanı IndexedDB, dil metinleri arayüzde Türkçe ve komutlar düz metin olduğu için çeviri `/komutlar` ve `CFG.sys` üzerinden yapılabilir; sunucu uçları (`/api/llm/*`, stüdyo uçları) yalnızca yerel kurulumda gerekir, bulunmadığında tarayıcı içi yedekler çalışır. Bu nedenle özellikleri Blogger sayfasına eklemek için yeniden yazmak yerine modülleri kopyalayıp kök seçicisini değiştirmek yeterlidir.
 
 ## Upstream ile ilişki
 

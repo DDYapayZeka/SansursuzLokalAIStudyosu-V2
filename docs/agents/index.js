@@ -52,6 +52,7 @@ async function boot() {
   agents.registerBuiltins();
 
   const present = async (job) => {
+    if (job?.status === 'cancelled') return { text: `**${job.title}**\n\nİş durduruldu.` };
     const artifact = job.artifacts?.[0];
     if (!artifact) return { text: `**${job.title}**\n\n${job.error || 'Ajan bir çıktı üretemedi.'}`, err: true };
     if (artifact.type === 'web') return { text: artifact.text || 'Web araması tamamlandı.', kind: 'web', web: artifact.content || [] };
@@ -91,14 +92,16 @@ async function boot() {
     if (running) { bridge.toast?.('Bir ajan zaten çalışıyor.'); return null; }
     const match = route?.pluginId ? route : agents.match(String(options.text || ''), { files: options.files || [] });
     if (!match) { bridge.toast?.('Bu görev için bir ajan bulunamadı.'); return null; }
+    const ctl = bridge.beginTask?.('ajan'); if (!ctl) { bridge.toast?.('Başka bir işlem sürüyor; önce Durdur’a bas.'); return null; }
     running = true;
     try {
       return await bridge.chatTask({
         cmd: options.text ? `/ajan ${match.name}: ${options.text.slice(0, 120)}` : '',
         via: 'Ajan',
         label: `${match.name} çalışıyor…`,
+        signal: ctl.signal,
         run: async (set) => {
-          let job = await agents.run(match, { ...options, onJob: (j) => set(progress(j)) });
+          let job = await agents.run(match, { ...options, signal: ctl.signal, onJob: (j) => set(progress(j)) });
           if (job?.status === 'awaiting_review') job = await agents.review(job.id, 'accept', 'otomatik');
           set(progress(job));
           return present(job);
@@ -109,6 +112,7 @@ async function boot() {
       return null;
     } finally {
       running = false;
+      bridge.endTask?.(ctl);
     }
   };
 

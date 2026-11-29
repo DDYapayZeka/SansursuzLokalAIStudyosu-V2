@@ -17,7 +17,7 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
 
 1. Sağ üstten **Model seç** → bir model seç → **Yükle**. İlk seferde Hugging Face'ten iner (birkaç yüz MB – birkaç GB), sonra tarayıcı depolamasında kalır ve bir daha indirilmez.
 2. Soldan **Dosya ekle** / **Metin yapıştır** ile kaynak ekle. Kutuyu işaretleyip kaldırarak hangi kaynakların kullanılacağını seç.
-3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur.
+3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur. Düz sohbet varsayılandır; araçlar yazılı komutlarla çalışır (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). "Düşünüyor…" yalnızca model düşünürken görünür; takılırsa 180 saniyede iş iptal edilir. **Durdur** askıda kalan akışı anında bitirir; sohbet, stüdyo komutları ve ajan işleri aynı tek sıraya girer. iOS, Android, macOS, Linux ve Windows’ta aynı davranır. Yerel model ilk sözcüğü üretemeden takıldığında worker sonlandırılır; yeniden devam etmek için modeli tekrar yükle.
 4. Sağdaki **Stüdyo** seçili kaynaklardan çıktı üretir:
    - **Sesli özet:** Ayşe ve Can'ın sohbet ettiği bir metin; cihazının konuşma sentezi iki farklı sesle okur. Yerel sunucu açıksa **🎙 Gerçek sesle oluştur** her satırı sunucunun TTS motoruyla iki ayrı sesle seslendirir, tek bir `.wav` dosyasında birleştirir; dosya çıktıyla birlikte saklanır ve indirilebilir.
    - **Zihin haritası:** renkli SVG harita, PNG indirilir.
@@ -79,6 +79,7 @@ Listedeki dosya adları Hugging Face'teki depolara işaret eder; bir ad değişm
 - **Kalite:** 3B–7B yerel modeller Gemini gibi büyük bulut modelleri kadar iyi değildir; atıfları kontrol et.
 - **Görsel, ses, müzik, video üretimi, yazıya dökme ve web araştırması** yerel sunucu gerektirir (aşağıda *Stüdyolar*). GitHub Pages sürümünde bu paneller “yerel sunucuyla açın” bilgisini gösterir; sohbet, kaynaklar ve Stüdyo çıktıları sunucusuz çalışır.
 - Tarayıcı verilerini temizlersen kaynaklar, notlar ve indirilen modeller silinir. Uygulama kalıcı depolama izni ister.
+- **Blogger / başka site:** `docs/` statik klasörü taşınabilir; giriş için tek kapsayıcı ve `app.js` yeterlidir. Arayüz metinleri ve komut isimleri düz Türkçe olduğundan çeviri doğrudan yapılabilir; yerel sunucu uçları yoksa tarayıcı içi yedekler devreye girer.
 
 ## Üçüncü taraf bileşenler
 

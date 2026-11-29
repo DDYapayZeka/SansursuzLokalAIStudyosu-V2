@@ -4,13 +4,16 @@
  */
 if (typeof window === 'undefined') {
   self.addEventListener('install', () => self.skipWaiting());
-  self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+  self.addEventListener('activate', (e) => e.waitUntil(Promise.all([
+    self.clients.claim(),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).catch(() => {}),
+  ])));
   self.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'deregister') {
       self.registration.unregister().then(() => self.clients.matchAll()).then((cs) => cs.forEach((c) => c.navigate(c.url)));
     }
   });
-  const CACHE = 'defter-shell-v1';
+  const CACHE = 'defter-shell-v7';
   /* Chromium ve Firefox'ta COEP "credentialless": başka sitelerin resimleri (yazar avatarları, alt bilgi fotoğrafı,
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */
@@ -31,7 +34,12 @@ if (typeof window === 'undefined') {
     }
     e.respondWith(
       fetch(r)
-        .then((res) => { if (same && res.ok) { const c = res.clone(); caches.open(CACHE).then((k) => k.put(r, c)).catch(() => {}); } return wrap(res); })
+        .then((res) => {
+          if (same && res.ok && !/\.(wasm|gguf|bin)$/i.test(new URL(r.url).pathname) && !new URL(r.url).pathname.startsWith('/api/')) {
+            const c = res.clone(); caches.open(CACHE).then((k) => k.put(r, c)).catch(() => {});
+          }
+          return wrap(res);
+        })
         .catch(async (err) => { if (same) { const m = await caches.match(r); if (m) return wrap(m); } throw err; })
     );
   });
@@ -45,15 +53,33 @@ if (typeof window === 'undefined') {
   }
 } else {
   (() => {
+    const p = window.HTMLDialogElement ? window.HTMLDialogElement.prototype : HTMLElement.prototype;
+    if (p.showModal) return;
+    p.showModal = function () {
+      if (this.open) return;
+      this.setAttribute('open', ''); this.classList.add('dlgFallback'); this.__dlgFocus = document.activeElement;
+      const f = this.querySelector('input:not([type=hidden]),textarea,button'); if (f) f.focus();
+    };
+    p.close = function (v) {
+      if (!this.open) return;
+      this.removeAttribute('open'); this.classList.remove('dlgFallback');
+      this.returnValue = v == null ? '' : String(v);
+      if (this.__dlgFocus && this.__dlgFocus.focus) this.__dlgFocus.focus();
+      this.dispatchEvent(new Event('close'));
+    };
+  })();
+  (() => {
     if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
     if (new URLSearchParams(location.search).has('nocoi')) return;
+    const seen = () => { try { return sessionStorage.getItem('class-coi-reload') === '1'; } catch { return false; } };
+    const mark = () => { try { sessionStorage.setItem('class-coi-reload', '1'); } catch {} };
     navigator.serviceWorker
       .register(document.currentScript ? document.currentScript.src : 'coi-sw.js')
-      .then((reg) => {
-        if (window.crossOriginIsolated === false) {
-          reg.addEventListener('updatefound', () => location.reload());
-          if (reg.active && !navigator.serviceWorker.controller) location.reload();
-        }
+      .then(() => {
+        if (window.crossOriginIsolated !== false || seen()) return;
+        const once = () => { if (navigator.serviceWorker.controller) { mark(); location.reload(); } };
+        if (navigator.serviceWorker.controller) once();
+        else navigator.serviceWorker.addEventListener('controllerchange', once, { once: true });
       })
       .catch((e) => console.warn('coi-sw kaydedilemedi', e));
   })();

@@ -136,6 +136,25 @@ test('kod inceleme ajanı Python dosyasını tanır', async () => {
   assert.ok(job.artifacts[0].content.declarations.some((d) => d.includes('def topla')));
 });
 
+test('ajan işi dış abort sinyaliyle durdurulabilir', async () => {
+  const { agents, tools } = setup();
+  const ctl = new AbortController();
+  tools.register('test.wait', async (_input, ctx) => {
+    if (ctx.signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 5000);
+      ctx.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('İptal edildi', 'AbortError')); }, { once: true });
+    });
+    return { type: 'text', mime: 'text/plain', filename: 'wait.txt', content: 'tamam', size: 0 };
+  });
+  agents.registerPlugin({ id: 'test.abort', name: 'İptal testi', triggers: { any: ['iptal testi'] }, workflow: { nodes: [{ id: 'wait', tool: 'test.wait' }], artifactNode: 'wait' } });
+  const promise = agents.run({ pluginId: 'test.abort' }, { text: 'iptal testi', signal: ctl.signal });
+  await new Promise((r) => setTimeout(r, 20));
+  ctl.abort('Kullanıcı durdurdu');
+  const job = await promise;
+  assert.equal(job.status, 'cancelled');
+});
+
 test('yedek dışa/içe aktarma işleri ve olayları taşır', async () => {
   const first = setup();
   await first.agents.run({ pluginId: 'study.summary' }, { text: 'kaynaklardan özet çıkar' });

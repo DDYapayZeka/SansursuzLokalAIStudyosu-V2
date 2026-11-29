@@ -103,10 +103,10 @@ function engineCard(onDone) {
   };
   const provs = seg('Sağlayıcı', PROVIDERS.map((p) => [p.id, p.name]), C.api.provider || '', (v) => pick(PROVIDERS.find((p) => p.id === v)));
   const api = el('div', { className: 'stOpt stApi' }, el('b', { textContent: 'API’deki yapay zekâlar (Gemini, OpenAI, OpenRouter, Groq…) ya da çevrimdışı Ollama / LM Studio' }),
-    el('small', { textContent: 'Bir sağlayıcı seç, anahtarını yaz, modeli seç. Asistan açıkken bu model tek sohbette stüdyoları, kaynakları ve web’i kendisi kullanır. Ollama için OLLAMA_ORIGINS gerekir.' }),
+    el('small', { textContent: 'Bir sağlayıcı seç, anahtarını yaz, modeli seç. Komutlarla stüdyolar bu modeli kullanır. Ollama için OLLAMA_ORIGINS gerekir.' }),
     provs, keyHint, base, key, model, dl,
     el('details', { className: 'stMedia' }, el('summary', { textContent: 'Görsel, ses ve yazıya dök modelleri (yerel sunucu yokken)' }),
-      el('small', { textContent: 'Yerel sunucu bağlı değilken Görsel, Ses ve Yazıya dök stüdyoları (ve asistan) bu API modellerini kullanır. Boş bırakılan kapalı kalır. Müzik ve video için yerel sunucu gerekir.' }),
+      el('small', { textContent: 'Yerel sunucu bağlı değilken Görsel, Ses ve Yazıya dök stüdyoları bu API modellerini kullanır. Boş bırakılan kapalı kalır. Müzik ve video için yerel sunucu gerekir.' }),
       mImg, mTts, el('div', { className: 'stTwo' }, mV1, mV2), mStt),
     el('div', { className: 'stBtns' }, btn('Modelleri getir', async () => {
       apiMsg.textContent = 'Bağlanılıyor…';
@@ -179,15 +179,28 @@ function openSettings(section) {
       row('Bağlam (sunucu / API)', seg('Bağlam', [[4096, '4K'], [8192, '8K'], [16384, '16K'], [32768, '32K']], C.ctx, (v) => { C.ctx = v; A().saveCfg(); if (['server', 'openai'].includes(A().engine.kind)) A().engine.nctx = v; }), 'Daha çok kaynak parçası sığar; model desteklemeli'),
       el('div', { className: 'stRow stCol' }, el('span', { className: 'stL' }, el('b', { textContent: 'Ek talimat (sistem)' }), el('small', { textContent: 'Her cevapta uygulanır. Ör. “Kısa cevap ver, madde madde yaz.”' })),
         (() => { const t = el('textarea', { className: 'stIn', rows: 3, value: C.sys, maxLength: 1200, placeholder: 'İsteğe bağlı' }); t.oninput = () => { C.sys = t.value; A().saveCfg(); }; return t; })()),
-      sw('Enter ile gönder', C.enterSend, (on) => { C.enterSend = on; A().saveCfg(); }, 'Kapalıyken Ctrl+Enter gönderir, Enter yeni satır açar'),
-      sw('Asistan (tek sohbet)', C.agent, (on) => { C.agent = on; A().saveCfg(); A().syncAgentBtn?.(); }, 'Açıkken tek model gerektiğinde stüdyoları (görsel, ses, müzik, video), Araçlar’ı, kaynakları, web’i ve notları kendisi, sırayla kullanır; hepsi bu sohbette görünür. Aynı anda birden çok modele gönderilmez.')),
+      sw('Enter ile gönder', C.enterSend, (on) => { C.enterSend = on; A().saveCfg(); }, 'Kapalıyken Ctrl+Enter gönderir, Enter yeni satır açar')),
     card('data', ICO.data, 'Veri ve yedek',
       row('Depolama', est),
       el('div', { className: 'stBtns' },
         btn('Kalıcı depolama iste', async () => { const ok = await navigator.storage?.persist?.(); dataMsg.textContent = ok ? 'Tarayıcı verileri kalıcı tutacak.' : 'Tarayıcı izin vermedi (uygulamayı kurmak yardımcı olur).'; }),
         btn('Yedeği indir (.json)', async () => { const o = await A().exportAll(); const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })), download: `class-yedek-${new Date().toISOString().slice(0, 10)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); dataMsg.textContent = 'Yedek indirildi.'; }),
         btn('Yedeği yükle', () => file.click()), file,
-        btn('Tüm verileri sil', async () => { if (!confirm('Tüm not defterleri, kaynaklar, notlar ve sohbetler bu cihazdan silinsin mi? Geri alınamaz.')) return; indexedDB.deleteDatabase('defter'); try { Object.keys(localStorage).filter((k) => /^(class|defter)/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {} location.reload(); }, 'danger')),
+        btn('Tüm verileri sil', async () => {
+          if (!confirm('Tüm not defterleri, kaynaklar, notlar ve sohbetler bu cihazdan silinsin mi? Geri alınamaz.')) return;
+          try {
+            await A().db?.close();
+            await new Promise((res, rej) => {
+              const r = indexedDB.deleteDatabase('defter');
+              r.onsuccess = () => res();
+              r.onerror = () => rej(r.error || new Error('Silme başarısız'));
+              r.onblocked = () => rej(new Error('Başka bir sekme veritabanını açık tutuyor'));
+            });
+          }
+          catch (e) { dataMsg.textContent = 'Silinemedi: ' + (e?.message || e) + ' (başka sekme açıksa kapatın).'; return; }
+          try { Object.keys(localStorage).filter((k) => /^(class|defter)/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
+          location.reload();
+        }, 'danger')),
       dataMsg),
     card('device', ICO.dev, 'Cihaz',
       row('Ekran', el('small', { textContent: scr() })),
@@ -204,7 +217,7 @@ let SU = null;
 function openSetup() {
   if (!SU) SU = fsDialog('setupDlg', '#Kurulum');
   const { d, body } = SU; let step = 0;
-  const mem = navigator.deviceMemory || 0, wasm = typeof WebAssembly === 'object', gpu = !!navigator.gpu;
+  const mem = navigator.deviceMemory || 0, wasm = A().wasmWorks?.() ?? typeof WebAssembly === 'object', gpu = !!navigator.gpu;
   const rec = !wasm ? 'Bu tarayıcıda WebAssembly kapalı: model yerine yerel sunucu ya da API kullan (Chrome’da “JavaScript optimizer” açık olmalı).'
     : mem && mem <= 4 ? 'Önerilen: Qwen2.5 1.5B (yaklaşık 1 GB). Daha büyük modeller bu cihazda yavaş kalabilir.'
     : gpu ? 'Önerilen: Qwen2.5 3B ya da Llama 3.2 3B (WebGPU ile hızlı).' : 'Önerilen: Qwen2.5 1.5B ya da 3B (işlemciyle çalışır).';

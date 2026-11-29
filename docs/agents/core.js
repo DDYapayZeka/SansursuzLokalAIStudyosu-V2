@@ -150,6 +150,9 @@ export function createAgents(options = {}) {
     await save(job);
     await audit.append(existing ? 'job.retried' : 'job.created', { pluginId: plugin.id, request: job.request.text.slice(0, 500), files: job.request.files }, { jobId: job.id, actor: 'requester' });
     const controller = new AbortController();
+    const relayAbort = () => controller.abort(options.signal?.reason ?? 'İptal edildi');
+    if (options.signal?.aborted) relayAbort();
+    else options.signal?.addEventListener?.('abort', relayAbort, { once: true });
     const notify = (j) => { onJob(j); options.onJob?.(j); };
     controllers.set(job.id, controller);
     try {
@@ -172,6 +175,7 @@ export function createAgents(options = {}) {
       notify(job);
       return job;
     } finally {
+      options.signal?.removeEventListener?.('abort', relayAbort);
       controllers.delete(job.id);
     }
   };

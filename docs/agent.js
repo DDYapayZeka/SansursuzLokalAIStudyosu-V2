@@ -66,6 +66,7 @@ export function createAgent(d) {
       params: { title: ['string', 'Not başlığı'], text: ['string', 'Not içeriği'] }, need: ['title', 'text'], avail: () => true,
       run: async ({ title, text }, x) => { await d.saveNote(str(title, 120) || 'Not', str(text, 20000)); x.steps.push(`Nota kaydedildi: ${str(title, 60)}`); return 'Not kaydedildi.'; } },
   ];
+  const known = new Set(TOOLS.map((t) => t.name));
   const schema = (t) => ({ type: 'function', function: { name: t.name, description: t.desc, parameters: { type: 'object', properties: Object.fromEntries(Object.entries(t.params).map(([k, [type, description, en]]) => [k, { type, description, ...(en ? { enum: en } : {}) }])), required: t.need } } });
 
   /* hangi araçlar şu an kullanılabilir */
@@ -101,7 +102,7 @@ export function createAgent(d) {
         const a = tc.function?.arguments; if (a != null) cur.args += typeof a === 'string' ? a : JSON.stringify(a);
       }
     };
-    if (!res.body || !/event-stream/.test(res.headers.get('content-type') || '')) { const j = await res.json(); eat(j.choices?.[0]); }
+    if (typeof res.body?.getReader !== 'function' || !/event-stream/.test(res.headers.get('content-type') || '')) { const j = await res.json(); eat(j.choices?.[0]); }
     else {
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', end = false;
       while (!end) {
@@ -122,26 +123,52 @@ export function createAgent(d) {
 
   /* ---------- metin protokolü (çevrimdışı modeller ya da araç desteklemeyen sağlayıcılar) ---------- */
   function findCall(t) {
-    const s = String(t || ''); const at = s.search(/ARA[ÇC]\s*:?\s*(?:```(?:json)?\s*)?\{/i); const from = at >= 0 ? s.indexOf('{', at) : s.trimStart().startsWith('{') ? s.indexOf('{') : -1;
+    const s = String(t || ''); const marker = /ARA[ÇC]\s*:?\s*(?:```(?:json)?\s*)?\{/i.exec(s); const at = marker ? marker.index : -1;
+    const from = at >= 0 ? s.indexOf('{', at) : s.trimStart().startsWith('{') ? s.indexOf('{') : -1;
     if (from < 0) return null;
     let dep = 0, inS = false, esc = false;
     for (let i = from; i < s.length; i++) {
       const ch = s[i];
       if (inS) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inS = false; continue; }
       if (ch === '"') inS = true; else if (ch === '{') dep++; else if (ch === '}' && --dep === 0) {
-        try { const j = JSON.parse(s.slice(from, i + 1)); const name = j.name || j.tool || j.araç; if (!name) return null; return { name, args: parseArgs(j.arguments ?? j.args ?? j.parameters ?? {}), before: at > 0 ? s.slice(0, at).trim() : '' }; } catch { return null; }
+        try {
+          const j = JSON.parse(s.slice(from, i + 1)); const name = j.name || j.tool || j.araç;
+          if (!name || !known.has(name)) return null;
+          return { name, args: parseArgs(j.arguments ?? j.args ?? j.parameters ?? {}), before: at > 0 ? s.slice(0, at).trim() : '' };
+        } catch { return null; }
       }
     }
     return null;
   }
+  function textFilter(onToken) {
+    let full = '', pos = 0, held = '';
+    const toolLine = (s) => /^\s*(?:ARA[ÇC]|TOOL)\s*[:{]/i.test(s);
+    const maybeMarker = (s) => s.length <= 12 && /^\s*(?:a|ar|ara|araç|ara[cc]|t|to|too|tool|\{)\s*$/i.test(s);
+    const push = (t) => {
+      full += t;
+      let pending = full.slice(pos + held.length);
+      let nl;
+      while ((nl = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0, nl + 1); pending = pending.slice(nl + 1);
+        if (!toolLine(line)) { if (held) onToken(held); onToken(line); }
+        pos += held.length + line.length; held = '';
+      }
+      const rest = held + pending;
+      if (toolLine(rest)) { pos += rest.length; held = ''; }
+      else if (maybeMarker(rest)) held = rest;
+      else { if (rest) onToken(rest); pos += rest.length; held = ''; }
+    };
+    const done = () => {
+      if (held && !toolLine(held)) onToken(held);
+      pos += held.length; held = '';
+    };
+    return { push, done, text: () => full };
+  }
   async function callText(messages, { signal, onToken }) {
-    let full = '', shown = '';
-    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => {
-      full += t; const head = full.trimStart();
-      if (/^(ARA[ÇC]|\{|```)/i.test(head) || /\bARA[ÇC]\s*\{/i.test(full)) return; /* araç satırı kullanıcıya akmaz */
-      const add = full.slice(shown.length); shown = full; onToken(add);
-    } });
-    const c = findCall(full);
+    const f = textFilter(onToken);
+    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t) });
+    f.done();
+    const full = f.text(); const c = findCall(full);
     return { text: c ? c.before : full, calls: c ? [{ id: `txt_${Date.now()}`, name: c.name, args: c.args }] : [], raw: full };
   }
 
@@ -167,7 +194,11 @@ export function createAgent(d) {
         throw e;
       }
       if (signal?.aborted) break;
-      if (!r.calls.length || last) { live.text = r.text || live.text; break; }
+      if (!r.calls.length || last) {
+        const text = r.text || live.text;
+        if (text !== live.text) { live.text = text; onLive.update(live); }
+        break;
+      }
       /* araç adımları: önce o ana kadarki yazı ayrı balon olarak kalır, sonuçlar altına gelir */
       live.text = r.text || ''; onLive.close(live);
       const calls = r.calls.slice(0, MAX_STEPS - used);
