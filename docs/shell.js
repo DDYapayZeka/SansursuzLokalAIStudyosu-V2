@@ -81,6 +81,7 @@ const DI = {
   sms: SVG('<path d="M21 11V9c0-4-2-6-6-6H9C5 3 3 5 3 9v5c0 4 2 6 6 6h2"/><path d="m8 9 3.4 2.6a2 2 0 0 0 2.4 0L17 9"/><path d="m14 21 2-.5 4.5-4.5a1.4 1.4 0 0 0-2-2L14 18.5z"/>'),
   labs: SVG('<path d="M9 3h6M10 3v6.5L4.7 18a2 2 0 0 0 1.7 3h11.2a2 2 0 0 0 1.7-3L14 9.5V3"/><path d="M7.5 15h9"/>'),
   foldercode: SVG('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m10 11-2 2 2 2M14 11l2 2-2 2"/>'),
+  search: SVG('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
   speed: SVG('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="14" r="2"/><path d="m13.4 12.6 3-3"/>'),
   verifyf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 1.8 3-.2 1 2.8 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-1 2.8-3-.2L12 22l-2.4-1.8-3 .2-1-2.8L3.1 15.9 4 13l-.9-2.9 2.5-1.7 1-2.8 3 .2z"/><path d="m8.6 12 2.3 2.3 4.5-4.6" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
@@ -118,33 +119,22 @@ function miniSlider(slides) {
   return wrap;
 }
 const link = (icon, label, href) => el('a', { className: 'dwItem', href, target: '_blank', rel: 'noopener noreferrer nofollow', onclick: () => closeDrawer() }, el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }));
-/* Ortak sol menü grupları ve alt mini-sliderlar: PC kenar rayı ile Mobil çekmece 1:1 aynı */
+/* Ortak sol menü grupları ve alt mini-sliderlar: Blogger XML (.mnMn) ve Saved 1:1 aynı */
 function navGroups(app) {
-  const cur = app.current(); const th = app.getTheme();
-  const recent = [...app.notebooks()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter((n) => !cur || n.id !== cur.id).slice(0, 3);
   const toggleMirror = () => { const r = document.documentElement; const on = r.dir !== 'rtl'; r.dir = on ? 'rtl' : 'ltr'; try { localStorage.setItem('class-dir', on ? 'rtl' : 'ltr'); } catch {} };
   return [
-    { id: 'nb', icon: 'tree', title: 'Not defterleri', badge: 'Yeni!', items: [
-      { icon: 'plus', label: 'Yeni not defteri', run: () => app.createNb() },
-      ...(recent.length ? recent.map((n) => ({ icon: 'note', label: n.title, run: () => app.openNb(n.id) })) : [{ icon: 'note', label: 'Henüz başka defter yok', run: null }])] },
-    { id: 'studio', icon: 'foldercode', title: 'Stüdyolar', items: (window.defterHub?.PANELS || []).map((p) => ({ icon: p.icon, label: p.title, run: () => window.defterHub.open(p.id) })) },
-    { id: 'apps', icon: 'eye', title: 'Uygulamalar', items: [
+    { id: 'apps', icon: 'tree', title: 'Uygulamalar', badge: 'Yeni!', items: [
       { icon: 'eye', label: 'NESCİONE', href: 'https://aleyulala.github.io/saved/' },
       { icon: 'pen', label: 'CLASS', run: () => app.goHome() },
       { icon: 'users', label: 'Formlar', href: 'https://docs.google.com/forms/u/0/' }] },
-    { id: 'comm', icon: 'flash', title: 'Topluluk', badge: 'Canlı', items: [
+    { id: 'comm', icon: 'flash', title: 'Topluluk', badge: 'Canlı', br: true, items: [
       { icon: 'sms', label: 'Chat', href: 'https://script.google.com/macros/s/AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec' },
       { icon: 'users', label: 'Tartışmalar', href: 'https://github.com/Aleyulala/saved/discussions/?pli=1' },
       { icon: 'labs', label: 'Labs', href: 'https://labs.google.com/' }] },
-    { id: 'tools', icon: 'tools', title: 'Araçlar', items: [
-      { icon: 'cpu', label: 'Model seç', run: () => app.openModel() },
-      ...(D()?.wide() ? [{ icon: 'win', label: 'Pencere düzeni', run: () => setWm(!dockOn()), on: dockOn() }] : []),
+    { id: 'tools', icon: 'foldercode', title: 'Araçlar', items: [
       { icon: 'swap', label: 'Ayna', run: toggleMirror },
-      { icon: 'gamepad', label: 'Klavye ve oyun kolu', run: () => window.defterHelp?.() }] },
-    { id: 'look', icon: 'moon', title: 'Görünüm', items: [
-      { icon: 'sun', label: 'Açık mod', run: () => app.setTheme('light'), on: th === 'light' },
-      { icon: 'moon', label: 'Koyu mod', run: () => app.setTheme('dark'), on: th === 'dark' },
-      { icon: 'auto', label: 'Cihaz teması', run: () => app.setTheme('system'), on: th === 'system' }] },
+      { icon: 'search', label: 'SEO', href: 'https://search.google.com/test/rich-results' },
+      { icon: 'speed', label: 'Hız', href: 'https://pagespeed.web.dev/analysis' }] },
   ];
 }
 function navFoot(onClose) {
@@ -176,7 +166,10 @@ function openDrawer() {
       el('div', { className: 'drBody' },
         el('ul', { className: 'dwList' },
           homeBtn,
-          ...navGroups(app).map((g) => folder(g.id, g.icon, g.title, g.badge || '', g.items.map(renderEntry))))),
+          ...navGroups(app).flatMap((g) => {
+            const f = folder(g.id, g.icon, g.title, g.badge || '', g.items.map(renderEntry));
+            return g.br ? [f, el('div', { className: 'dwBr' })] : [f];
+          }))),
       navFoot(closeDrawer)));
   document.body.append(drawer); $('#menuBtn')?.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => drawer?.classList.add('in'));
@@ -255,7 +248,7 @@ function renderRail() {
   rail.classList.toggle('open', open); document.body.style.setProperty('--railW', open ? '230px' : '75px');
   const home = el('button', { type: 'button', className: 'rlItem' + (app.current() ? '' : ' on'), title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } },
     el('span', { className: 'mi', innerHTML: ico('home') || MI.home }), el('span', { className: 'ml', textContent: 'Ana Sayfa' }));
-  const groups = navGroups(app).map((g) => {
+  const groups = navGroups(app).flatMap((g) => {
     const isOpen = open && fo[g.id] === true;
     const btn = el('button', { type: 'button', className: 'rlItem rlFolder', title: g.title, 'aria-label': g.title, 'aria-expanded': String(isOpen), 'aria-haspopup': open ? null : 'true' },
       el('span', { className: 'mi', innerHTML: ico(g.icon) }), el('span', { className: 'ml', textContent: g.title }), g.badge ? el('span', { className: 'rlBadge', textContent: g.badge }) : '', el('span', { className: 'rlChev', innerHTML: SVG('<path d="m9 6 6 6-6 6"/>') }));
@@ -267,11 +260,11 @@ function renderRail() {
       const same = railFly === wrap; closeFly(); if (same) return;
       railFly = wrap; wrap.classList.add('fly'); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => sub.querySelector('button:not([disabled]), a')?.focus(), 30);
     };
-    return wrap;
+    return g.br ? [wrap, el('div', { className: 'rlBr' })] : [wrap];
   });
   const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-label': open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-expanded': String(open), onclick: toggleRail },
-    el('span', { className: 'mi', innerHTML: SVG('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>') }), el('span', { className: 'ml', textContent: 'Daralt' }));
-  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, home, el('div', { className: 'rlBr' }), ...groups), ...(open ? [navFoot(closeFly)] : []), tog);
+    el('span', { className: 'mi', innerHTML: SVG('<path d="M6 12H18"/><path d="M12 18V6"/>') }), el('span', { className: 'ml', textContent: 'Daralt' }));
+  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, home, ...groups), ...(open ? [navFoot(closeFly)] : []), tog);
   $('#menuBtn')?.setAttribute('aria-expanded', String(open));
 }
 function toggleRail() { closeFly(); lsSet(RKEY, !railOpen()); renderRail(); }
