@@ -55,11 +55,7 @@ function open() {
           el('span', { className: 'prfName' }, a.name, el('span', { className: 'prfVer', innerHTML: VER, title: 'Doğrulanmış yazar' })),
           el('span', { className: 'prfRole', textContent: a.role }))),
       el('p', { className: 'prfBio', textContent: a.bio })))));
-  if (window.defterSheet?.phone()) window.defterSheet.sheetize(pop, { close });
-  else {
-    const r = (btn || $('#top')).getBoundingClientRect(), hb = $('#top')?.getBoundingClientRect().bottom || r.bottom;
-    pop.style.top = Math.round(Math.max(r.bottom, hb) - 2) + 'px';
-  }
+  if (window.defterSheet?.sheetize) window.defterSheet.sheetize(pop, { close });
   document.body.append(bd, pop);
   btn?.classList.add('is-active'); btn?.setAttribute('aria-expanded', 'true');
   document.addEventListener('keydown', key, true);

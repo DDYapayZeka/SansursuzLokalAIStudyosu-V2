@@ -56,10 +56,12 @@ def main():
         total_sec = max(1.0, len(audio) / 16000.0)
 
         def fmt_ts(sec):
-            ms = int(round((sec - int(sec)) * 1000))
-            s = int(sec) % 60
-            mi = (int(sec) // 60) % 60
-            hr = int(sec) // 3600
+            total_ms = int(round(max(0.0, float(sec)) * 1000))
+            ms = total_ms % 1000
+            total_s = total_ms // 1000
+            s = total_s % 60
+            mi = (total_s // 60) % 60
+            hr = total_s // 3600
             return f"{hr:02d}:{mi:02d}:{s:02d},{ms:03d}"
 
         words = [w for w in str(text or "").strip().split() if w]

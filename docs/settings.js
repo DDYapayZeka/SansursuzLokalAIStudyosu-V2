@@ -65,11 +65,11 @@ async function restoreEngine() {
 /* API sağlayıcıları: OpenAI uyumlu adres, önerilen model ve (varsa) görsel / ses / yazıya dök modelleri.
    Model adları öneridir; "Modelleri getir" sağlayıcının güncel listesini gösterir. */
 const PROVIDERS = [
-  { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', key: 'aistudio.google.com/apikey', media: {} },
+  { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash-lite', key: 'aistudio.google.com/apikey', media: {} },
   { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', key: 'platform.openai.com/api-keys', media: { image: 'gpt-image-1', tts: 'tts-1', voice: 'nova', voice2: 'onyx', stt: 'whisper-1' } },
-  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash', key: 'openrouter.ai/keys', media: {} },
-  { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', key: 'console.groq.com/keys', media: { stt: 'whisper-large-v3' } },
-  { id: 'ollama', name: 'Ollama (çevrimdışı)', base: 'http://localhost:11434/v1', model: 'qwen2.5:7b', key: '', media: {} },
+  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'google/gemma-3-4b-it:free', key: 'openrouter.ai/keys', media: {} },
+  { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant', key: 'console.groq.com/keys', media: { stt: 'whisper-large-v3-turbo' } },
+  { id: 'ollama', name: 'Ollama (çevrimdışı)', base: 'http://localhost:11434/v1', model: 'gemma3:1b', key: '', media: {} },
   { id: 'lmstudio', name: 'LM Studio (çevrimdışı)', base: 'http://localhost:1234/v1', model: '', key: '', media: {} },
   { id: 'other', name: 'Diğer', base: '', model: '', key: '', media: {} },
 ];
@@ -239,8 +239,8 @@ function openSetup() {
   const { d, body } = SU; let step = 0;
   const mem = navigator.deviceMemory || 0, wasm = A().wasmWorks?.() ?? typeof WebAssembly === 'object', gpu = !!navigator.gpu;
   const rec = !wasm ? 'Bu tarayıcıda WebAssembly kapalı: model yerine yerel sunucu ya da API kullan (Chrome’da “JavaScript optimizer” açık olmalı).'
-    : mem && mem <= 4 ? 'Önerilen: Qwen2.5 1.5B (yaklaşık 1 GB). Daha büyük modeller bu cihazda yavaş kalabilir.'
-    : gpu ? 'Önerilen: Qwen2.5 3B ya da Llama 3.2 3B (WebGPU ile hızlı).' : 'Önerilen: Qwen2.5 1.5B ya da 3B (işlemciyle çalışır).';
+    : mem && mem <= 4 ? 'Önerilen (Google Edge Gallery): Gemma 3 270M IT (≈240 MB) veya Qwen2.5 0.5B (≈400 MB). Düşük bellekte en hızlı çalışan modeller.'
+    : gpu ? 'Önerilen (Google Edge Gallery): Gemma 3 1B IT (≈750 MB) veya Gemma 3n E2B (≈2.8 GB, WebGPU ile çok hızlı).' : 'Önerilen (Google Edge Gallery): Gemma 3 270M IT (≈240 MB) veya Gemma 3 1B IT (≈750 MB, işlemci dostu).';
   const chip = (ok, t) => el('span', { className: 'suChip ' + (ok ? 'ok' : 'no'), textContent: (ok ? '✓ ' : '✕ ') + t });
   const steps = [
     () => [el('h2', { textContent: 'Class’a hoş geldin' }), el('p', { className: 'muted', textContent: 'Kaynaklarını yükle, onlarla sohbet et, özet, quiz, bilgi kartı ve zihin haritası çıkar. Her şey bu cihazda kalır. Önce görünümü seç.' }),

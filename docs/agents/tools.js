@@ -205,14 +205,18 @@ export function registerCoreTools(tools) {
   tools.register('text.write', async (input, ctx) => {
     const prompt = String(input.prompt || '');
     const fallback = String(input.fallback || '');
-    const harness = input.llm === false ? null : await ctx.harnesses.pick('any', 'llm');
+    const isDemo = ctx.bridge?.engine?.kind === 'demo';
+    const harness = (input.llm === false || isDemo) ? null : await ctx.harnesses.pick('any', 'llm');
     if (!harness) return artifactText(fallback || prompt, input.filename || 'class-output.txt');
     const messages = [
       { role: 'system', content: input.system || 'Türkçe, net ve kaynaklara dayalı yaz. Kısa cevap ver.' },
       { role: 'user', content: prompt },
     ];
-    try { return artifactText(await harness.complete(messages, { maxTokens: input.maxTokens }), input.filename || 'class-output.txt'); }
-    catch { return artifactText(fallback || prompt, input.filename || 'class-output.txt'); }
+    try {
+      const out = String(await harness.complete(messages, { maxTokens: input.maxTokens }) || '').trim();
+      if (!out || /^Demo kipi/i.test(out)) return artifactText(fallback || prompt, input.filename || 'class-output.txt');
+      return artifactText(out, input.filename || 'class-output.txt');
+    } catch { return artifactText(fallback || prompt, input.filename || 'class-output.txt'); }
   });
 
   tools.register('text.summary', async (input, ctx) => {
@@ -304,19 +308,54 @@ export function registerCoreTools(tools) {
 
   tools.register('image.poster', async (input) => posterSvg(input.prompt || input.text || 'Class', input));
 
+  const cleanImagePrompt = (raw) => String(raw || '')
+    .replace(/^\s*(?:bana\s+|bir\s+)?(?:görsel|resim|fotoğraf|illüstrasyon|çizim)\s+(?:üret|oluştur|çiz|yap)\s*[:,-]?\s*/i, '')
+    .replace(/\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?|posteri(?:ni)?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, '')
+    .replace(/\s+çiz\s*[.!]*$/i, '')
+    .trim() || String(raw || 'clean editorial illustration').trim();
+
   tools.register('image.sd', async (input, ctx) => {
+    const prompt = cleanImagePrompt(input.prompt || input.text || '');
+    const hubGen = globalThis.defterHub?.gen;
+    const hasApiImage = Boolean(hubGen?.apiCaps?.()?.image);
     const server = await ctx.harnesses.pick('server', 'api');
-    if (!server) return tools.run('image.poster', input, ctx);
-    try {
-      const result = await server.fetchApi('/sdapi/v1/txt2img', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: input.prompt, negative_prompt: input.negative || '', steps: Number(input.steps) || 20, cfg_scale: Number(input.cfg) || 7, width: Number(input.width) || 512, height: Number(input.height) || 512 }),
-      });
-      const raw = result?.images?.[0] || '';
-      if (!raw) throw new Error('Görsel sunucusu görsel döndürmedi.');
-      const dataUrl = raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`;
-      return { type: 'data', mime: 'image/png', filename: 'class-sd.png', content: dataUrl, dataUrl, size: Math.round(raw.length * 0.75) };
-    } catch { return tools.run('image.poster', input, ctx); }
+
+    // If neither local server nor API image model is available, stay offline-friendly with poster SVG
+    if (!server && !hasApiImage) return tools.run('image.poster', { ...input, prompt }, ctx);
+
+    // Preferred path: defterHub.gen.image handles local auto-start/auto-swap AND OpenAI-compatible API
+    if (hubGen?.image) {
+      const res = await hubGen.image({
+        prompt,
+        neg: input.negative || '',
+        w: Number(input.width) || 512,
+        h: Number(input.height) || 512,
+        steps: Number(input.steps) || 0,
+        cfg: Number(input.cfg) || 0,
+      }, () => {}, ctx.signal);
+      const img = String(res?.img || '');
+      if (!img) throw new Error('Görsel modeli görsel döndürmedi.');
+      return { type: 'data', mime: 'image/png', filename: 'class-gorsel.png', content: img, dataUrl: img, prompt, size: Math.round(img.length * 0.75) };
+    }
+
+    // Direct server path (e.g. when running outside browser hub)
+    const result = await server.fetchApi('/api/images/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctx.signal,
+      body: JSON.stringify({
+        prompt,
+        negative_prompt: input.negative || '',
+        steps: Number(input.steps) || undefined,
+        cfg_scale: Number(input.cfg) || undefined,
+        width: Number(input.width) || 512,
+        height: Number(input.height) || 512,
+      }),
+    });
+    const raw = result?.image || result?.images?.[0] || '';
+    if (!raw) throw new Error('Görsel sunucusu görsel döndürmedi.');
+    const dataUrl = raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`;
+    return { type: 'data', mime: 'image/png', filename: 'class-gorsel.png', content: dataUrl, dataUrl, prompt, model: result?.model || '', size: Math.round(raw.length * 0.75) };
   });
 
   tools.register('image.transcode', async (input) => {
@@ -364,7 +403,7 @@ export function registerCoreTools(tools) {
   tools.register('web.search', async (input, ctx) => {
     const server = await ctx.harnesses.pick('server', 'api');
     if (server) {
-      const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: input.query, limit: Number(input.limit) || 5 }) });
+      const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: input.query, resultLimit: Number(input.limit) || 5, limit: Number(input.limit) || 5 }) });
       const rows = result?.results || result?.sources || [];
       return { type: 'web', mime: '', filename: 'class-web.md', content: rows, text: result?.context || rows.map((r) => `- [${r.title || r.url}](${r.url}) ${truncate(r.snippet || r.content, 180)}`).join('\n'), size: 0 };
     }

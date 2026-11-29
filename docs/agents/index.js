@@ -62,9 +62,9 @@ async function boot() {
       return { text: `**${job.title}**\n\nDosya hazır: ${artifact.filename} (${Math.round((artifact.size || 0) / 1024)} KB)` };
     }
     if (artifact.type === 'data') {
-      const blob = await dataUrlToBlob(artifact.dataUrl || artifact.content, artifact.mime);
-      await bridge.chatFiles(`${job.title} · görsel hazır`, [{ name: artifact.filename, blob, size: blob.size }], 'Ajan');
-      return { text: `**${job.title}**\n\nGörsel hazır: ${artifact.filename}` };
+      const imgUrl = artifact.dataUrl || artifact.content;
+      const blob = await dataUrlToBlob(imgUrl, artifact.mime);
+      return { img: imgUrl, blob, text: artifact.prompt || `${job.title} · görsel hazır` };
     }
     if (artifact.type === 'url') {
       await bridge.chatFiles(`${job.title} · dosya hazır`, [{ name: artifact.filename, url: artifact.url, size: artifact.size }], 'Ajan');
@@ -72,8 +72,7 @@ async function boot() {
     }
     if (artifact.mime === 'image/svg+xml' || String(artifact.filename || '').endsWith('.svg')) {
       const blob = new Blob([contentText(artifact)], { type: 'image/svg+xml' });
-      await bridge.chatFiles(`${job.title} · görsel hazır`, [{ name: artifact.filename, blob, size: blob.size }], 'Ajan');
-      return { text: `**${job.title}**\n\nÇevrimdışı poster hazır: ${artifact.filename}` };
+      return { blob, text: `${job.title} · çevrimdışı poster (${artifact.filename})` };
     }
     const text = contentText(artifact);
     if (artifact.content?.questions && bridge.addOutput) {

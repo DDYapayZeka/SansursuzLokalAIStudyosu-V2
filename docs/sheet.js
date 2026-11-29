@@ -1,7 +1,8 @@
-/* Yeni nesil bağlam menüsü: telefonda menüler ekranın altından açılır (Blogger şablonlarındaki gibi).
-   Üstteki tutamaçtan ya da başlıktan aşağı çekince kapanır, az çekilirse yerine döner. Bilgisayarda olduğu gibi kalır. */
+/* Yeni nesil bağlam menüsü: hem PC hem mobilde ekranın altından açılan,
+   üstteki tutamaçtan ya da başlıktan aşağı çekince kapanan pencere. */
 const MQ = matchMedia('(max-width: 900px)');
 export const phone = () => MQ.matches;
+export const alwaysSheet = () => true;
 
 export function sheetize(m, { close, title } = {}) {
   if (m.classList.contains('cSheet')) return m;
@@ -13,7 +14,9 @@ export function sheetize(m, { close, title } = {}) {
   m.prepend(...parts);
   let gone = 0;
   m.addEventListener('pointerdown', (e) => {
-    if (!phone() || e.button > 0 || !e.target.closest?.('.cGrip, .cHead, [data-drag]')) return;
+    if (e.button > 0) return;
+    const t = e.target;
+    if (!(t === m || t?.closest?.('.cGrip, .cHead, .popH, [data-drag]')) || t?.closest?.('button:not(.cGrip), a, input')) return;
     const id = e.pointerId, y0 = e.clientY, t0 = performance.now(), h = m.offsetHeight || 1;
     let dy = 0, moved = false;
     try { m.setPointerCapture(id); } catch {}
@@ -21,7 +24,7 @@ export function sheetize(m, { close, title } = {}) {
       if (v.pointerId !== id) return;
       dy = Math.max(0, v.clientY - y0);
       if (!moved && dy > 4) { moved = true; m.style.transition = 'none'; m.style.animation = 'none'; }
-      if (moved) { m.style.transform = `translateY(${dy}px)`; if (v.cancelable) v.preventDefault(); }
+      if (moved) { m.style.transform = `translate3d(0,${dy}px,0)`; if (v.cancelable) v.preventDefault(); }
     };
     const up = (v) => {
       if (v.pointerId !== id) return;
@@ -31,7 +34,7 @@ export function sheetize(m, { close, title } = {}) {
       const fast = dy / Math.max(1, performance.now() - t0) > 0.5 && dy > 30;
       m.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
       if (v.type === 'pointerup' && (dy > Math.min(140, h * 0.25) || fast)) {
-        m.style.transform = 'translateY(105%)';
+        m.style.transform = 'translate3d(0,105%,0)';
         setTimeout(() => close?.(), 180);
       } else m.style.transform = '';
     };
@@ -42,4 +45,4 @@ export function sheetize(m, { close, title } = {}) {
   return m;
 }
 
-window.defterSheet = { sheetize, phone };
+window.defterSheet = { sheetize, phone, alwaysSheet };

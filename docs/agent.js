@@ -36,10 +36,44 @@ export function createAgent(d) {
       } },
     { name: 'generate_image', label: 'Görsel', desc: 'Görsel stüdyosuyla resim çizer ve sohbette gösterir. İstemi ayrıntılı ve tercihen İngilizce yaz.',
       params: { prompt: ['string', 'Çizilecek şeyin ayrıntılı tarifi'] }, need: ['prompt'], avail: (c) => c.image,
-      run: async ({ prompt }, x) => { await d.chatTask({ via: 'Görsel', label: 'Görsel üretiliyor', signal: x.signal, run: (set, signal) => H().gen.image({ prompt: str(prompt, 1000) }, set, signal) }); return 'Görsel üretildi ve sohbette gösterildi.'; } },
+      run: async ({ prompt }, x) => {
+        const cleanPrompt = str(prompt, 1000);
+        await d.chatTask({
+          via: 'Görsel', label: 'Görsel üretiliyor', signal: x.signal,
+          run: async (set, signal) => {
+            try { return await H().gen.image({ prompt: cleanPrompt }, set, signal); }
+            catch (err) {
+              /* Yerel sunucu ve API yoksa çevrimdışı vektör görsel yedeğiyle tek sohbette tamamla */
+              const srvOk = !!(await H()?.server())?.ok;
+              const apiOk = !!H()?.gen?.apiCaps?.()?.image;
+              if (srvOk || apiOk) throw err;
+              const esc = (s) => String(s || '').replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]));
+              const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="640" viewBox="0 0 1024 640"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#141824"/><stop offset="55%" stop-color="#1e293b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs><rect width="1024" height="640" rx="28" fill="url(#g)"/><circle cx="820" cy="140" r="110" fill="#60cdff" opacity=".2"/><text x="64" y="130" fill="#60cdff" font-family="system-ui,sans-serif" font-size="22" font-weight="700">CLASS ÇEVRİMDIŞI GÖRSEL</text><foreignObject x="64" y="170" width="896" height="360"><div xmlns="http://www.w3.org/1999/xhtml" style="color:#f8fafc;font:600 38px/1.35 system-ui,sans-serif;word-wrap:break-word">${esc(cleanPrompt)}</div></foreignObject></svg>`;
+              return { blob: new Blob([svg], { type: 'image/svg+xml' }), text: `${cleanPrompt} · çevrimdışı poster` };
+            }
+          },
+        });
+        return 'Görsel üretildi ve sohbette gösterildi.';
+      } },
     { name: 'text_to_speech', label: 'Ses', desc: 'Ses stüdyosuyla metni seslendirir; ses dosyası sohbette oynatıcıyla görünür.',
       params: { text: ['string', 'Seslendirilecek metin'] }, need: ['text'], avail: (c) => c.tts,
-      run: async ({ text }, x) => { await d.chatTask({ via: 'Ses', label: 'Seslendiriliyor', signal: x.signal, run: (set, signal) => H().gen.speech({ text: str(text, 4000) }, set, signal) }); return 'Seslendirildi; ses sohbette gösterildi.'; } },
+      run: async ({ text }, x) => {
+        const cleanText = str(text, 4000);
+        const srvOk = !!(await H()?.server())?.ok;
+        const apiOk = !!H()?.gen?.apiCaps?.()?.tts;
+        if (!srvOk && !apiOk && typeof speechSynthesis !== 'undefined') {
+          try {
+            speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(cleanText);
+            u.lang = 'tr-TR';
+            speechSynthesis.speak(u);
+            x.steps.push('Tarayıcı sesiyle okundu');
+            return 'Metin cihazın tarayıcı sesiyle seslendirildi.';
+          } catch {}
+        }
+        await d.chatTask({ via: 'Ses', label: 'Seslendiriliyor', signal: x.signal, run: (set, signal) => H().gen.speech({ text: cleanText }, set, signal) });
+        return 'Seslendirildi; ses sohbette gösterildi.';
+      } },
     { name: 'generate_music', label: 'Müzik', desc: 'Müzik stüdyosuyla kısa müzik ya da ses efekti üretir (istem İngilizce olursa daha iyi).',
       params: { prompt: ['string', 'Müziğin tarifi (tür, tempo, enstrüman, hava)'] }, need: ['prompt'], avail: (c) => c.music,
       run: async ({ prompt }, x) => { await d.chatTask({ via: 'Müzik', label: 'Müzik üretiliyor', signal: x.signal, run: (set, signal) => H().gen.music({ prompt: str(prompt, 500) }, set, signal) }); return 'Müzik üretildi ve sohbette gösterildi.'; } },
@@ -69,11 +103,12 @@ export function createAgent(d) {
   const known = new Set(TOOLS.map((t) => t.name));
   const schema = (t) => ({ type: 'function', function: { name: t.name, description: t.desc, parameters: { type: 'object', properties: Object.fromEntries(Object.entries(t.params).map(([k, [type, description, en]]) => [k, { type, description, ...(en ? { enum: en } : {}) }])), required: t.need } } });
 
-  /* hangi araçlar şu an kullanılabilir */
+  /* hangi araçlar şu an kullanılabilir (yerel çevrimdışı modeller tüm araçları kullanabilir) */
   async function caps() {
     let srv = false; try { srv = !!(await H()?.server())?.ok; } catch {}
     const api = H()?.gen?.apiCaps?.() || {};
-    return { sources: d.sources().length > 0, image: srv || !!api.image, tts: srv || !!api.tts, music: srv, video: srv, web: srv };
+    const browserTts = typeof speechSynthesis !== 'undefined';
+    return { sources: d.sources().length > 0, image: true, tts: srv || !!api.tts || browserTts, music: srv, video: srv, web: srv };
   }
 
   const sysText = (tools, native) => [
@@ -121,9 +156,16 @@ export function createAgent(d) {
   }
   const parseArgs = (s) => { if (s && typeof s === 'object') return s; try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
 
-  /* ---------- metin protokolü (çevrimdışı modeller ya da araç desteklemeyen sağlayıcılar) ---------- */
+  /* ---------- metin protokolü (çevrimdışı lokal modeller ya da araç desteklemeyen sağlayıcılar) ---------- */
   function findCall(t) {
-    const s = String(t || ''); const marker = /ARA[ÇC]\s*:?\s*(?:```(?:json)?\s*)?\{/i.exec(s); const at = marker ? marker.index : -1;
+    const s = String(t || '');
+    const imgTag = /\[GORSEL_URET\s*:\s*([^\]]+)\]/i.exec(s);
+    if (imgTag) {
+      return { name: 'generate_image', args: { prompt: imgTag[1].trim() }, before: s.slice(0, imgTag.index).trim() };
+    }
+    const marker = /(?:ARA[ÇC]|TOOL)\s*:?\s*(?:```(?:json)?\s*)?\{/i.exec(s);
+    const fence = /```(?:json)?\s*\{/i.exec(s);
+    const at = marker ? marker.index : (fence ? fence.index : -1);
     const from = at >= 0 ? s.indexOf('{', at) : s.trimStart().startsWith('{') ? s.indexOf('{') : -1;
     if (from < 0) return null;
     let dep = 0, inS = false, esc = false;

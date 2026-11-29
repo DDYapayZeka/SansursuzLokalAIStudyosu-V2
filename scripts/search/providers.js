@@ -1,3 +1,4 @@
+const http = require("http");
 const https = require("https");
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LocalAIStudio/1.0";
@@ -30,7 +31,9 @@ function safeRedirect(next, base) {
 function requestText(url, timeoutMs = 12000, hops = 0) {
   return new Promise((resolve, reject) => {
     if (hops > 4) return reject(new Error("Çok fazla yönlendirme."));
-    const req = https.get(url, {
+    const parsed = new URL(url);
+    const transport = parsed.protocol === "http:" ? http : https;
+    const req = transport.get(parsed, {
       headers: {
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",

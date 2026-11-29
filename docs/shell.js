@@ -29,7 +29,7 @@ function installSheet(manual) {
       el('div', { className: 'row end' },
         el('button', { className: 'btn', type: 'button', textContent: manual ? 'Kapat' : 'Şimdi değil', onclick: no }),
         deferred ? el('button', { className: 'btn primary', type: 'button', textContent: 'Kur', onclick: async () => { const d = deferred; deferred = null; closeSheet(); d.prompt(); await d.userChoice.catch(() => {}); } }) : '')));
-  if (window.defterSheet?.phone()) window.defterSheet.sheetize(sheet.querySelector('.sheet'), { close: no });
+  if (window.defterSheet?.sheetize) window.defterSheet.sheetize(sheet.querySelector('.sheet'), { close: no });
   document.body.append(sheet); sheet.querySelector('.btn.primary, .btn')?.focus();
 }
 function maybeAsk() {
@@ -118,42 +118,66 @@ function miniSlider(slides) {
   return wrap;
 }
 const link = (icon, label, href) => el('a', { className: 'dwItem', href, target: '_blank', rel: 'noopener noreferrer nofollow', onclick: () => closeDrawer() }, el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }));
-/* Blogger şablonundaki sol çekmece (sec_Nav_Widgets_1 / items-mainMenu) ile aynı üç klasör ve dokuz bağlantı */
+/* Ortak sol menü grupları ve alt mini-sliderlar: PC kenar rayı ile Mobil çekmece 1:1 aynı */
+function navGroups(app) {
+  const cur = app.current(); const th = app.getTheme();
+  const recent = [...app.notebooks()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter((n) => !cur || n.id !== cur.id).slice(0, 3);
+  const toggleMirror = () => { const r = document.documentElement; const on = r.dir !== 'rtl'; r.dir = on ? 'rtl' : 'ltr'; try { localStorage.setItem('class-dir', on ? 'rtl' : 'ltr'); } catch {} };
+  return [
+    { id: 'nb', icon: 'tree', title: 'Not defterleri', badge: 'Yeni!', items: [
+      { icon: 'plus', label: 'Yeni not defteri', run: () => app.createNb() },
+      ...(recent.length ? recent.map((n) => ({ icon: 'note', label: n.title, run: () => app.openNb(n.id) })) : [{ icon: 'note', label: 'Henüz başka defter yok', run: null }])] },
+    { id: 'studio', icon: 'foldercode', title: 'Stüdyolar', items: (window.defterHub?.PANELS || []).map((p) => ({ icon: p.icon, label: p.title, run: () => window.defterHub.open(p.id) })) },
+    { id: 'apps', icon: 'eye', title: 'Uygulamalar', items: [
+      { icon: 'eye', label: 'NESCİONE', href: 'https://aleyulala.github.io/saved/' },
+      { icon: 'pen', label: 'CLASS', run: () => app.goHome() },
+      { icon: 'users', label: 'Formlar', href: 'https://docs.google.com/forms/u/0/' }] },
+    { id: 'comm', icon: 'flash', title: 'Topluluk', badge: 'Canlı', items: [
+      { icon: 'sms', label: 'Chat', href: 'https://script.google.com/macros/s/AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec' },
+      { icon: 'users', label: 'Tartışmalar', href: 'https://github.com/Aleyulala/saved/discussions/?pli=1' },
+      { icon: 'labs', label: 'Labs', href: 'https://labs.google.com/' }] },
+    { id: 'tools', icon: 'tools', title: 'Araçlar', items: [
+      { icon: 'cpu', label: 'Model seç', run: () => app.openModel() },
+      ...(D()?.wide() ? [{ icon: 'win', label: 'Pencere düzeni', run: () => setWm(!dockOn()), on: dockOn() }] : []),
+      { icon: 'swap', label: 'Ayna', run: toggleMirror },
+      { icon: 'gamepad', label: 'Klavye ve oyun kolu', run: () => window.defterHelp?.() }] },
+    { id: 'look', icon: 'moon', title: 'Görünüm', items: [
+      { icon: 'sun', label: 'Açık mod', run: () => app.setTheme('light'), on: th === 'light' },
+      { icon: 'moon', label: 'Koyu mod', run: () => app.setTheme('dark'), on: th === 'dark' },
+      { icon: 'auto', label: 'Cihaz teması', run: () => app.setTheme('system'), on: th === 'system' }] },
+  ];
+}
+function navFoot(onClose) {
+  return el('div', { className: 'drFoot' },
+    miniSlider([
+      { icon: 'sms', label: 'İletişim', run: () => { onClose?.(); window.defterContact?.open(); } },
+      { icon: 'verifyf', label: 'Gizlilik', href: 'https://aleyulala.github.io/saved/?view=privacy' },
+      { icon: 'verify', label: 'Çerez Politikası', run: () => { onClose?.(); document.getElementById('cookieDlg')?.showModal(); } },
+      { icon: 'sms', label: 'Yorumlar', href: 'https://aleyulala.blogspot.com/p/muhabbet.html' }]),
+    miniSlider([
+      { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },
+      { icon: 'insta', label: 'Instagram', href: 'https://www.instagram.com/aleyul.ala/' },
+      { icon: 'tt', label: 'TikTok', href: 'https://www.tiktok.com/@Aleyyu.Ala' },
+      { icon: 'mx', label: 'Matrix', href: 'https://matrix.to/#/#negronn-show:matrix.org' },
+      { icon: 'vk', label: 'VKontakte', href: 'https://vk.com/negronn' },
+      { icon: 'github', label: 'GitHub', href: 'https://github.com/Aleyulala/Class' }]));
+}
+/* Sol çekmece (mobil): PC kenar rayıyla birebir aynı gruplar ve alt bağlantılar */
 function openDrawer() {
   if (drawer) { closeDrawer(); return; }
   const app = A(); if (!app) return; app.closeMenu();
-  const mirror = el('button', { type: 'button', className: 'dwItem', onclick: () => { const r = document.documentElement; const on = r.dir !== 'rtl'; r.dir = on ? 'rtl' : 'ltr'; try { localStorage.setItem('class-dir', on ? 'rtl' : 'ltr'); } catch {} closeDrawer(); } }, el('span', { className: 'mi', innerHTML: ico('swap') }), el('span', { className: 'ml', textContent: 'Ayna' }));
+  const homeBtn = item('home', 'Ana Sayfa', () => app.goHome(), { on: !app.current() });
+  const renderEntry = (it) => it.href
+    ? link(it.icon, it.label, it.href)
+    : item(it.icon, it.label, it.run || (() => {}), { on: !!it.on, disabled: !it.run });
   drawer = el('div', { className: 'drWrap' },
     el('div', { className: 'drScrim', onclick: closeDrawer }),
     el('aside', { className: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menü' },
       el('div', { className: 'drBody' },
         el('ul', { className: 'dwList' },
-          folder('apps', 'tree', 'Uygulamalar', 'Yeni!', [
-            link('eye', 'NESCİONE', 'https://aleyulala.github.io/saved/'),
-            /* CLASS: kendi adresi; Class'ın içindeyken yeni sekme açmadan ana ekrana döner */
-            el('a', { className: 'dwItem', href: 'https://aleyulala.github.io/class/', onclick: (e) => { e.preventDefault(); closeDrawer(); A()?.goHome(); } }, el('span', { className: 'mi', innerHTML: ico('pen') }), el('span', { className: 'ml', textContent: 'CLASS' })),
-            link('users', 'Formlar', 'https://docs.google.com/forms/u/0/')]),
-          folder('comm', 'flash', 'Topluluk', 'Canlı', [
-            link('sms', 'Chat', 'https://script.google.com/macros/s/AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec'),
-            link('users', 'Tartışmalar', 'https://github.com/Aleyulala/saved/discussions/?pli=1'),
-            link('labs', 'Labs', 'https://labs.google.com/')]),
-          folder('tools', 'foldercode', 'Araçlar', '', [
-            mirror,
-            link('search', 'SEO', 'https://search.google.com/test/rich-results'),
-            link('speed', 'Hız', 'https://pagespeed.web.dev/analysis')]))),
-      el('div', { className: 'drFoot' },
-        miniSlider([
-          { icon: 'sms', label: 'İletişim', run: () => { closeDrawer(); window.defterContact?.open(); } },
-          { icon: 'verifyf', label: 'Gizlilik', href: 'https://aleyulala.github.io/saved/?view=privacy' },
-          { icon: 'verify', label: 'Çerez Politikası', run: () => { closeDrawer(); document.getElementById('cookieDlg')?.showModal(); } },
-          { icon: 'sms', label: 'Yorumlar', href: 'https://aleyulala.blogspot.com/p/muhabbet.html' }]),
-        miniSlider([
-          { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },
-          { icon: 'insta', label: 'Instagram', href: 'https://www.instagram.com/aleyul.ala/' },
-          { icon: 'tt', label: 'TikTok', href: 'https://www.tiktok.com/@Aleyyu.Ala' },
-          { icon: 'mx', label: 'Matrix', href: 'https://matrix.to/#/#negronn-show:matrix.org' },
-          { icon: 'vk', label: 'VKontakte', href: 'https://vk.com/negronn' },
-          { icon: 'github', label: 'GitHub', href: 'https://github.com/Aleyulala/Class' }]))));
+          homeBtn,
+          ...navGroups(app).map((g) => folder(g.id, g.icon, g.title, g.badge || '', g.items.map(renderEntry))))),
+      navFoot(closeDrawer)));
   document.body.append(drawer); $('#menuBtn')?.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => drawer?.classList.add('in'));
   document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem')?.focus(), 60);
@@ -188,7 +212,7 @@ function buildMobileMenu() {
        { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press('sources') },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
        /* Stüdyo: telefonda Görsel, Ses, Yazıya dök… alttan açılan sayfada; Araçlar (Sesli özet…) sohbetin üstündeki satırda */
-       ...(window.defterSlide?.active() ? [{ k: 'tools', i: 'studio', t: 'Stüdyo', on: !['', 'studio', 'sources'].includes(hs()), run: () => window.defterSlide.toggleTools() }] : [{ k: 'studio', i: 'studio', t: 'Stüdyo', on: tab() === 'studio', run: () => press('studio') }]),
+       { k: 'tools', i: 'studio', t: 'Stüdyo', on: window.defterSlide?.active() ? !['', 'studio', 'sources'].includes(hs()) : tab() === 'studio', run: () => window.defterSlide?.active() ? window.defterSlide.toggleTools() : press('studio') },
        { k: 'chat', i: 'chat', t: 'Sohbet', on: tab() === 'chat' && !hs(), run: () => press('chat') }]
     : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
        { k: 'search', i: 'search', t: 'Ara', run: () => $('#searchBtn').click() },
@@ -207,6 +231,7 @@ function buildMobileMenu() {
   new MutationObserver(render).observe(cols(), { attributes: true, attributeFilter: ['hidden', 'data-tab'] });
   new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ['data-hs'] });
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  addEventListener('resize', render);
   matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', render);
 }
 
@@ -215,27 +240,13 @@ function buildMobileMenu() {
 const RKEY = 'defter-rail';
 let rail = null, railFly = null;
 const railOpen = () => lsGet(RKEY, false) === true;
-function railGroups(app) {
-  const cur = app.current(); const th = app.getTheme();
-  const recent = [...app.notebooks()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter((n) => !cur || n.id !== cur.id).slice(0, 3);
-  return [
-    { id: 'nb', icon: 'tree', title: 'Not defterleri', badge: 'Yeni!', items: [
-      ['plus', 'Yeni not defteri', () => app.createNb()],
-      ...(recent.length ? recent.map((n) => ['note', n.title, () => app.openNb(n.id)]) : [['note', 'Henüz başka defter yok', null]])] },
-    { id: 'tools', icon: 'flash', title: 'Araçlar', badge: 'Canlı', items: [
-      ['cpu', 'Model seç', () => app.openModel()],
-      ...(D()?.wide() ? [['win', 'Pencere düzeni', () => setWm(!dockOn()), dockOn()]] : []),
-      ['gamepad', 'Klavye ve oyun kolu', () => window.defterHelp?.()]] },
-    { id: 'studio', icon: 'foldercode', title: 'Stüdyolar', items: (window.defterHub?.PANELS || []).map((p) => [p.icon, p.title, () => window.defterHub.open(p.id)]) },
-    { id: 'look', icon: 'tools', title: 'Görünüm', items: [
-      ['sun', 'Açık mod', () => app.setTheme('light'), th === 'light'],
-      ['moon', 'Koyu mod', () => app.setTheme('dark'), th === 'dark'],
-      ['auto', 'Cihaz teması', () => app.setTheme('system'), th === 'system']] },
-  ];
-}
-function railItem([icon, label, run, on]) {
-  return el('button', { type: 'button', className: 'rlSubItem' + (on ? ' on' : ''), disabled: !run, title: label, onclick: () => { closeFly(); run?.(); renderRail(); } },
-    el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }), on ? el('span', { className: 'mc', textContent: '✓' }) : '');
+function railItem(it) {
+  if (it.href) {
+    return el('a', { className: 'rlSubItem', href: it.href, target: '_blank', rel: 'noopener noreferrer nofollow', title: it.label, onclick: () => closeFly() },
+      el('span', { className: 'mi', innerHTML: ico(it.icon) }), el('span', { className: 'ml', textContent: it.label }));
+  }
+  return el('button', { type: 'button', className: 'rlSubItem' + (it.on ? ' on' : ''), disabled: !it.run, title: it.label, onclick: () => { closeFly(); it.run?.(); renderRail(); } },
+    el('span', { className: 'mi', innerHTML: ico(it.icon) }), el('span', { className: 'ml', textContent: it.label }), it.on ? el('span', { className: 'mc', textContent: '✓' }) : '');
 }
 function closeFly() { if (!railFly) return; railFly.classList.remove('fly'); railFly.querySelector('.rlFolder')?.setAttribute('aria-expanded', 'false'); railFly = null; }
 function renderRail() {
@@ -244,7 +255,7 @@ function renderRail() {
   rail.classList.toggle('open', open); document.body.style.setProperty('--railW', open ? '230px' : '75px');
   const home = el('button', { type: 'button', className: 'rlItem' + (app.current() ? '' : ' on'), title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } },
     el('span', { className: 'mi', innerHTML: ico('home') || MI.home }), el('span', { className: 'ml', textContent: 'Ana Sayfa' }));
-  const groups = railGroups(app).map((g) => {
+  const groups = navGroups(app).map((g) => {
     const isOpen = open && fo[g.id] === true;
     const btn = el('button', { type: 'button', className: 'rlItem rlFolder', title: g.title, 'aria-label': g.title, 'aria-expanded': String(isOpen), 'aria-haspopup': open ? null : 'true' },
       el('span', { className: 'mi', innerHTML: ico(g.icon) }), el('span', { className: 'ml', textContent: g.title }), g.badge ? el('span', { className: 'rlBadge', textContent: g.badge }) : '', el('span', { className: 'rlChev', innerHTML: SVG('<path d="m9 6 6 6-6 6"/>') }));
@@ -254,13 +265,13 @@ function renderRail() {
       e.stopPropagation();
       if (railOpen()) { FOPEN[g.id] = !wrap.classList.contains('x'); wrap.classList.toggle('x', FOPEN[g.id]); btn.setAttribute('aria-expanded', String(FOPEN[g.id])); return; }
       const same = railFly === wrap; closeFly(); if (same) return;
-      railFly = wrap; wrap.classList.add('fly'); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => sub.querySelector('button:not([disabled])')?.focus(), 30);
+      railFly = wrap; wrap.classList.add('fly'); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => sub.querySelector('button:not([disabled]), a')?.focus(), 30);
     };
     return wrap;
   });
   const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-label': open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-expanded': String(open), onclick: toggleRail },
     el('span', { className: 'mi', innerHTML: SVG('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>') }), el('span', { className: 'ml', textContent: 'Daralt' }));
-  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, home, el('div', { className: 'rlBr' }), ...groups), tog);
+  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, home, el('div', { className: 'rlBr' }), ...groups), ...(open ? [navFoot(closeFly)] : []), tog);
   $('#menuBtn')?.setAttribute('aria-expanded', String(open));
 }
 function toggleRail() { closeFly(); lsSet(RKEY, !railOpen()); renderRail(); }

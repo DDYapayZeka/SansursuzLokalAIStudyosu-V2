@@ -320,7 +320,7 @@ function listPythonCandidates(feature) {
       for (const name of fs.readdirSync(envsDir)) envRoots.push(path.join(envsDir, name));
     } catch (_) {}
   }
-  const featureEnv = feature === "video" || feature === "music" || feature === "sfx" ? process.env.VIDEO_PYTHON_BIN : process.env.TTS_PYTHON_BIN;
+  const featureEnv = feature === "video" || feature === "music" || feature === "sfx" || feature === "stable-audio" ? process.env.VIDEO_PYTHON_BIN : process.env.TTS_PYTHON_BIN;
   const candidates = [
     cfg[feature],
     cfg.default,
@@ -467,87 +467,98 @@ const SPEECH_BACKEND_PATHS = {
 };
 const SPEECH_MODEL_CATALOG = [
   {
+    id: "tiny-q5_1",
+    name: "Whisper Tiny Q5_1 Çok Dilli (Edge Ultra Hafif · 31 MB)",
+    filename: "ggml-tiny-q5_1.bin",
+    size: "31 MB",
+    tier: "Low",
+    tierLabel: "Edge En Hafif: Saf CPU / Her Donanım",
+    language: "Çok Dilli (Türkçe)",
+    recommended: true,
+    notes: "39M parametreli 5-bit kuantize en küçük Whisper GGML modeli (31 MB). En düşük bellek ve anında indirme için varsayılan Edge ses tanıma modeli.",
+  },
+  {
     id: "duyu-small",
     name: "Duyu-small Türkçe + İngilizce (56 MB ONNX Conformer)",
     filename: "duyu-small",
     size: "56 MB",
     tier: "Low",
-    tierLabel: "Düşük: Saf CPU / Sıfır VRAM",
+    tierLabel: "Edge Hafif: Saf CPU / Sıfır VRAM",
     language: "Türkçe + İngilizce (Karma)",
     recommended: true,
     engine: "duyu",
-    notes: "19.3M aktif parametreli (49.3M depolanan) Conformer, int8 ONNX (56 MB). FLEURS-tr testinde %7.87 WER (Whisper Base: %24.19). CPU'da gerçek zamandan ~14 kat hızlı. Kısa / canlı konuşma için tasarlandı; çok uzun kayıtlarda Whisper önerilir.",
+    notes: "19.3M aktif parametreli (49.3M depolanan) Conformer, int8 ONNX (56 MB). FLEURS-tr testinde %7.87 WER (Whisper Base: %24.19). CPU'da gerçek zamandan ~14 kat hızlı.",
     url: "https://huggingface.co/KaanAydinli/Duyu-small",
     pageUrl: "https://huggingface.co/KaanAydinli/Duyu-small",
   },
   {
-    id: "seda-v0.2",
-    name: "Seda-v0.2 Türkçe (Zipformer, noktalama + büyük harf + rakam)",
-    filename: "seda-v0.2",
-    size: "197 MB",
+    id: "base-q5_1",
+    name: "Whisper Base Q5_1 Çok Dilli (57 MB · Hızlı & Dengeli)",
+    filename: "ggml-base-q5_1.bin",
+    size: "57 MB",
     tier: "Low",
-    tierLabel: "Düşük: Saf CPU / Sıfır VRAM",
-    language: "Yalnızca Türkçe",
+    tierLabel: "Edge Hafif: Saf CPU / 2GB+ RAM",
+    language: "Çok Dilli (Türkçe)",
     recommended: true,
-    engine: "seda",
-    notes: "Ahmet Atasoğlu'nun 66M parametreli Zipformer2 modeli (int8 ONNX, CC BY-SA 4.0). FLEURS-tr testinde %6.38 WER (Whisper Medium: %6.62). Noktalama, büyük harf, kesme işareti ve rakamları kendi biçimlendiricisiyle yazar; gürültülü ve telefon kayıtlarında da sağlamdır. Konuşma aralarından bölündüğü için altyazı zamanları gerçektir.",
-    url: "https://huggingface.co/atasoglu/seda-v0.2",
-    pageUrl: "https://huggingface.co/atasoglu/seda-v0.2",
+    notes: "Whisper Base'in 5-bit kuantize sürümü (57 MB). Çok düşük bellekle Base'e yakın doğruluk.",
   },
   {
     id: "tiny",
-    name: "Whisper Tiny Çok Dilli (Ultra Hafif)",
+    name: "Whisper Tiny Çok Dilli (75 MB)",
     filename: "ggml-tiny.bin",
     size: "75 MB",
     tier: "Low",
     tierLabel: "Düşük: Saf CPU / Her Donanım",
     language: "Çok Dilli (Türkçe)",
     recommended: false,
-    notes: "39M parametreli en küçük Whisper modeli (75 MB). En hızlısıdır ancak Türkçe doğruluğu düşüktür."
-  },
-  {
-    id: "base-q5_1",
-    name: "Whisper Base Q5 Çok Dilli (Hızlı & Dengeli)",
-    filename: "ggml-base-q5_1.bin",
-    size: "57 MB",
-    tier: "Low",
-    tierLabel: "Düşük: Saf CPU / 2GB+ RAM",
-    language: "Çok Dilli (Türkçe)",
-    recommended: true,
-    notes: "Whisper Base'in 5-bit kuantize sürümü (57 MB). Base'e çok yakın doğrulukla daha az bellek kullanır."
+    notes: "39M parametreli tam hassasiyetli Whisper Tiny modeli (75 MB).",
   },
   {
     id: "base",
-    name: "Whisper Base Çok Dilli (Standart)",
+    name: "Whisper Base Çok Dilli (142 MB)",
     filename: "ggml-base.bin",
     size: "142 MB",
     tier: "Low",
     tierLabel: "Düşük: Saf CPU / 4GB+ RAM",
     language: "Çok Dilli (Türkçe)",
-    recommended: true,
-    notes: "74M parametreli Whisper Base (142 MB). Hızlıdır; Türkçe için Small veya Large v3 Turbo daha doğrudur."
+    recommended: false,
+    notes: "74M parametreli Whisper Base (142 MB).",
+  },
+  {
+    id: "seda-v0.2",
+    name: "Seda-v0.2 Türkçe (197 MB Zipformer)",
+    filename: "seda-v0.2",
+    size: "197 MB",
+    tier: "Low",
+    tierLabel: "Düşük: Saf CPU / Sıfır VRAM",
+    language: "Yalnızca Türkçe",
+    recommended: false,
+    engine: "seda",
+    notes: "66M parametreli Zipformer2 Türkçe modeli (int8 ONNX, 197 MB).",
+    url: "https://huggingface.co/atasoglu/seda-v0.2",
+    pageUrl: "https://huggingface.co/atasoglu/seda-v0.2",
   },
   {
     id: "small",
-    name: "Whisper Small Çok Dilli (Yüksek Doğruluk & Türkçe Uzmanı)",
+    name: "Whisper Small Çok Dilli (466 MB)",
     filename: "ggml-small.bin",
     size: "466 MB",
     tier: "Mid",
     tierLabel: "Orta: CPU veya GPU / 4GB+ RAM",
     language: "Çok Dilli (Türkçe)",
-    recommended: true,
-    notes: "244M parametreli Whisper Small (466 MB). Türkçe için hız / doğruluk dengesi iyi olan çok dilli model."
+    recommended: false,
+    notes: "244M parametreli Whisper Small (466 MB).",
   },
   {
     id: "large-v3-turbo",
-    name: "Whisper Large v3 Turbo (OpenAI Amiral Gemisi)",
+    name: "Whisper Large v3 Turbo (1.6 GB)",
     filename: "ggml-large-v3-turbo.bin",
     size: "1.6 GB",
     tier: "High",
-    tierLabel: "Üst: GPU Önerilir (Stüdyo Transkripsiyon)",
+    tierLabel: "Üst: GPU Önerilir",
     language: "Çok Dilli (Türkçe)",
-    recommended: true,
-    notes: "OpenAI Whisper Large v3'ün 4 katmanlı kod çözücülü hızlandırılmış sürümü (809M parametre, 1.6 GB). Bu listedeki en yüksek doğruluk; GPU önerilir. Çeviri (İngilizceye çevirme) için eğitilmemiştir, yalnızca yazıya döker."
+    recommended: false,
+    notes: "809M parametreli Whisper Large v3 Turbo (1.6 GB); yüksek VRAM gerektirir.",
   },
 ];
 // Speech engines that run as Python workers on a model folder instead of whisper.cpp on a .bin file.
@@ -752,6 +763,7 @@ let llmProc = null;
 let llmProcSeq = 0;
 let llmReady = false;
 let llmError = null;
+let lastActiveLlmSettings = null;
 let llmOperationQueue = Promise.resolve();
 let speechReady = false;
 let speechError = null;
@@ -1086,23 +1098,30 @@ function roundGb(bytes) {
 function getPhysicalCores() {
   const cpus = os.cpus();
   const logicalCores = cpus.length;
-  
   if (logicalCores <= 1) return 1;
-  
-  // Check if hyperthreading is likely: compare unique core IDs vs total
-  // On Windows/Linux, os.cpus() lists each logical core separately
-  // Physical cores typically have the same model but different speeds can indicate HT
-  const uniqueModels = new Set(cpus.map(c => c.model)).size;
-  
-  // If we have very few unique models relative to core count, likely HT
-  // Also check: if logical cores is exactly 2x a common physical core count
+  if (osPlatform === "darwin" && process.arch === "arm64") {
+    return logicalCores;
+  }
+  if (osPlatform === "linux") {
+    try {
+      const cpuinfo = fs.readFileSync("/proc/cpuinfo", "utf8");
+      const pairs = new Set();
+      let phys = null, core = null;
+      for (const line of cpuinfo.split("\n")) {
+        const pm = line.match(/^physical id\s*:\s*(\d+)/);
+        const cm = line.match(/^core id\s*:\s*(\d+)/);
+        if (pm) phys = pm[1];
+        if (cm) core = cm[1];
+        if (phys !== null && core !== null) { pairs.add(`${phys}:${core}`); phys = null; core = null; }
+      }
+      if (pairs.size > 0) return pairs.size;
+    } catch (_) {}
+  }
   const commonPhysicalCounts = [2, 4, 6, 8, 10, 12, 16, 20, 24, 32];
   const isLikelyHT = commonPhysicalCounts.some(physical => logicalCores === physical * 2);
-  
-  if (isLikelyHT || uniqueModels < logicalCores / 2) {
+  if (isLikelyHT) {
     return Math.max(1, Math.floor(logicalCores / 2));
   }
-  
   return logicalCores;
 }
 
@@ -1166,11 +1185,16 @@ function detectLinuxGpuFromSysfs() {
     const pciDir = "/sys/bus/pci/devices";
     if (!fs.existsSync(pciDir)) return null;
     const entries = fs.readdirSync(pciDir);
+    let fallbackIntel = null;
     for (const entry of entries) {
+      const classFile = path.join(pciDir, entry, "class");
       const vendorFile = path.join(pciDir, entry, "vendor");
       const deviceFile = path.join(pciDir, entry, "device");
-      if (!fs.existsSync(vendorFile)) continue;
-      const vendor = fs.readFileSync(vendorFile, "utf8").trim();
+      if (!fs.existsSync(vendorFile) || !fs.existsSync(classFile)) continue;
+      const pciClass = fs.readFileSync(classFile, "utf8").trim().toLowerCase();
+      // Only match PCI Display Controller devices (0x03xxxx: VGA, 3D, Display)
+      if (!pciClass.startsWith("0x03")) continue;
+      const vendor = fs.readFileSync(vendorFile, "utf8").trim().toLowerCase();
       let device = "";
       try { device = fs.readFileSync(deviceFile, "utf8").trim(); } catch (_) {}
       if (vendor === "0x10de") {
@@ -1179,10 +1203,11 @@ function detectLinuxGpuFromSysfs() {
       if (vendor === "0x1002") {
         return { name: `AMD GPU (${device || entry})` };
       }
-      if (vendor === "0x8086") {
-        return { name: `Intel GPU (${device || entry})` };
+      if (vendor === "0x8086" && !fallbackIntel) {
+        fallbackIntel = { name: `Intel GPU (${device || entry})` };
       }
     }
+    if (fallbackIntel) return fallbackIntel;
   } catch (_) {}
   return null;
 }
@@ -1382,6 +1407,7 @@ function getGpuInfo() {
       return cachedGpuInfo;
     }
 
+    if (osPlatform === "win32") {
     try {
       const stdout = execSync(
         'powershell -NoProfile -Command "Get-CimInstance Win32_VideoController | ForEach-Object { [PSCustomObject]@{ Name = $_.Name; VRAM = [math]::Round($_.AdapterRAM / 1GB, 2) } } | ConvertTo-Json"',
@@ -1430,6 +1456,7 @@ function getGpuInfo() {
         return cachedGpuInfo;
       }
     } catch (_) {}
+    }
   }
 
   if (osPlatform === "darwin") {
@@ -1686,7 +1713,7 @@ function detectNpu() {
     } catch (_) {}
   } else if (osPlatform === "linux") {
     try {
-      const output = execSync("lspci | grep -i 'neural\|npu' || true", {
+      const output = execSync("lspci | grep -iE 'neural|npu' || true", {
         encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000
       }).trim();
       if (output) {
@@ -2112,66 +2139,76 @@ function getHardwareSpecs() {
     },
   };
 
-  // Recommended models catalog matching contract exactly
-  let recommended_models = [];
-  if (tier === "high") {
-    recommended_models = [
-      {
-        name: "Llama 3.1 8B Instruct (Q8_0)",
-        filename: "Meta-Llama-3.1-8B-Instruct-Q8_0.gguf",
-        approxSize: "8.5 GB",
-        url: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf",
-        notes: "Near-lossless precision for high quality responses.",
-        reason: tierReason
-      },
-      {
-        name: "Mistral 7B Instruct v0.3 (Q8_0)",
-        filename: "Mistral-7B-Instruct-v0.3-Q8_0.gguf",
-        approxSize: "7.7 GB",
-        url: "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-Q8_0.gguf",
-        notes: "Strong instruction following with a 32K context window.",
-        reason: tierReason
-      }
-    ];
-  } else if (tier === "mid") {
-    recommended_models = [
-      {
-        name: "Llama 3.1 8B Instruct (Q4_K_M)",
-        filename: "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
-        approxSize: "4.9 GB",
-        url: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
-        notes: "Great balance of speed and performance.",
-        reason: tierReason
-      },
-      {
-        name: "Phi-3 Mini Instruct (Q4_K_M)",
-        filename: "Phi-3-mini-4k-instruct-q4.gguf",
-        approxSize: "2.4 GB",
-        url: "https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-gguf/resolve/main/Phi-3-mini-4k-instruct-q4.gguf",
-        notes: "Lightweight and fast, optimized by Microsoft.",
-        reason: tierReason
-      }
-    ];
-  } else {
-    recommended_models = [
-      {
-        name: "Qwen 2.5 Coder 0.5B Instruct (Q4_K_M)",
-        filename: "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
-        approxSize: "491 MB",
-        url: "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
-        notes: "Extremely fast, lightweight assistant, perfect for low RAM/VRAM machines.",
-        reason: tierReason
-      },
-      {
-        name: "SmolLM2 1.7B Instruct (Q4_K_M)",
-        filename: "smollm2-1.7b-instruct-q4_k_m.gguf",
-        approxSize: "1.1 GB",
-        url: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
-        notes: "Excellent lightweight assistant with strong logic, reasoning, and prompt expansion capabilities.",
-        reason: tierReason
-      }
-    ];
-  }
+  // Recommended models catalog: Google AI Edge Gallery smallest GGUF tiers first
+  const edgeBaseModels = [
+    {
+      name: "Gemma 3 270M IT (Q4_K_M · Google Edge En Küçük)",
+      filename: "gemma-3-270m-it-Q4_K_M.gguf",
+      approxSize: "240 MB",
+      size: "240 MB",
+      params: "270M",
+      category: "Google Edge",
+      url: "https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-Q4_K_M.gguf",
+      notes: "Google AI Edge Gallery'nin en hafif Gemma 3 modeli; çok düşük RAM ve anlık yanıt.",
+      reason: "Google Edge En Küçük · " + tierReason,
+    },
+    {
+      name: "Gemma 3 1B IT (Q4_K_M · Google Edge Önerilen)",
+      filename: "gemma-3-1b-it-Q4_K_M.gguf",
+      approxSize: "750 MB",
+      size: "750 MB",
+      params: "1B",
+      category: "Google Edge",
+      url: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf",
+      notes: "Google AI Edge Gallery varsayılan 1B sohbet modeli; hız ve kalite dengesi.",
+      reason: "Google Edge Önerilen · " + tierReason,
+    },
+    {
+      name: "Gemma 3n E2B IT (Q4_K_M · Google Edge E2B)",
+      filename: "gemma-3n-E2B-it-Q4_K_M.gguf",
+      approxSize: "2.8 GB",
+      size: "2.8 GB",
+      params: "E2B",
+      category: "Google Edge",
+      url: "https://huggingface.co/unsloth/gemma-3n-E2B-it-GGUF/resolve/main/gemma-3n-E2B-it-Q4_K_M.gguf",
+      notes: "Google AI Edge Gallery MatFormer E2B mimarisi; düşük bellekte yüksek zekâ.",
+      reason: "Google Edge E2B · " + tierReason,
+    },
+    {
+      name: "Gemma 3 4B IT (Q4_K_M · Google Edge 4B)",
+      filename: "gemma-3-4b-it-Q4_K_M.gguf",
+      approxSize: "2.5 GB",
+      size: "2.5 GB",
+      params: "4B",
+      category: "Google Edge",
+      url: "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
+      notes: "Google AI Edge Gallery 4B sohbet ve araç kullanma modeli.",
+      reason: "Google Edge 4B · " + tierReason,
+    },
+    {
+      name: "Qwen 2.5 0.5B Instruct (Kodlama · Edge Mini)",
+      filename: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      approxSize: "400 MB",
+      size: "400 MB",
+      params: "0.5B",
+      category: "Kodlama",
+      url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      notes: "Kodlama ve ultra hafif yerel özetleme için 400 MB GGUF modeli.",
+      reason: "Kodlama · " + tierReason,
+    },
+    {
+      name: "Qwen 2.5 1.5B Instruct (Kodlama · Edge Dengeli)",
+      filename: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      approxSize: "1.0 GB",
+      size: "1.0 GB",
+      params: "1.5B",
+      category: "Kodlama",
+      url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      notes: "Kodlama, Türkçe analiz ve hafif yerel sohbet için 1.5B GGUF modeli.",
+      reason: "Kodlama · " + tierReason,
+    },
+  ];
+  const recommended_models = tier === "low" ? edgeBaseModels.filter((m) => m.params !== "E2B" && m.params !== "4B") : edgeBaseModels;
 
   return {
     os_name: `${os.type()} ${os.release()}`,
@@ -2585,18 +2622,12 @@ function getCloudLlmModels() {
     };
 
     if (keys.openrouter && String(keys.openrouter).trim()) {
-      addCloudModel("openrouter", "minimax/minimax-m3.1-flash:free", "MiniMax M3.1 Flash [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "minimax/minimax-m2.7", "MiniMax M2.7 [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "minimax/minimax-m2.5", "MiniMax M2.5 [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "minimax/minimax-m1", "MiniMax M1 Reasoning [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "minimax/minimax-01", "MiniMax-01 456B [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "google/gemma-4-31b-it:free", "Google Gemma 4 31B Instruct [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "deepseek/deepseek-v4-flash", "DeepSeek V4 Flash [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "deepseek/deepseek-r1-0528", "DeepSeek R1 (0528) Reasoning [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5 [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "openai/gpt-5.5", "OpenAI GPT-5.5 [OpenRouter API - Hazır]");
+      addCloudModel("openrouter", "google/gemma-3-4b-it:free", "Google Gemma 3 4B IT [OpenRouter API - Ücretsiz]");
+      addCloudModel("openrouter", "google/gemini-2.5-flash-lite", "Google Gemini 2.5 Flash-Lite [OpenRouter API - Hazır]");
       addCloudModel("openrouter", "google/gemini-2.5-flash", "Google Gemini 2.5 Flash [OpenRouter API - Hazır]");
-      addCloudModel("openrouter", "meta-llama/llama-3.3-70b-instruct", "Llama 3.3 70B Instruct [OpenRouter API - Hazır]");
+      addCloudModel("openrouter", "openai/gpt-4o-mini", "OpenAI GPT-4o Mini [OpenRouter API - Hazır]");
+      addCloudModel("openrouter", "anthropic/claude-3.5-haiku", "Claude 3.5 Haiku [OpenRouter API - Hazır]");
+      addCloudModel("openrouter", "meta-llama/llama-3.2-3b-instruct:free", "Llama 3.2 3B Instruct [OpenRouter API - Ücretsiz]");
       const customOr = Array.isArray(customModels.openrouter) ? customModels.openrouter : [];
       for (const cm of customOr) {
         if (cm && String(cm).trim()) {
@@ -2607,8 +2638,8 @@ function getCloudLlmModels() {
     }
 
     if (keys.openai && String(keys.openai).trim()) {
-      addCloudModel("openai", "gpt-5.5", "OpenAI GPT-5.5 [OpenAI API - Hazır]");
-      addCloudModel("openai", "gpt-5.4-mini", "OpenAI GPT-5.4 Mini [OpenAI API - Hazır]");
+      addCloudModel("openai", "gpt-4o-mini", "OpenAI GPT-4o Mini [OpenAI API - Hazır]");
+      addCloudModel("openai", "gpt-4.1-mini", "OpenAI GPT-4.1 Mini [OpenAI API - Hazır]");
       const customOa = Array.isArray(customModels.openai) ? customModels.openai : [];
       for (const cm of customOa) {
         if (cm && String(cm).trim()) {
@@ -2619,9 +2650,8 @@ function getCloudLlmModels() {
     }
 
     if (keys.anthropic && String(keys.anthropic).trim()) {
-      addCloudModel("anthropic", "claude-opus-5-5", "Claude Opus 5.5 [Anthropic API - Hazır]");
-      addCloudModel("anthropic", "claude-sonnet-5-5", "Claude Sonnet 5.5 [Anthropic API - Hazır]");
-      addCloudModel("anthropic", "claude-haiku-5-5", "Claude Haiku 5.5 [Anthropic API - Hazır]");
+      addCloudModel("anthropic", "claude-3-5-haiku-latest", "Claude 3.5 Haiku [Anthropic API - Hazır]");
+      addCloudModel("anthropic", "claude-sonnet-4-0", "Claude Sonnet 4 [Anthropic API - Hazır]");
       const customAn = Array.isArray(customModels.anthropic) ? customModels.anthropic : [];
       for (const cm of customAn) {
         if (cm && String(cm).trim()) {
@@ -2632,10 +2662,9 @@ function getCloudLlmModels() {
     }
 
     if (keys.gemini && String(keys.gemini).trim()) {
-      addCloudModel("gemini", "gemini-3.8-flash", "Google Gemini 3.8 Flash [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-3.6-flash", "Google Gemini 3.6 Flash [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-3.5-flash-lite", "Google Gemini 3.5 Flash-Lite [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-3.1-pro-preview", "Google Gemini 3.1 Pro Preview [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-2.5-flash-lite", "Google Gemini 2.5 Flash-Lite [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-2.5-flash", "Google Gemini 2.5 Flash [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-2.5-pro", "Google Gemini 2.5 Pro [Gemini API - Hazır]");
       const customGe = Array.isArray(customModels.gemini) ? customModels.gemini : [];
       for (const cm of customGe) {
         if (cm && String(cm).trim()) {
@@ -2914,6 +2943,8 @@ function getTtsModels() {
       .filter((filename) => filename.toLowerCase().endsWith(".json") && !known.has(filename.toLowerCase()))
       .map((filename) => {
         const manifest = readTtsManifest(filename) || {};
+        const filePath = path.join(TTS_MODELS, filename);
+        const sizeBytes = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
         const isInstalled = true;
         return {
           id: manifest.id || filename,
@@ -2982,11 +3013,12 @@ function runExclusiveTtsOperation(operation, timeoutMs = 300000) {
 }
 
 async function startTts(settings = {}) {
+  const model = resolveTtsModel(settings.model || ttsSettings.model);
+  const isPythonTts = Boolean(model.pythonPackage) || /^(antalia-mini|ema-lightning|ahenk-cep|supertonic-3|omnivoice)$/i.test(String(model.id || ""));
   const runtime = getTtsRuntimeStatus();
-  if (!runtime.installed) {
+  if (!isPythonTts && !runtime.installed) {
     throw new Error("Kokoro TTS runtime is not installed. Run scripts/setup/setup-tts for this platform.");
   }
-  const model = resolveTtsModel(settings.model || ttsSettings.model);
   PORT_TTS = PREFERRED_TTS_PORT;
   ttsError = null;
   ttsReady = true;
@@ -2996,7 +3028,7 @@ async function startTts(settings = {}) {
     voice: settings.voice || ttsSettings.voice || "af_heart",
     speed: Math.max(0.5, Math.min(2, Number(settings.speed) || ttsSettings.speed || 1)),
     dtype: model.dtype || settings.dtype || ttsSettings.dtype || "q8",
-    backendMode: runtime.backendMode,
+    backendMode: isPythonTts ? (model.format || "Python TTS") : runtime.backendMode,
   };
 }
 
@@ -4005,6 +4037,8 @@ function transcribeWavBuffer(buffer, options = {}) {
     const backendPreference = normalizeSpeechBackendPreference(options.backendPreference || speechSettings.backendPreference);
     const backend = getSpeechBackend(backendPreference);
     if (!backend.cli) {
+      try { fs.unlinkSync(wavPath); } catch (_) {}
+      speechTranscriptionState = { active: false, phase: "Failed", progress: 0, model: model.filename, filename: sourceFilename };
       reject(new Error(`${backend.label || "Selected"} whisper.cpp CLI backend is not installed.`));
       return;
     }
@@ -4230,6 +4264,7 @@ function getSetupPaths() {
       linuxCpuBackend: BACKEND_PATHS.linuxCpu,
       linuxVulkanBackend: BACKEND_PATHS.linuxVulkan,
       linuxRocmBackend: BACKEND_PATHS.linuxRocm,
+      linuxCudaBackend: BACKEND_PATHS.linuxCuda,
       models: MODELS,
       outputs: OUTPUTS,
       chatHistory: CHAT_HISTORY,
@@ -4262,6 +4297,7 @@ async function getHealth() {
     checks.push(getPathInfo("Linux CPU backend", paths.linuxCpuBackend));
     checks.push(getPathInfo("Linux Vulkan backend", paths.linuxVulkanBackend));
     checks.push(getPathInfo("Linux ROCm backend", paths.linuxRocmBackend));
+    checks.push(getPathInfo("Linux CUDA backend", paths.linuxCudaBackend));
   }
 
   let backendInstalled = false;
@@ -4274,13 +4310,13 @@ async function getHealth() {
   } else {
     backendInstalled =
       checks.find((check) => check.label === "Linux CPU backend")?.exists ||
-      checks.find((check) => check.label === "Linux CPU backend")?.exists ||
       checks.find((check) => check.label === "Linux Vulkan backend")?.exists ||
-      checks.find((check) => check.label === "Linux ROCm backend")?.exists;
+      checks.find((check) => check.label === "Linux ROCm backend")?.exists ||
+      checks.find((check) => check.label === "Linux CUDA backend")?.exists;
   }
 
   const criticalOk = checks
-    .filter((check) => !["CUDA backend", "Vulkan backend", "CPU backend", "Linux CPU backend", "Linux Vulkan backend", "Linux ROCm backend", "Mac backend"].includes(check.label))
+    .filter((check) => !["CUDA backend", "Vulkan backend", "CPU backend", "Linux CPU backend", "Linux Vulkan backend", "Linux ROCm backend", "Linux CUDA backend", "Mac backend"].includes(check.label))
     .every((check) => check.ok) && backendInstalled;
 
   const ports = {
@@ -4882,7 +4918,10 @@ function requestJson(url, payload = null, timeoutMs = 120000) {
         try {
           const jsonBody = JSON.parse(body || "{}");
           if (res.statusCode < 200 || res.statusCode >= 300 || jsonBody.ok === false) {
-            reject(new Error(jsonBody.error || `HTTP ${res.statusCode}`));
+            const errMsg = (jsonBody.error && typeof jsonBody.error === "object")
+              ? (jsonBody.error.message || JSON.stringify(jsonBody.error))
+              : (jsonBody.error || jsonBody.message || `HTTP ${res.statusCode}`);
+            reject(new Error(String(errMsg)));
             return;
           }
           resolve(jsonBody);
@@ -4949,9 +4988,15 @@ function proxyImageBackendRequest(req, res) {
     proxyRes.pipe(res);
   });
 
+  const abortEarly = () => {
+    if (!res.writableFinished && !proxyReq.destroyed) proxyReq.destroy();
+  };
+  res.once("close", abortEarly);
+
   proxyReq.on("error", (err) => {
     if (res.destroyed) return;
-    json(res, 502, { ok: false, error: `Image backend is not reachable: ${err.message}` });
+    if (!res.headersSent) json(res, 502, { ok: false, error: `Image backend is not reachable: ${err.message}` });
+    else if (!res.writableEnded) res.end();
   });
   proxyReq.on("timeout", () => {
     proxyReq.destroy(new Error("Image backend request timed out"));
@@ -5002,9 +5047,14 @@ function proxyPerfRequest(req, res) {
     });
     proxyRes.pipe(res);
   });
+  const abortPerfEarly = () => {
+    if (!res.writableFinished && !proxyReq.destroyed) proxyReq.destroy();
+  };
+  res.once("close", abortPerfEarly);
   proxyReq.on("error", (err) => {
     if (res.destroyed) return;
-    json(res, 503, { ok: false, available: false, error: `Rust perf servisi yok: ${err.message}` });
+    if (!res.headersSent) json(res, 503, { ok: false, available: false, error: `Rust perf servisi yok: ${err.message}` });
+    else if (!res.writableEnded) res.end();
   });
   proxyReq.on("timeout", () => proxyReq.destroy(new Error("Rust perf isteği zaman aşımına uğradı")));
   req.pipe(proxyReq);
@@ -5382,6 +5432,14 @@ async function startOpenVinoWorker(settings = {}) {
     "--height", "512",
     "--cache-dir", cacheDir,
   ], { stdio: "pipe" });
+  openvinoProc.on("error", (err) => {
+    openvinoReady = false;
+    backendReady = false;
+    openvinoError = err.message;
+    backendError = `OpenVINO NPU worker failed to start: ${err.message}`;
+    openvinoProc = null;
+    backendLoadState = { ...backendLoadState, active: false, phase: "OpenVINO NPU start failed" };
+  });
 
   let openvinoStdoutBuffer = "";
   openvinoProc.stdout.on("data", (data) => {
@@ -5810,9 +5868,9 @@ async function startLlmWithBackend(settings = {}, backend) {
     flashAttn: effectiveFlashAttn,
     cacheTypeK: effectiveCacheTypeK,
     cacheTypeV: effectiveCacheTypeV,
-    mlock: settings.mlock || llmSettings.mlock || false,
-    mmap: settings.mmap !== false && llmSettings.mmap !== false,
-    cachePrompt: settings.cachePrompt !== false && llmSettings.cachePrompt !== false,
+    mlock: typeof settings.mlock === "boolean" ? settings.mlock : (typeof llmSettings.mlock === "boolean" ? llmSettings.mlock : false),
+    mmap: typeof settings.mmap === "boolean" ? settings.mmap : (typeof llmSettings.mmap === "boolean" ? llmSettings.mmap : true),
+    cachePrompt: typeof settings.cachePrompt === "boolean" ? settings.cachePrompt : (typeof llmSettings.cachePrompt === "boolean" ? llmSettings.cachePrompt : true),
     defragThold: Number(settings.defragThold) || llmSettings.defragThold || 0.1,
     batchSize: Math.max(128, Math.min(2048, effectiveBatchSize)),
     ubatchSize: Math.max(128, Math.min(2048, effectiveUbatchSize)),
@@ -5958,6 +6016,12 @@ async function startLlmWithBackend(settings = {}, backend) {
   const proc = spawn(backend.path, args, { stdio: "pipe", env: spawnEnv });
   const procSeq = ++llmProcSeq;
   llmProc = proc;
+  proc.on("error", (err) => {
+    if (llmProc !== proc) return;
+    llmReady = false;
+    llmProc = null;
+    llmError = `llama-server başlatılamadı: ${err.message}`;
+  });
   proc.stdout.on("data", (data) => {
     if (llmProc !== proc) return;
     process.stdout.write("  [llm] " + data.toString());
@@ -5988,6 +6052,7 @@ async function startLlmWithBackend(settings = {}, backend) {
   });
 
   await waitForLlmReady(backend.key === "cpu" ? 720 : 360, proc, filename);
+  lastActiveLlmSettings = { ...llmSettings };
 }
 
 async function startBackend(settings = {}) {
@@ -5995,6 +6060,9 @@ async function startBackend(settings = {}) {
   if (!requestedSettings.model) requestedSettings.model = getDefaultModel();
   assertNoOtherActiveRuntime("image", requestedSettings.model, settings);
 
+  if (llmReady && llmSettings?.model && !llmSettings.isCloud) {
+    lastActiveLlmSettings = { ...llmSettings };
+  }
   await killLlm();
   if (settings.backendType === "openvino-npu") {
     await startOpenVinoWorker(settings);
@@ -6164,6 +6232,13 @@ async function startBackend(settings = {}) {
   const procSeq = ++backendProcSeq;
   const proc = spawn(backendPath, args, { stdio: "pipe", env: spawnEnv });
   backendProc = proc;
+  proc.on("error", (err) => {
+    if (backendProc !== proc) return;
+    backendReady = false;
+    backendProc = null;
+    backendError = `Görsel motoru başlatılamadı: ${err.message}`;
+    backendLoadState = { ...backendLoadState, active: false, phase: "Backend start failed" };
+  });
   startBackendReadyPoll();
   const coremlLoadHeartbeat = startCoreMLLoadHeartbeat(proc);
 
@@ -7288,8 +7363,9 @@ function cancelModelDownload(cancelAll = false) {
     if (activeDownload.abortController) {
       try { activeDownload.abortController.abort(); } catch (_) {}
     } else if (activeDownload.process) {
-      try { activeDownload.process.kill("SIGTERM"); } catch (_) {}
-      setTimeout(() => { try { activeDownload?.process?.kill("SIGKILL"); } catch (_) {} }, 1000);
+      const dlProc = activeDownload.process;
+      try { dlProc.kill("SIGTERM"); } catch (_) {}
+      setTimeout(() => { try { dlProc.kill("SIGKILL"); } catch (_) {} }, 1000);
     } else {
       try { activeDownload.request.destroy(new Error("Download cancelled by user")); } catch (_) {}
       try { activeDownload.fileStream.destroy(); } catch (_) {}
@@ -7378,90 +7454,68 @@ function getCompatibleModels() {
   const vram = specs.gpu_vram_gb || 0;
   const ram = specs.ram_total_gb || 0;
 
-  // Görsel: SD 1.5 her donanımda çalışır; 8 GB+ VRAM'de SDXL Lightning daha kalitelidir.
-  const image = tier === "high"
-    ? {
-        kind: "image",
-        name: "Juggernaut XL Lightning (SDXL, 4-8 adım)",
-        filename: "Juggernaut_RunDiffusionPhoto2_Lightning_4Steps.safetensors",
-        url: "https://huggingface.co/RunDiffusion/Juggernaut-XL-Lightning/resolve/main/Juggernaut_RunDiffusionPhoto2_Lightning_4Steps.safetensors",
-        dir: MODELS,
-        domainLabel: "Görsel Üretimi (Diffusion)",
-        approxSize: "7.1 GB",
-        reason: `${vram} GB VRAM için fotogerçekçi SDXL Lightning modeli: 1024x1024, 4-8 adım, CFG 1.5-2.`,
-        installed: fs.existsSync(path.join(MODELS, "Juggernaut_RunDiffusionPhoto2_Lightning_4Steps.safetensors")),
-      }
-    : {
-        kind: "image",
-        name: "Stable Diffusion 1.5 (pruned EMA)",
-        filename: "v1-5-pruned-emaonly.safetensors",
-        url: "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors",
-        dir: MODELS,
-        domainLabel: "Görsel Üretimi (Diffusion)",
-        approxSize: "4.3 GB",
-        reason: "Düşük ve orta donanımda en uyumlu 512x512 görsel modeli (4 GB VRAM veya CPU).",
-        installed: fs.existsSync(path.join(MODELS, "v1-5-pruned-emaonly.safetensors")),
-      };
+  // Görsel: Her donanımda hızlı çalışan en hafif Edge görsel modeli (SD-Turbo Q8_0 GGUF ~1.6 GB, 4 adım)
+  const image = {
+    kind: "image",
+    name: "SD-Turbo (Q8_0 GGUF · Edge Hafif, 4 adım)",
+    filename: "sd_turbo-f16-q8_0.gguf",
+    url: "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf",
+    dir: MODELS,
+    domainLabel: "Görsel Üretimi (Edge Diffusion GGUF)",
+    approxSize: "1.6 GB",
+    reason: "Düşük RAM/VRAM ve CPU'da bile 4 adımda hızlı 512x512 görsel üreten en hafif GGUF diffusion modeli (CFG 1.0, 4 adım).",
+    installed: fs.existsSync(path.join(MODELS, "sd_turbo-f16-q8_0.gguf")) || fs.existsSync(path.join(MODELS, "sd-turbo-Q8_0.gguf")),
+  };
 
-  const text = (tier === "high" || tier === "mid")
+  // Metin: Google AI Edge Gallery'nin en hafif Gemma 3 modelleri (düşük donanımda 270M, orta/yüksekte 1B)
+  const text = tier === "low"
     ? {
         kind: "text",
-        name: "Qwen 2.5 7B Instruct (Q4_K_M)",
-        filename: "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
-        url: "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+        name: "Gemma 3 270M IT (Q4_K_M · Google Edge Gallery En Küçük)",
+        filename: "gemma-3-270m-it-Q4_K_M.gguf",
+        url: "https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-Q4_K_M.gguf",
         dir: LLM_MODELS,
-        domainLabel: "Metin & Sohbet (LLM)",
-        approxSize: "4.7 GB",
-        reason: `${vram > 0 ? `${vram} GB VRAM` : `${ram} GB RAM`} için 29+ dil destekli (Türkçe de kullanılabilir) 7B sohbet modeli (4-bit, 32K bağlam; YaRN ile 128K).`,
-        installed: fs.existsSync(path.join(LLM_MODELS, "Qwen2.5-7B-Instruct-Q4_K_M.gguf")),
+        domainLabel: "Metin & Sohbet (Google Edge LLM)",
+        approxSize: "240 MB",
+        reason: "Google AI Edge Gallery'nin en küçük Gemma 3 GGUF modeli; 2 GB RAM'de bile anında açılır.",
+        installed: fs.existsSync(path.join(LLM_MODELS, "gemma-3-270m-it-Q4_K_M.gguf")),
       }
     : {
         kind: "text",
-        name: "Qwen 2.5 3B Instruct (Q4_K_M)",
-        filename: "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
-        url: "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+        name: "Gemma 3 1B IT (Q4_K_M · Google Edge Gallery Önerilen)",
+        filename: "gemma-3-1b-it-Q4_K_M.gguf",
+        url: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf",
         dir: LLM_MODELS,
-        domainLabel: "Metin & Sohbet (LLM)",
-        approxSize: "1.9 GB",
-        reason: "Düşük donanım için hafif, Türkçe destekli 3B sohbet modeli (4-bit).",
-        installed: fs.existsSync(path.join(LLM_MODELS, "Qwen2.5-3B-Instruct-Q4_K_M.gguf")),
+        domainLabel: "Metin & Sohbet (Google Edge LLM)",
+        approxSize: "750 MB",
+        reason: `${vram > 0 ? `${vram} GB VRAM` : `${ram} GB RAM`} için Google AI Edge Gallery varsayılan 1B sohbet modeli (4-bit GGUF).`,
+        installed: fs.existsSync(path.join(LLM_MODELS, "gemma-3-1b-it-Q4_K_M.gguf")),
       };
 
-  const speech = tier === "high"
-    ? {
-        kind: "speech",
-        name: "Whisper Large v3 Turbo",
-        filename: "ggml-large-v3-turbo.bin",
-        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
-        dir: SPEECH_MODELS,
-        domainLabel: "Ses Tanıma (ASR)",
-        approxSize: "1.6 GB",
-        reason: "Türkçe dahil çok dilli konuşmada bu listedeki en yüksek doğruluk.",
-        installed: fs.existsSync(path.join(SPEECH_MODELS, "ggml-large-v3-turbo.bin")),
-      }
-    : {
-        kind: "speech",
-        name: "Whisper Small (çok dilli)",
-        filename: "ggml-small.bin",
-        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
-        dir: SPEECH_MODELS,
-        domainLabel: "Ses Tanıma (ASR)",
-        approxSize: "466 MB",
-        reason: "CPU'da da makul hızda çalışan, Türkçe için dengeli çok dilli Whisper modeli.",
-        installed: fs.existsSync(path.join(SPEECH_MODELS, "ggml-small.bin")),
-      };
+  // Ses Tanıma: En küçük çok dilli Whisper GGML (31 MB)
+  const speech = {
+    kind: "speech",
+    name: "Whisper Tiny Q5_1 (Edge Ultra Hafif · 31 MB)",
+    filename: "ggml-tiny-q5_1.bin",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+    dir: SPEECH_MODELS,
+    domainLabel: "Ses Tanıma (Edge ASR)",
+    approxSize: "31 MB",
+    reason: "39M parametreli 5-bit kuantize en küçük çok dilli Whisper GGML modeli; saf CPU'da çok hızlı.",
+    installed: fs.existsSync(path.join(SPEECH_MODELS, "ggml-tiny-q5_1.bin")),
+  };
 
-  // TTS: Antalia-2 Mini yalnızca bir manifest kurar; ağırlıklar (~31 MB) ilk kullanımda pip paketi tarafından indirilir.
+  // TTS: Antalia-2 Mini (31 MB, en hafif Türkçe TTS)
   const tts = {
     kind: "tts",
     type: "tts-manifest",
     ttsId: "antalia-mini",
-    name: "Antalia-2 Mini Türkçe (48 kHz)",
+    name: "Antalia-2 Mini Türkçe (Edge · 31 MB)",
     filename: "antalia-mini.json",
     dir: TTS_MODELS,
-    domainLabel: "Metinden Sese (Türkçe TTS)",
+    domainLabel: "Metinden Sese (Edge Türkçe TTS)",
     approxSize: "31 MB",
-    reason: "CPU'da gerçek zamandan hızlı, 48 kHz Türkçe ses. Python paketi gerekir: pip install antalia-mini.",
+    reason: "CPU'da gerçek zamandan hızlı, en hafif 48 kHz Türkçe ses modeli (7.62M parametre).",
     installed: fs.existsSync(path.join(TTS_MODELS, "antalia-mini.json")),
   };
 
@@ -7469,50 +7523,37 @@ function getCompatibleModels() {
     kind: "music",
     type: "snapshot",
     snapshotId: "musicgen-small",
-    name: "Meta MusicGen Small (300M)",
+    name: "Meta MusicGen Small (300M · En Hafif)",
     filename: "musicgen-small-local",
     dir: MUSIC_MODELS,
-    domainLabel: "Müzik Üretimi",
+    domainLabel: "Müzik Üretimi (Edge)",
     approxSize: "2.4 GB",
-    reason: "Metinden enstrümantal müzik için en hafif MusicGen (32 kHz mono).",
+    reason: "Metinden enstrümantal müzik için en küçük MusicGen modeli.",
     installed: isSnapshotInstalled("musicgen-small"),
   };
 
-  const foley = (tier === "high")
-    ? {
-        kind: "foley",
-        type: "snapshot",
-        snapshotId: "audioldm2-large",
-        name: "AudioLDM 2 Large (ses efekti)",
-        filename: "audioldm2-large",
-        dir: MUSIC_MODELS,
-        domainLabel: "Ses Efekti (SFX)",
-        approxSize: "6.0 GB",
-        reason: "Yüksek donanım için en kaliteli AudioLDM ses efekti modeli (16 kHz).",
-        installed: isSnapshotInstalled("audioldm2-large") || isHfModelReady("models--cvssp--audioldm2-large"),
-      }
-    : {
-        kind: "foley",
-        type: "snapshot",
-        snapshotId: "audioldm-small",
-        name: "AudioLDM-S Full v2 (ses efekti)",
-        filename: "audioldm-s-full-v2",
-        dir: MUSIC_MODELS,
-        domainLabel: "Ses Efekti (SFX)",
-        approxSize: "1.7 GB",
-        reason: "Az bellekle hızlı ses efekti üretimi (16 kHz).",
-        installed: isSnapshotInstalled("audioldm-small") || isHfModelReady("models--cvssp--audioldm-s-full-v2"),
-      };
+  const foley = {
+    kind: "foley",
+    type: "snapshot",
+    snapshotId: "audioldm-small",
+    name: "AudioLDM-S Full v2 (En Hafif Ses Efekti)",
+    filename: "audioldm-s-full-v2",
+    dir: MUSIC_MODELS,
+    domainLabel: "Ses Efekti (Edge SFX)",
+    approxSize: "1.7 GB",
+    reason: "En düşük bellekle hızlı ses efekti üretimi (16 kHz).",
+    installed: isSnapshotInstalled("audioldm-small") || isHfModelReady("models--cvssp--audioldm-s-full-v2"),
+  };
 
   const video = {
     kind: "video",
-    name: "AnimateDiff v1.5 v2 hareket modülü",
+    name: "AnimateDiff v1.5 v2 (En Hafif T2V Hareket Modülü)",
     filename: "mm_sd_v15_v2.ckpt",
     url: "https://huggingface.co/guoyww/animatediff/resolve/main/mm_sd_v15_v2.ckpt",
     dir: VIDEO_MODELS,
-    domainLabel: "Video Üretimi (T2V)",
+    domainLabel: "Video Üretimi (Edge T2V)",
     approxSize: "1.8 GB",
-    reason: "6 GB+ VRAM'li NVIDIA kartlarda kısa (16 kare, 512x512) metinden video. app/models içinde bir SD 1.5 modeli de gerekir.",
+    reason: "En küçük yerel metinden-videoya hareket modülü (512x512, 16 kare).",
     installed: fs.existsSync(path.join(VIDEO_MODELS, "mm_sd_v15_v2.ckpt")),
   };
 
@@ -7522,7 +7563,7 @@ function getCompatibleModels() {
 // Varsayilan TTS bildirimini (buyuk ikili indirme olmadan) kurar.
 function installDefaultTtsManifest() {
   try {
-    const model = installTtsCatalogModel("kokoro-onnx-q8");
+    const model = installTtsCatalogModel("antalia-mini");
     return { ok: true, model };
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
@@ -7794,18 +7835,26 @@ function getModelInfo(filename) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let data = "";
+    const chunks = [];
     let bytes = 0;
     req.on("data", chunk => {
-      bytes += chunk.length;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes += buf.length;
       if (bytes > MAX_JSON_BODY_BYTES) {
         reject(new Error(`Request body is too large. Limit is ${Math.round(MAX_JSON_BODY_BYTES / (1024 * 1024))} MB.`));
         req.destroy();
         return;
       }
-      data += chunk;
+      chunks.push(buf);
     });
-    req.on("end",  () => { try { resolve(JSON.parse(data || "{}")); } catch(e) { reject(new Error("Invalid JSON request body")); } });
+    req.on("end", () => {
+      try {
+        const text = Buffer.concat(chunks).toString("utf8");
+        resolve(JSON.parse(text || "{}"));
+      } catch (e) {
+        reject(new Error("Invalid JSON request body"));
+      }
+    });
     req.on("error", reject);
   });
 }
@@ -8194,11 +8243,12 @@ function streamModelUpload(req, filename, targetDir = MODELS, mode = "image") {
         }
         fs.renameSync(tempPath, destPath);
         console.log(`  [api] Model dosyasi ice aktarildi: ${safeFilename}`);
-        if (mode === "text" || mode === "speech") {
-          const stats = fs.statSync(destPath);
-          resolve({ filename: safeFilename, name: safeFilename, sizeBytes: stats.size, size: formatBytes(stats.size), format: mode === "speech" ? "Whisper GGML" : "GGUF" });
-        } else {
+        if (mode === "image" && targetDir === MODELS) {
           resolve(getModelInfo(safeFilename));
+        } else {
+          const stats = fs.statSync(destPath);
+          const fmtByMode = { text: "GGUF", speech: "Whisper GGML", tts: "TTS Manifest", video: "Video", music: "Music", rvc: "RVC" };
+          resolve({ filename: safeFilename, name: safeFilename, sizeBytes: stats.size, size: formatBytes(stats.size), format: fmtByMode[mode] || mode });
         }
       } catch (err) {
         try { fs.unlinkSync(tempPath); } catch (_) {}
@@ -8270,8 +8320,8 @@ const PROVIDERS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "api-providers.json");
 
 // Gemini 2.5 Flash / Pro are deprecated (shutdown 2026-12-01) and only keys that used them before
 // can still call them; new keys get HTTP 404. Any Gemini model that 404s falls back to these.
-const GEMINI_FALLBACK_CHAT_MODEL = "gemini-3.8-flash";
-const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3.1-flash-image";
+const GEMINI_FALLBACK_CHAT_MODEL = "gemini-2.5-flash";
+const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-2.5-flash-image";
 
 // Pulls the human-readable message out of a cloud provider error body. Google's OpenAI-compatible
 // endpoint wraps errors in an array ([{"error": {...}}]), the others return a plain object.
@@ -8495,8 +8545,10 @@ const server = http.createServer(async (req, res) => {
         });
         if (!check.ok) throw new Error(`OpenAI HTTP ${check.status}`);
       } else if (provider === "gemini") {
-        const check = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+        const check = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
         if (!check.ok) throw new Error(`Google Gemini HTTP ${check.status}`);
+      } else {
+        return json(res, 400, { ok: false, error: `Desteklenmeyen veya tanınmayan sağlayıcı: ${provider || "(boş)"}` });
       }
       return json(res, 200, { ok: true, message: "Bağlantı başarılı!" });
     } catch (err) {
@@ -8795,7 +8847,7 @@ const server = http.createServer(async (req, res) => {
     try {
       if (!fs.existsSync(REFERENCE_VOICES)) fs.mkdirSync(REFERENCE_VOICES, { recursive: true });
       const files = fs.readdirSync(REFERENCE_VOICES)
-        .filter(f => /\.(wav|mp3|ogg|m4a|flac)$/i.test(f))
+        .filter(f => !f.startsWith(".") && /\.(wav|mp3|ogg|m4a|flac)$/i.test(f))
         .map(f => {
           const p = path.join(REFERENCE_VOICES, f);
           const st = fs.statSync(p);
@@ -8845,9 +8897,15 @@ const server = http.createServer(async (req, res) => {
       if (!body || !body.data || !body.filename) {
         return json(res, 400, { ok: false, error: "filename and base64 data required" });
       }
-      const safeName = path.basename(body.filename).replace(/[^a-zA-Z0-9._-]/g, "_");
+      const safeName = path.basename(String(body.filename)).replace(/[^a-zA-Z0-9._-]/g, "_");
+      if (!safeName || safeName === "." || safeName === ".." || safeName.startsWith(".") || !/\.(wav|mp3|ogg|m4a|flac|webm)$/i.test(safeName)) {
+        return json(res, 400, { ok: false, error: "Geçerli bir ses dosyası uzantısı (.wav, .mp3, .ogg, .m4a, .flac, .webm) gereklidir." });
+      }
       const outPath = path.join(REFERENCE_VOICES, safeName);
-      const base64Data = body.data.replace(/^data:audio\/\w+;base64,/, "");
+      if (!pathInside(outPath, REFERENCE_VOICES)) {
+        return json(res, 400, { ok: false, error: "Geçersiz dosya yolu." });
+      }
+      const base64Data = String(body.data).replace(/^data:audio\/[^;]+(?:;[^;,]+)*;base64,/i, "");
       fs.writeFileSync(outPath, Buffer.from(base64Data, "base64"));
       return json(res, 200, {
         ok: true,
@@ -8871,7 +8929,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         ok: true,
         installed,
-        downloading: Boolean(downloadState.active && downloadState.kind === "omnivoice"),
+        downloading: Boolean(downloadState.active && (downloadState.kind === "omnivoice" || (downloadState.kind === "snapshot" && /omnivoice/i.test(String(downloadState.filename || downloadState.displayName || ""))))),
         downloadedBytes,
         totalBytes,
         progressPct: pct,
@@ -9060,6 +9118,9 @@ const server = http.createServer(async (req, res) => {
   if (req.url === "/api/audio/music" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body || !body.prompt) return json(res, 400, { ok: false, error: "Müzik veya ses istemi (prompt) gereklidir." });
+    if (isAudioGenerating) {
+      return json(res, 409, { ok: false, error: "Başka bir müzik veya ses efekti üretimi sürüyor; bitmesini bekleyin." });
+    }
     
     isAudioGenerating = true;
     try {
@@ -9857,7 +9918,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         const oaiRes = await fetch("https://api.openai.com/v1/images/generations", {
           method: "POST",
           headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: modelId || "gpt-image-2", prompt, n: 1, size }),
+          body: JSON.stringify({ model: modelId || "gpt-image-1", prompt, n: 1, size }),
         });
         const oaiData = await oaiRes.json().catch(() => ({}));
         if (!oaiRes.ok) throw new Error(`OpenAI görsel hatası (${oaiRes.status}): ${oaiData.error?.message || "bilinmeyen hata"}`);
@@ -9960,14 +10021,14 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
 
     try {
       if (provider === "openrouter") {
-        const targetModel = model || "anthropic/claude-sonnet-5.5";
+        const targetModel = model || "google/gemini-2.5-flash";
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${apiKey}`,
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/DDYapayZeka/SansursuzLokalAIStudyosu-V2",
-            "X-Title": "DDYZ AI Studio"
+            "HTTP-Referer": "https://github.com/Aleyulala/class",
+            "X-Title": "Class Local AI Studio"
           },
           body: JSON.stringify({
             model: targetModel,
@@ -9983,7 +10044,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         const data = await response.json();
         return json(res, 200, { ok: true, result: data });
       } else if (provider === "anthropic") {
-        const targetModel = model || "claude-sonnet-5-5";
+        const targetModel = model || "claude-3-5-haiku-latest";
         const systemMsg = messages.find(m => m.role === "system")?.content || "";
         const anthropicMessages = messages.filter(m => m.role !== "system").map(m => ({
           role: m.role === "assistant" ? "assistant" : "user",
@@ -10016,7 +10077,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
           }
         });
       } else if (provider === "openai") {
-        const targetModel = model || "gpt-5.5";
+        const targetModel = model || "gpt-4o-mini";
         const response = await fetch("https://api.openai.com/v1/chat/completions", {
           method: "POST",
           headers: {
@@ -10036,14 +10097,30 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         const data = await response.json();
         return json(res, 200, { ok: true, result: data });
       } else if (provider === "gemini") {
+        const toGeminiParts = (content) => {
+          if (Array.isArray(content)) {
+            return content.map((part) => {
+              if (typeof part === "string") return { text: part };
+              if (part?.type === "text") return { text: String(part.text || "") };
+              if (part?.type === "image_url" && typeof part.image_url?.url === "string") {
+                const m = part.image_url.url.match(/^data:([^;]+);base64,(.+)$/);
+                if (m) return { inlineData: { mimeType: m[1], data: m[2] } };
+              }
+              return null;
+            }).filter(Boolean);
+          }
+          return [{ text: String(content || "") }];
+        };
+        const sysText = messages.filter(m => m.role === "system").map(m => typeof m.content === "string" ? m.content : "").filter(Boolean).join("\n\n");
         const contents = messages.filter(m => m.role !== "system").map(m => ({
           role: m.role === "assistant" ? "model" : "user",
-          parts: [{ text: m.content }]
+          parts: toGeminiParts(m.content)
         }));
+        const gemPayload = { contents, ...(sysText ? { systemInstruction: { parts: [{ text: sysText }] } } : {}) };
         const callGemini = (modelName) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify({ contents })
+          body: JSON.stringify(gemPayload)
         });
         let targetModel = model || GEMINI_FALLBACK_CHAT_MODEL;
         let response = await callGemini(targetModel);
@@ -10057,13 +10134,15 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
           throw new Error(`Gemini ${extractCloudErrorMessage(errText, response.status)}`);
         }
         const data = await response.json();
-        const contentText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const contentText = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
         return json(res, 200, {
           ok: true,
           result: {
             choices: [{ message: { role: "assistant", content: contentText } }]
           }
         });
+      } else {
+        return json(res, 400, { ok: false, error: `Desteklenmeyen bulut sohbet sağlayıcısı: ${provider}` });
       }
     } catch (err) {
       console.error("  [cloud-chat] Hata:", err);
@@ -10242,7 +10321,8 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
   // POST /api/updater/apply - One-click in-app self-updater (preserves models, outputs, configs, runtimes)
   if (req.url === "/api/updater/apply" && req.method === "POST") {
     try {
-      const body = (await readJsonBody(req, res)) || {};
+      const body = await readJsonBody(req, res);
+      if (!body) return;
       const localMeta = readLocalVersionMeta();
       const zipUrl = `https://codeload.github.com/${localMeta.repo}/zip/refs/heads/${localMeta.branch}`;
       const tmpBase = path.join(os.tmpdir(), `ddyz_update_${Date.now()}`);
@@ -10569,7 +10649,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       return json(res, 200, { ok: true, ready: llmReady, port: PORT_LLM, settings: llmSettings });
     } catch (err) {
       llmError = err.message || String(err);
-      if (err.code !== "MODEL_ALREADY_ACTIVE") {
+      if (err.code !== "MODEL_ALREADY_ACTIVE" && err.code !== "GENERATION_IN_PROGRESS") {
         await runExclusiveLlmOperation(() => killLlm());
       }
       return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null });
@@ -11034,6 +11114,9 @@ async function doCloudLlmChat(req, res, body, webAugmentation) {
       messages: webAugmentation.messages,
       stream: isStream,
     };
+    if (body.response_format && typeof body.response_format === "object" && provider !== "anthropic") {
+      requestBody.response_format = body.response_format;
+    }
     if (isOpenAiReasoningModel) {
       requestBody.max_completion_tokens = maxTokens;
     } else {
@@ -11161,20 +11244,22 @@ async function doLlmChat(req, res, body, retryCount = 0) {
     if (llmSettings.isCloud || String(body.model || llmSettings.model || "").startsWith("cloud:")) {
       return await doCloudLlmChat(req, res, body, webAugmentation);
     }
+    const optNum = (v, def) => (v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : def);
+    const optInt = (v) => (v !== undefined && v !== null && v !== "" && Number.isInteger(Number(v)) ? Number(v) : undefined);
     const requestData = JSON.stringify({
       model: llmSettings.model || "local-model",
       messages: webAugmentation.messages,
-      temperature: Number.isFinite(Number(body.temperature)) ? Number(body.temperature) : 0.7,
+      temperature: optNum(body.temperature, 0.7),
       max_tokens: Math.max(1, Math.min(4096, Number(body.max_tokens) || Number(body.maxTokens) || 1024)),
       stream: isStream,
       // New sampling parameters
-      top_p: Number.isFinite(Number(body.top_p)) ? Number(body.top_p) : 0.95,
-      top_k: Number.isFinite(Number(body.top_k)) ? Number(body.top_k) : 40,
-      min_p: Number.isFinite(Number(body.min_p)) ? Number(body.min_p) : 0.05,
-      repeat_penalty: Number.isFinite(Number(body.repeat_penalty)) ? Number(body.repeat_penalty) : 1.1,
-      frequency_penalty: Number.isFinite(Number(body.frequency_penalty)) ? Number(body.frequency_penalty) : 0.0,
-      presence_penalty: Number.isFinite(Number(body.presence_penalty)) ? Number(body.presence_penalty) : 0.0,
-      seed: Number.isInteger(Number(body.seed)) ? Number(body.seed) : undefined,
+      top_p: optNum(body.top_p, 0.95),
+      top_k: optNum(body.top_k, 40),
+      min_p: optNum(body.min_p, 0.05),
+      repeat_penalty: optNum(body.repeat_penalty, 1.1),
+      frequency_penalty: optNum(body.frequency_penalty, 0.0),
+      presence_penalty: optNum(body.presence_penalty, 0.0),
+      seed: optInt(body.seed),
       stop: Array.isArray(body.stop) ? body.stop : (body.stop ? [body.stop] : undefined),
       // Class: yapılandırılmış çıktı (bilgi kartı, quiz…) için JSON şeması llama-server'a iletilir
       response_format: body.response_format && typeof body.response_format === "object" ? body.response_format : undefined,
@@ -11500,7 +11585,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     try {
       const result = await comprehensiveWebSearch(body.query || body.q || "", {
         timeFilter: body.timeFilter || body.time_filter || "any",
-        resultLimit: body.resultLimit || 5,
+        resultLimit: body.resultLimit || body.limit || 5,
         fetchLimit: body.fetchLimit || 3,
         cacheDir: WEB_SEARCH_CACHE,
       });
@@ -11513,9 +11598,128 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/llm/chat" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
+    // Auto-restore local LLM if it was swapped out for image generation (e.g. sd-server)
+    if (!llmReady && lastActiveLlmSettings?.model && !String(body.model || "").startsWith("cloud:")) {
+      try {
+        console.log("  [llm] Görsel üretimi sonrası metin modeli otomatik geri yükleniyor:", lastActiveLlmSettings.model);
+        await killBackend();
+        await killOpenVinoWorker();
+        await runExclusiveLlmOperation(() => startLlm({ ...lastActiveLlmSettings, autoSwap: true }));
+      } catch (reloadErr) {
+        console.error("  [llm] Otomatik geri yükleme başarısız:", reloadErr.message || reloadErr);
+        return json(res, 409, { ok: false, error: `Metin modeli geri yüklenemedi: ${reloadErr.message || reloadErr}` });
+      }
+    }
+    if (!llmReady && !String(body.model || llmSettings.model || "").startsWith("cloud:")) {
+      return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
+    }
     await doLlmChat(req, res, body);
     return;
+  }
+
+  // POST /api/images/generate - Unified image generation endpoint for chat & studio
+  // Automatically selects & starts the available local image backend (sd-server / OpenVINO / CoreML)
+  // and remembers the active LLM so subsequent text chat auto-reloads seamlessly.
+  if (req.url === "/api/images/generate" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const prompt = String(body.prompt || "").trim();
+    if (!prompt) return json(res, 400, { ok: false, error: "Görsel istemi (prompt) gereklidir." });
+    const negativePrompt = String(body.negative_prompt || body.negativePrompt || body.neg || "");
+    const width = Math.max(256, Math.min(1536, Math.round((Number(body.width) || 512) / 64) * 64));
+    const height = Math.max(256, Math.min(1536, Math.round((Number(body.height) || 512) / 64) * 64));
+    const requestedModel = body.model ? path.basename(String(body.model)) : "";
+    const seed = Number.isInteger(Number(body.seed)) && Number(body.seed) >= 0 ? Number(body.seed) : Math.floor(Math.random() * 1e6);
+
+    try {
+      const localFiles = fs.existsSync(MODELS) ? fs.readdirSync(MODELS).filter(isModelFile) : [];
+      const chosenFilename = requestedModel && localFiles.includes(requestedModel)
+        ? requestedModel
+        : (localFiles.find((f) => /turbo|lcm|lightning/i.test(f)) || localFiles[0] || "");
+      const isTurbo = /turbo|lcm|lightning/i.test(chosenFilename);
+      const steps = Math.max(1, Math.min(50, Number(body.steps) || (isTurbo ? 4 : 20)));
+      const cfgScale = Number.isFinite(Number(body.cfg_scale ?? body.cfgScale ?? body.cfg))
+        ? Number(body.cfg_scale ?? body.cfgScale ?? body.cfg)
+        : (isTurbo ? 1.0 : 7);
+
+      if (chosenFilename) {
+        const modelPath = path.join(MODELS, chosenFilename);
+        if (!pathInside(modelPath, MODELS)) {
+          return json(res, 400, { ok: false, error: "Geçersiz görsel model yolu." });
+        }
+        const needStart = !(backendReady && backendProc && currentSettings.model === modelPath);
+        if (needStart) {
+          if (llmReady && llmSettings?.model && !llmSettings.isCloud) {
+            lastActiveLlmSettings = { ...llmSettings };
+          }
+          await killBackend();
+          await killLlm();
+          await startBackend({
+            model: modelPath,
+            width,
+            height,
+            steps,
+            cfgScale,
+            sampler: normalizeSdSampler(body.sampler || "euler_a"),
+            backendType: body.backend_type || "auto",
+            autoSwap: true,
+          });
+          for (let i = 0; i < 180; i++) {
+            if (backendReady) break;
+            if (backendError) throw new Error(backendError);
+            await new Promise((r) => setTimeout(r, 1000));
+          }
+          if (!backendReady) throw new Error("Görsel motoru zamanında hazır olmadı.");
+        }
+        const sdPayload = {
+          prompt,
+          negative_prompt: negativePrompt,
+          width,
+          height,
+          steps,
+          cfg_scale: cfgScale,
+          seed,
+          sampler_name: normalizeSdSampler(body.sampler || "euler_a"),
+          batch_size: 1,
+        };
+        const sdRes = await requestJson("POST", `http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, sdPayload, 600000);
+        const raw = String(sdRes.images?.[0] || sdRes.data?.[0]?.b64_json || "").replace(/^data:[^;]+;base64,/, "");
+        if (!raw) throw new Error("Görsel motoru görsel döndürmedi.");
+        const dataUrl = `data:image/png;base64,${raw}`;
+        try { saveGeneratedOutput(dataUrl, { prompt, negative_prompt: negativePrompt, model: chosenFilename, width, height, steps, cfg_scale: cfgScale, seed }); } catch (_) {}
+        return json(res, 200, { ok: true, image: dataUrl, images: [raw], prompt, model: chosenFilename, width, height, steps, seed, backend: currentSettings.backendMode || "sd-server" });
+      }
+
+      // Check OpenVINO NPU installed models if no standard sd.cpp model
+      const ovInfo = getOpenVinoNpuInfo();
+      const ovModels = ovInfo.supported ? getOpenVinoModelInfo().filter((m) => m.installed) : [];
+      if (ovModels.length > 0) {
+        if (!openvinoReady || !openvinoProc) {
+          if (llmReady && llmSettings?.model && !llmSettings.isCloud) lastActiveLlmSettings = { ...llmSettings };
+          await killBackend();
+          await killLlm();
+          await startBackend({ model: ovModels[0].id, backendType: "openvino-npu", autoSwap: true });
+          for (let i = 0; i < 180; i++) {
+            if (openvinoReady) break;
+            if (backendError) throw new Error(backendError);
+            await new Promise((r) => setTimeout(r, 1000));
+          }
+        }
+        const ovRes = await generateWithOpenVino({ prompt, negative_prompt: negativePrompt, width, height, steps: Number(body.steps) || 4, cfg_scale: Number(body.cfg_scale) || 1.5, seed });
+        const raw = String(ovRes.images?.[0] || ovRes.image || "").replace(/^data:[^;]+;base64,/, "");
+        if (!raw) throw new Error("OpenVINO NPU görsel döndürmedi.");
+        const dataUrl = `data:image/png;base64,${raw}`;
+        return json(res, 200, { ok: true, image: dataUrl, images: [raw], prompt, model: ovModels[0].name, width, height, seed, backend: "openvino-npu" });
+      }
+
+      return json(res, 404, {
+        ok: false,
+        code: "NO_IMAGE_MODEL",
+        error: "Yerel sunucuda yüklü bir görsel modeli yok. Stüdyo › Modeller bölümünden hafif SD-Turbo GGUF (1.6 GB) modelini indirebilirsiniz.",
+      });
+    } catch (err) {
+      return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
+    }
   }
 
   // GET /api/convert/status — Class Dönüştürücü: ffmpeg var mı?
@@ -11555,10 +11759,14 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     convertJob = { percent: 0, speed: "", name: safe, proc: null, cancelled: false };
     try {
       await new Promise((resolve, reject) => {
-        let n = 0;
+        let n = 0, settled = false;
+        const fail = (err) => { if (settled) return; settled = true; try { out.destroy(); } catch (_) {} reject(err); };
         const out = fs.createWriteStream(inPath);
-        req.on("data", (c) => { n += c.length; if (n > CONVERT_MAX_BYTES) { req.destroy(); out.destroy(); reject(new Error("Dosya çok büyük (en fazla 16 GB).")); } });
-        req.on("error", reject); out.on("error", reject); out.on("finish", resolve);
+        req.on("data", (c) => { n += c.length; if (n > CONVERT_MAX_BYTES) { req.destroy(); fail(new Error("Dosya çok büyük (en fazla 16 GB).")); } });
+        req.on("aborted", () => fail(new Error("Yükleme istemci tarafından iptal edildi.")));
+        req.on("close", () => { if (!settled && !req.complete) fail(new Error("Yükleme bağlantısı kesildi.")); });
+        req.on("error", fail); out.on("error", fail);
+        out.on("finish", () => { if (!settled) { settled = true; resolve(); } });
         req.pipe(out);
       });
       let args;
@@ -11608,13 +11816,20 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
-  // GET /api/llm/recommend - llmfit recommendations
+  // GET /api/llm/recommend - llmfit recommendations with Edge Gallery smallest GGUF fallback
   if (req.url.startsWith("/api/llm/recommend") && req.method === "GET") {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const useCase = url.searchParams.get("useCase") || "chat";
     const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit")) || 10));
-    const recommendations = await getLlmfitRecommendations(useCase, limit);
-    return json(res, 200, { ok: true, recommendations, source: recommendations ? "llmfit" : "fallback" });
+    const llmfitRecs = await getLlmfitRecommendations(useCase, limit);
+    const specs = getHardwareSpecs();
+    const edgeFallback = (specs.recommended_models || []).slice(0, limit).map((m) => ({
+      ...m,
+      size: m.size || m.approxSize,
+      fit: "Edge Gallery En Hafif",
+    }));
+    const recommendations = Array.isArray(llmfitRecs) && llmfitRecs.length ? llmfitRecs : edgeFallback;
+    return json(res, 200, { ok: true, recommendations, source: (Array.isArray(llmfitRecs) && llmfitRecs.length) ? "llmfit" : "edge-gallery" });
   }
 
   // GET /api/hardware-specs
@@ -11660,7 +11875,18 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!body) return;
     console.log("  [api] Restart backend request:", body);
     const newSettings = {};
-    if (body.model)    newSettings.model    = body.backend_type === "openvino-npu" ? String(body.model) : path.join(MODELS, body.model);
+    if (body.model) {
+      if (body.backend_type === "openvino-npu") {
+        newSettings.model = String(body.model);
+      } else {
+        const safeModelName = path.basename(String(body.model));
+        const candidateModelPath = path.join(MODELS, safeModelName);
+        if (!safeModelName || safeModelName === "." || safeModelName === ".." || !pathInside(candidateModelPath, MODELS)) {
+          return json(res, 400, { ok: false, error: "Geçersiz görsel model adı." });
+        }
+        newSettings.model = candidateModelPath;
+      }
+    }
     if (body.steps)    newSettings.steps    = parseInt(body.steps);
     if (body.cfgScale) newSettings.cfgScale = parseFloat(body.cfgScale);
     if (body.sampler)  newSettings.sampler  = normalizeSdSampler(body.sampler);
@@ -11711,6 +11937,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         return json(res, 200, { ok: true, message: "OpenVINO NPU backend starting...", settings: currentSettings, port: PORT_BACKEND });
       }
       if (newSettings.backendType === "apple-npu") {
+        const coremlPython = getCoreMLPythonPath();
+        if (!coremlPython) {
+          return json(res, 503, { ok: false, error: "Apple NPU (CoreML) için gerekli Python ortamı bulunamadı." });
+        }
         const backendPort = await findAvailableBackendPort();
         PORT_BACKEND = backendPort;
         newSettings.backendPort = backendPort;
@@ -11724,7 +11954,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           speed: "",
           model: path.basename(newSettings.model || targetModel),
           backendMode: "Apple NPU",
-          backendBinary: path.basename(getCoreMLPythonPath()),
+          backendBinary: path.basename(coremlPython),
           device: "",
         };
         startBackend(newSettings).catch((err) => {
@@ -11909,6 +12139,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/download-default-models" && req.method === "POST") {
     try {
       const body = await readJsonBody(req, res);
+      if (!body) return;
       const selected = Array.isArray(body?.models) ? body.models : (Array.isArray(body?.selectedModels) ? body.selectedModels : null);
       const result = startDefaultModelsDownload(selected);
       return json(res, 200, result);
@@ -11969,6 +12200,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // POST /api/cancel-queued-download
   if (req.url === "/api/cancel-queued-download" && req.method === "POST") {
     const body = await readJsonBody(req, res);
+    if (!body) return;
     const target = String(body?.id || body?.filename || "");
     if (!target) return json(res, 400, { ok: false, error: "id or filename required" });
     const idx = downloadQueue.findIndex(item => item.id === target || item.filename === target);
@@ -11993,8 +12225,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
 
   // GET /api/generation-progress
   if (req.url === "/api/generation-progress" && req.method === "GET") {
+    const totalSteps = Number(generationState.steps || generationState.totalSteps || 0);
+    const curStep = Number(generationState.step || 0);
+    const progress = totalSteps > 0 ? Math.min(100, Math.round((curStep / totalSteps) * 100)) : (generationState.decoding ? 98 : 0);
     return json(res, 200, {
       ...generationState,
+      totalSteps,
+      progress,
       backendMode: generationState.backendMode || currentSettings.backendMode || "",
       backendDevice: generationState.backendDevice || currentSettings.backendDevice || "",
     });
@@ -12032,62 +12269,73 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return;
   }
 
+  if (req.url.startsWith("/transcriptions/") && (req.method === "GET" || req.method === "HEAD")) {
+    const filename = path.basename(safeDecode(req.url.replace(/^\/transcriptions\//, "").split("?")[0] || ""));
+    const filePath = path.join(TRANSCRIPTIONS, filename);
+    if (!filename || !pathInside(filePath, TRANSCRIPTIONS) || !fs.existsSync(filePath)) {
+      return json(res, 404, { ok: false, error: "Transcription file not found" });
+    }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return json(res, 404, { ok: false, error: "Transcription file not found" });
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = ext === ".json" ? "application/json; charset=utf-8" : (MIME[ext] || "text/plain; charset=utf-8");
+    res.writeHead(200, { "Content-Type": contentType, "Content-Length": stat.size });
+    if (req.method === "HEAD") { res.end(); return; }
+    const stream = fs.createReadStream(filePath);
+    stream.on("error", () => { if (!res.writableEnded) res.end(); });
+    stream.pipe(res);
+    return;
+  }
+
   if (req.url.startsWith("/tts-outputs/") && req.method === "GET") {
     const filename = path.basename(safeDecode(req.url.replace(/^\/tts-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(TTS_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, TTS_OUTPUTS) || !fs.existsSync(filePath)) {
       return json(res, 404, { ok: false, error: "TTS output not found" });
     }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return json(res, 404, { ok: false, error: "TTS output not found" });
     const ext = path.extname(filePath).toLowerCase();
     if (ext === ".wav") ensureBrowserCompatibleTtsWav(filePath);
-    const stat = fs.statSync(filePath);
+    const statAfter = fs.statSync(filePath);
     const contentType = MIME[ext] || "application/octet-stream";
     const range = req.headers.range;
 
     if (range) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(range);
       if (!match) {
-        res.writeHead(416, {
-          "Content-Range": `bytes */${stat.size}`,
-          "Accept-Ranges": "bytes",
-        });
+        res.writeHead(416, { "Content-Range": `bytes */${statAfter.size}`, "Accept-Ranges": "bytes" });
         res.end();
         return;
       }
-
       let start = match[1] ? Number(match[1]) : 0;
-      let end = match[2] ? Number(match[2]) : stat.size - 1;
+      let end = match[2] ? Math.min(Number(match[2]), statAfter.size - 1) : statAfter.size - 1;
       if (!match[1] && match[2]) {
-        const suffixLength = Math.min(Number(match[2]) || 0, stat.size);
-        start = stat.size - suffixLength;
-        end = stat.size - 1;
+        const suffixLength = Math.min(Number(match[2]) || 0, statAfter.size);
+        start = statAfter.size - suffixLength;
+        end = statAfter.size - 1;
       }
-
-      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end >= stat.size || start > end) {
-        res.writeHead(416, {
-          "Content-Range": `bytes */${stat.size}`,
-          "Accept-Ranges": "bytes",
-        });
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= statAfter.size || start > end) {
+        res.writeHead(416, { "Content-Range": `bytes */${statAfter.size}`, "Accept-Ranges": "bytes" });
         res.end();
         return;
       }
-
       res.writeHead(206, {
         "Content-Type": contentType,
         "Content-Length": end - start + 1,
-        "Content-Range": `bytes ${start}-${end}/${stat.size}`,
+        "Content-Range": `bytes ${start}-${end}/${statAfter.size}`,
         "Accept-Ranges": "bytes",
       });
-      fs.createReadStream(filePath, { start, end }).pipe(res);
+      const stream = fs.createReadStream(filePath, { start, end });
+      stream.on("error", () => { if (!res.writableEnded) res.end(); });
+      stream.pipe(res);
       return;
     }
 
-    res.writeHead(200, {
-      "Content-Type": contentType,
-      "Content-Length": stat.size,
-      "Accept-Ranges": "bytes",
-    });
-    fs.createReadStream(filePath).pipe(res);
+    res.writeHead(200, { "Content-Type": contentType, "Content-Length": statAfter.size, "Accept-Ranges": "bytes" });
+    const stream = fs.createReadStream(filePath);
+    stream.on("error", () => { if (!res.writableEnded) res.end(); });
+    stream.pipe(res);
     return;
   }
 
@@ -12423,7 +12671,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         console.log(`  [api] Deleted OpenVINO model: ${openvinoModel.id}`);
         return json(res, 200, { ok: true, message: `Deleted ${openvinoModel.name}` });
       } else if (fs.existsSync(modelPath)) {
-        fs.unlinkSync(modelPath);
+        if (currentSettings.model && path.resolve(currentSettings.model) === path.resolve(modelPath)) {
+          await killBackend();
+        }
+        fs.rmSync(modelPath, { recursive: true, force: true });
         console.log(`  [api] Deleted model file: ${safeFilename}`);
         return json(res, 200, { ok: true, message: `Deleted ${safeFilename}` });
       } else if (fs.existsSync(path.join(VIDEO_MODELS, safeFilename))) {

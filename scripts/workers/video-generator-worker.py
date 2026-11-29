@@ -142,10 +142,12 @@ def run_animatediff(payload, out_path, rng_seed):
     progress("loading", 0, 0)
     t0 = time.time()
     verify_checkpoint_sha256(adapter_path, ANIMATEDIFF_ADAPTER_SHA256)
-    adapter = MotionAdapter.from_single_file(adapter_path, torch_dtype=torch.float16)
-    pipe = AnimateDiffPipeline.from_single_file(base_ckpt, motion_adapter=adapter, torch_dtype=torch.float16)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dtype = torch.float16 if device == "cuda" else torch.float32
+    adapter = MotionAdapter.from_single_file(adapter_path, torch_dtype=dtype)
+    pipe = AnimateDiffPipeline.from_single_file(base_ckpt, motion_adapter=adapter, torch_dtype=dtype)
     pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config, beta_schedule="linear")
-    pipe.to("cuda")
+    pipe.to(device)
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
         pipe.vae.enable_slicing()
     log(f"AnimateDiff pipeline loaded in {time.time() - t0:.1f}s")

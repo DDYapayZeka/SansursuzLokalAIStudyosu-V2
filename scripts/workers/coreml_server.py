@@ -151,7 +151,6 @@ class CoreMLServerState:
         SDP = StableDiffusionXLPipeline if 'xl' in self.model_version else StableDiffusionPipeline
         pytorch_pipe = SDP.from_pretrained(
             self.model_version,
-            use_auth_token=True,
         )
 
         compute_unit = os.environ.get("COREML_COMPUTE_UNIT", "CPU_AND_NE")
@@ -205,7 +204,7 @@ def make_handler(state: CoreMLServerState):
             json_response(self, 404, {"ok": False, "error": "Unknown endpoint"})
 
         def do_POST(self):
-            if self.path != "/v1/images/generations":
+            if self.path not in ("/v1/images/generations", "/sdapi/v1/txt2img"):
                 json_response(self, 404, {"ok": False, "error": "Unknown endpoint"})
                 return
 
@@ -264,8 +263,10 @@ def make_handler(state: CoreMLServerState):
                 encoded = base64.b64encode(buffered.getvalue()).decode("ascii")
 
                 print("[coreml-npu] decoding complete", flush=True)
+                print("generate_image completed", flush=True)
                 json_response(self, 200, {
                     "created": int(time.time()),
+                    "images": [encoded],
                     "data": [{
                         "b64_json": encoded,
                         "seed": seed,

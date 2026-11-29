@@ -97,7 +97,8 @@ function normalizeTurkishText(text) {
     "mb": "megabayt"
   };
   for (const [k, v] of Object.entries(abbrevs)) {
-    s = s.replace(new RegExp(`\\b${k}`, "gi"), v);
+    const pattern = k.endsWith("\\.") ? `\\b${k}` : `\\b${k}\\b`;
+    s = s.replace(new RegExp(pattern, "gi"), v);
   }
 
   // Ordinal numbers (1., 2., 3.)
@@ -112,7 +113,7 @@ function normalizeTurkishText(text) {
 function turkishTextToIpa(rawText) {
   const norm = normalizeTurkishText(rawText);
   let ipa = "";
-  const lower = norm.toLowerCase();
+  const lower = norm.toLocaleLowerCase("tr-TR");
   const frontVowels = "eiöü";
 
   for (let i = 0; i < lower.length; i++) {
@@ -204,7 +205,7 @@ async function main() {
   }
 
   await fs.mkdir(path.dirname(payload.output), { recursive: true });
-  audio.save(payload.output);
+  await Promise.resolve(audio.save(payload.output));
   process.stdout.write(JSON.stringify({
     ok: true,
     output: payload.output,

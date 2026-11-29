@@ -62,7 +62,8 @@ function parseRss(xml) {
     const title = stripTags(block.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
     const rssLink = decode(block.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1]);
     const atomLink = decode(block.match(/<link[^>]+href\s*=\s*["']([^"']+)["']/i)?.[1]);
-    const url = safeUrl(rssLink || atomLink);
+    let url = '';
+    try { url = safeUrl(rssLink || atomLink); } catch { url = ''; }
     const description = stripTags(block.match(/<(description|summary|content)[^>]*>([\s\S]*?)<\/\1>/i)?.[2]).slice(0, 600);
     const pubDate = stripTags(block.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i)?.[2]);
     items.push({ title, url, description, pubDate });
@@ -105,8 +106,8 @@ function parseVtt(raw, input = {}) {
 }
 
 async function underRoot(target, root) {
-  const file = path.resolve(target);
   const base = path.resolve(root);
+  const file = path.isAbsolute(String(target || '')) ? path.resolve(target) : path.resolve(base, String(target || ''));
   const canonical = async (p) => {
     let cur = path.resolve(p);
     for (;;) {
@@ -118,7 +119,7 @@ async function underRoot(target, root) {
   };
   const [resolvedFile, resolvedBase] = await Promise.all([canonical(file), canonical(base)]);
   if (resolvedFile !== resolvedBase && !resolvedFile.startsWith(resolvedBase + path.sep)) throw new Error(`Dosya yalnızca ${base} altında olabilir.`);
-  return file;
+  return resolvedFile;
 }
 
 async function fetchText(url, opts = {}) {
