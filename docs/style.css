@@ -1590,3 +1590,27 @@ dialog.fs::backdrop,dialog.spot::backdrop{background:rgba(0,0,0,.42)!important;-
 .fsGrip:hover span{opacity:.85}
 dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 @media (max-width:640px){dialog.fs,dialog.spot{max-width:none!important;border-radius:14px 14px 0 0!important;height:min(88dvh,calc(var(--vvh,100dvh) - 32px))!important}}
+
+/* ================= negronshow.blogspot.com ile birebir: arama hapı, slayt, bildirim şeridi ================= */
+/* Arama hapı: 420x36, 14px köşe, cam zemin, 12px "Bul…" yazısı, 9px Ctrl K (Blogger .head-search-pill) */
+@media (min-width:800px){body:not(.in-nb) .headSearchWrap{width:min(440px,calc(100vw - 440px));padding:0 10px;box-sizing:border-box}}
+.headSearchPill{height:36px;padding:0 14px;gap:10px;border-radius:14px;background:rgba(30,32,42,.65);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 16px rgba(0,0,0,.25);color:#989b9f;font-size:12px;transition:all .2s cubic-bezier(.16,1,.3,1)}
+.headSearchPill svg{width:15px;height:15px;stroke-width:2;flex:none}
+.headSearchPill:hover,.headSearchPill:focus-visible{border-color:rgba(96,205,255,.5);box-shadow:0 6px 20px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.22);color:#989b9f}
+.headSearchPill:hover svg,.headSearchPill:hover .headSearchKbd{color:var(--ac)}
+.headSearchTxt{font-size:12px;color:#989b9f}
+.headSearchKbd{display:inline-flex;align-items:center;padding:2px 7px;border-radius:5px;font-size:9px;line-height:1.3;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:#989b9f;flex:none;transition:color .2s}
+:root[data-theme="light"] .headSearchPill{background:rgba(255,255,255,.7);border-color:rgba(0,0,0,.08);box-shadow:0 4px 14px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.9);color:#5f6368}
+:root[data-theme="light"] .headSearchKbd{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.07);color:#64748b}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme]) .headSearchPill{background:rgba(255,255,255,.7);border-color:rgba(0,0,0,.08);box-shadow:0 4px 14px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.9);color:#5f6368}
+  :root:not([data-theme]) .headSearchKbd{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.07);color:#64748b}
+}
+/* Slayt: bağlantı düğmesi 28px cam kare (Blogger / Saved), göstergeler altta 10px, 8px arayla */
+.sldW{margin-bottom:26px}
+.sldTitleWrap .sldL{width:28px;height:28px;border-radius:12px;background:rgba(28,30,38,.78);border:1px solid rgba(255,255,255,.14);box-shadow:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background-color .2s ease,border-color .2s ease}
+.sldTitleWrap .sldL:hover{background:#333333;border-color:var(--ac);opacity:1}
+.sldTitleWrap .sldL::after{width:14px;height:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.0601 10.9399C15.3101 13.1899 15.3101 16.8299 13.0601 19.0699C10.8101 21.3099 7.17009 21.3199 4.93009 19.0699C2.69009 16.8199 2.68009 13.1799 4.93009 10.9399'/%3E%3Cpath d='M10.59 13.4099C8.24996 11.0699 8.24996 7.26988 10.59 4.91988C12.93 2.56988 16.73 2.57988 19.08 4.91988C21.43 7.25988 21.42 11.0599 19.08 13.4099'/%3E%3C/svg%3E") center/contain no-repeat}
+.sldW .car-nav{bottom:10px;gap:8px;height:14px}
+/* Bildirim şeridi: Blogger .ntfC gibi 48px yükseklik, 14px köşe, slayta 22px */
+.ntfBar{padding:6px 8px;border-radius:14px;margin-bottom:22px}
