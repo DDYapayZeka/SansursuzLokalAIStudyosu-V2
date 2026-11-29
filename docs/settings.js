@@ -1,5 +1,6 @@
 /* Class: Ayarlar paneli + Kurulum sihirbazı + yapay zekâ motoru (tarayıcı / yerel sunucu / OpenAI uyumlu API).
    Eski stüdyodaki ayarların Class'a uyarlanmış hâli. Her şey yalnızca bu tarayıcıda saklanır. */
+import { classStorage } from './storage.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-') || n === 'list') e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
 const A = () => window.defterApp;
@@ -157,6 +158,15 @@ function openSettings(section) {
   navigator.storage?.estimate?.().then((e) => { est.textContent = e ? `${((e.usage || 0) / 1e6).toFixed(1)} MB kullanılıyor · kota ≈ ${((e.quota || 0) / 1e9).toFixed(1)} GB` : 'Bilinmiyor'; }).catch(() => (est.textContent = 'Bilinmiyor'));
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
   const dataMsg = el('small', { className: 'stMsg' });
+  const storeInfo = el('small', { className: 'stMsg', textContent: 'Kontrol ediliyor…' });
+  const refreshStore = async () => {
+    const s = await classStorage.status().catch(() => ({ mode: 'none' }));
+    storeInfo.textContent = s.mode === 'folder' ? `Seçili klasör: ${s.name} · yazma izni: ${s.permission || 'bilinmiyor'}${s.persistent ? ' · tarayıcı kalıcı' : ''}`
+      : s.mode === 'opfs' ? 'Tarayıcı depolaması (OPFS)' + (s.persistent ? ' · kalıcı' : '')
+        : 'Depolama alanı seçilmedi; veriler tarayıcıda tutuluyor.';
+  };
+  refreshStore();
+  const writeBackup = async () => classStorage.write(classStorage.BACKUP_NAME, JSON.stringify(await A().exportAll()));
   file.onchange = async () => { const f = file.files[0]; if (!f) return; try { const n = await A().importAll(JSON.parse(await f.text())); dataMsg.textContent = `${n} kayıt geri yüklendi.`; } catch (e) { dataMsg.textContent = 'Yüklenemedi: ' + e.message; } file.value = ''; };
   const scr = () => `${innerWidth}×${innerHeight} · DPR ${devicePixelRatio} · ${innerWidth > innerHeight ? 'yatay' : 'dikey'} · ${matchMedia('(pointer:coarse)').matches ? 'dokunmatik' : 'fare'}${navigator.getGamepads && [...navigator.getGamepads()].some(Boolean) ? ' · oyun kolu bağlı' : ''}`;
   const diag = el('pre', { className: 'cite stDiag', textContent: A().diagnose() });
@@ -182,8 +192,18 @@ function openSettings(section) {
       sw('Enter ile gönder', C.enterSend, (on) => { C.enterSend = on; A().saveCfg(); }, 'Kapalıyken Ctrl+Enter gönderir, Enter yeni satır açar')),
     card('data', ICO.data, 'Veri ve yedek',
       row('Depolama', est),
+      row('Kalıcı alan', storeInfo),
       el('div', { className: 'stBtns' },
-        btn('Kalıcı depolama iste', async () => { const ok = await navigator.storage?.persist?.(); dataMsg.textContent = ok ? 'Tarayıcı verileri kalıcı tutacak.' : 'Tarayıcı izin vermedi (uygulamayı kurmak yardımcı olur).'; }),
+        ...(typeof globalThis.showDirectoryPicker === 'function' ? [
+          btn('Klasör seç…', async () => { try { const s = await classStorage.pickFolder(); await writeBackup(); dataMsg.textContent = `${s.name} kalıcı alan oldu; yedek klasöre yazıldı.`; await refreshStore(); } catch (e) { dataMsg.textContent = 'Klasör seçilemedi: ' + (e?.message || e); } }),
+          btn('Klasörü kaldır', async () => { await classStorage.clear(); dataMsg.textContent = 'Klasör bağlantısı kaldırıldı; veriler tarayıcıda kaldı.'; await refreshStore(); }),
+        ] : []),
+        ...(navigator.storage?.getDirectory ? [
+          btn('OPFS kullan', async () => { try { await classStorage.useOpfs(); await writeBackup(); dataMsg.textContent = 'Tarayıcı depolaması seçildi; yedek yazıldı.'; await refreshStore(); } catch (e) { dataMsg.textContent = 'OPFS kullanılamadı: ' + (e?.message || e); } }),
+        ] : []),
+        btn('Kalıcı depolama iste', async () => { const ok = await classStorage.requestPersistent(); dataMsg.textContent = ok ? 'Tarayıcı verileri kalıcı tutacak.' : 'Tarayıcı izin vermedi (uygulamayı kurmak yardımcı olur).'; }),
+        btn('Klasöre yedekle', async () => { try { const r = await writeBackup(); dataMsg.textContent = `Yedek yazıldı: ${r.name} (${r.mode}).`; } catch (e) { dataMsg.textContent = 'Yazılamadı: ' + (e?.message || e); } }),
+        btn('Klasörden yedeği yükle', async () => { try { const n = await A().importAll(JSON.parse(await classStorage.read(classStorage.BACKUP_NAME))); dataMsg.textContent = `${n} kayıt geri yüklendi.`; } catch (e) { dataMsg.textContent = 'Okunamadı: ' + (e?.message || e); } }),
         btn('Yedeği indir (.json)', async () => { const o = await A().exportAll(); const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })), download: `class-yedek-${new Date().toISOString().slice(0, 10)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); dataMsg.textContent = 'Yedek indirildi.'; }),
         btn('Yedeği yükle', () => file.click()), file,
         btn('Tüm verileri sil', async () => {

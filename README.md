@@ -14,8 +14,9 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
 - Yerel Class sunucusu varsa görsel üretimi, ses/video dönüştürme, yazıya dökme ve web araması ek araçlarla genişler; yoksa tarayıcıdaki çevrimdışı araçlar devreye girer.
 - Model olarak cihazda wllama/WASM, yerel sunucu ya da OpenAI uyumlu API kullanılabilir. Model yoksa çoğu ajan yine çalışır.
 - Mobil cihazlarda varsayılan olarak Qwen2.5 1.5B, 2048 bağlam, 420 token ve CPU modu seçilir; WebGPU kapalı başlar.
-- Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar yazılı komutlarla tetiklenir (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). Aynı anda yalnızca tek işlem çalışır; komut/stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; bekleme göstergesi olarak mesaj başlığında küçük dairesel spinner ve saniye sayacı döner, yazının üstüne binmez. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
+- Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar düz yazıyla tetiklenir (`görsel üret`, `özet çıkar`, `seslendir`, `web’de ara`, `dosya dönüştür`). `/` komut kutusu kaldırıldı; yazdığın cümle ilgili ajana yönlenir. Aynı anda yalnızca tek işlem çalışır; stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; bekleme göstergesi olarak mesaj başlığında küçük dairesel spinner ve saniye sayacı döner, yazının üstüne binmez. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
 - iOS/Android dâhil tüm platformlarda sanal klavye, güvenli alan (safe-area), 16 px giriş yazısı ve 44 px dokunma hedefleri desteklenir. Eski tarayıcılarda `<dialog>` için yedek, IndexedDB hatalarında anlaşılır uyarı vardır.
+- Ayarlar > Veri: Chrome/Edge (Windows, Linux, Android) üzerinde bir klasör seçip onu kalıcı depolama alanı yapabilirsin; seçilen klasöre `class-yedek.json` yazılır ve oradan geri yüklenir. iOS Safari/Firefox'ta keyfi klasör seçimi yoktur, OPFS yedeği kullanılır.
 
 ## Hızlı başlangıç
 
@@ -62,7 +63,7 @@ Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde
 
 ### NotebookLM Toolkit (yerel sunucu)
 
-`notebooklm-toolkit` akışı Class ajanlarına taşındı. Kurulum için yerel sunucuyu başlat (`linux.sh` / `mac.sh` / `windows.bat`), ardından `pip install notebooklm-py yt-dlp` ve `notebooklm login` çalıştır. Sohbete şunları yazman yeterli; `/nlm ...` ile de zorla çalıştırabilirsin:
+`notebooklm-toolkit` akışı Class ajanlarına taşındı. Kurulum için yerel sunucuyu başlat (`linux.sh` / `mac.sh` / `windows.bat`), ardından `pip install notebooklm-py yt-dlp` ve `notebooklm login` çalıştır. Sohbete şunları yazman yeterli; ayrıca komut gerekmez:
 
 | Yazdığın şey | Yapılan iş |
 | :--- | :--- |
@@ -179,7 +180,7 @@ Testler dönüşüm araçlarını, denetim zincirini, adapter tespitini, görsel
 
 ## Blogger ve başka bir siteye taşıma
 
-Uygulama `docs/` altında bağımsız ESM modüllerinden oluşur; sunucu mantığı opsiyoneldir. Blogger’a taşırken `docs/` klasörü statik olarak yayınlanır, tema şablonuna tek bir kapsayıcı (`<div id="class-root">`) ve `app.js` girişi konur. Veri katmanı IndexedDB, dil metinleri arayüzde Türkçe ve komutlar düz metin olduğu için çeviri `/komutlar` ve `CFG.sys` üzerinden yapılabilir; sunucu uçları (`/api/llm/*`, stüdyo uçları) yalnızca yerel kurulumda gerekir, bulunmadığında tarayıcı içi yedekler çalışır. Bu nedenle özellikleri Blogger sayfasına eklemek için yeniden yazmak yerine modülleri kopyalayıp kök seçicisini değiştirmek yeterlidir.
+Uygulama `docs/` altında bağımsız ESM modüllerinden oluşur; sunucu mantığı opsiyoneldir. Blogger’a taşırken `docs/` klasörü statik olarak yayınlanır, tema şablonuna tek bir kapsayıcı (`<div id="class-root">`) ve `app.js` girişi konur. Veri katmanı IndexedDB, dil metinleri arayüzde Türkçe ve ajan tetikleyicileri düz metin olduğu için çeviri eklenti tetikleyicileri ve `CFG.sys` üzerinden yapılabilir; sunucu uçları (`/api/llm/*`, stüdyo uçları) yalnızca yerel kurulumda gerekir, bulunmadığında tarayıcı içi yedekler çalışır. Bu nedenle özellikleri Blogger sayfasına eklemek için yeniden yazmak yerine modülleri kopyalayıp kök seçicisini değiştirmek yeterlidir.
 
 ## Upstream ile ilişki
 

@@ -96,7 +96,7 @@ async function boot() {
     running = true;
     try {
       return await bridge.chatTask({
-        cmd: options.text ? `/ajan ${match.name}: ${options.text.slice(0, 120)}` : '',
+        cmd: options.text ? `${match.name}: ${options.text.slice(0, 120)}` : '',
         via: 'Ajan',
         label: `${match.name} çalışıyor…`,
         signal: ctl.signal,

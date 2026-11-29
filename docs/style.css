@@ -402,7 +402,7 @@ dialog.fs::backdrop{background:var(--bg)}
  .panel{padding-bottom:6px}
 }
 
-/* ---- Sohbet: XML'deki yorum sistemi (tepki, Yanıtla, alıntı, ekler, /komutlar) ---- */
+/* ---- Sohbet: XML'deki yorum sistemi (tepki, Yanıtla, alıntı, ekler) ---- */
 .msg{transition:background .3s}
 .msg.flash{background:color-mix(in srgb,var(--ac) 12%,transparent)!important;box-shadow:0 0 0 1px var(--ac);border-radius:var(--rt)}
 .msg .acts{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
@@ -439,30 +439,7 @@ dialog.fs::backdrop{background:var(--bg)}
 .attRm:hover,.attRm:focus-visible{background:rgba(239,68,68,.16);color:#f87171}
 .panel.chat.dropOn{outline:2px dashed var(--ac);outline-offset:-6px}
 .composer{position:relative}
-.cmdPop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:70;max-height:min(320px,46vh);overflow:auto;padding:6px;background:var(--p);border:1px solid var(--line);border-radius:12px;border-top-left-radius:5px;box-shadow:0 12px 32px rgba(0,0,0,.4)}
-.cmdPop[hidden]{display:none}
-.cmdOpt{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:6px 10px;border:0;border-radius:12px;background:none;color:var(--tx);text-align:left;cursor:pointer;font:inherit}
-.cmdOpt:hover,.cmdOpt.on{background:var(--btnh)}
-.cmdOpt code{font:600 13px/1 ui-monospace,monospace;color:var(--ac);min-width:72px;background:none;padding:0}
-.cmdHint{font-size:13px;color:var(--mu);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmdIc,.cmdOrb{display:inline-flex;align-items:center;justify-content:center;flex:none}
-.cmdIc{width:30px;height:30px;border-radius:12px;background:var(--btn)}.cmdIc svg{width:16px;height:16px}
-.cmdNone{padding:10px;color:var(--mu);font-size:13px}
-.cmdBar{display:flex;align-items:center;gap:10px;margin-top:10px;min-width:0}
-.cmdToggle{flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:12px;background:var(--btn);border:1px solid var(--line);color:var(--tx);font:600 12px/1 inherit;cursor:pointer}
-.cmdToggle:hover{background:var(--btnh)}.cmdS{font-weight:800;color:var(--ac)}
-.cmdBar:not(.collapsed) .cmdToggle{border-color:var(--ac)}
-.cmdBar.collapsed .cmdTrack{display:none}
-.cmdTrack{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px}
-.cmdTrack::-webkit-scrollbar{display:none}
-.cmdTile{flex:0 0 auto;min-width:50px;max-width:66px;display:inline-flex;flex-direction:column;align-items:center;gap:4px;padding:2px;border:0;background:none;color:inherit;cursor:pointer;scroll-snap-align:start;transition:transform .14s}
-.cmdTile:hover{transform:translateY(-1px)}
-.cmdOrb{width:38px;height:38px;border-radius:12px;background:var(--btn);color:var(--tx);transition:background .16s,color .16s}
-.cmdOrb svg{width:17px;height:17px}
-.cmdTile:hover .cmdOrb,.cmdTile:focus-visible .cmdOrb{background:var(--btnh);color:var(--ac)}
-.cmdTile:focus-visible{outline:none}.cmdTile:focus-visible .cmdOrb{outline:2px solid var(--ac);outline-offset:1px}
-.cmdLbl{font-size:11.5px;font-weight:500;opacity:.9;white-space:nowrap}
-@media (prefers-reduced-motion:reduce){.rxBtn,.cmdTile,.rxOpt,.msg{transition:none}}
+@media (prefers-reduced-motion:reduce){.rxBtn,.rxOpt,.msg{transition:none}}
 
 /* ---- Masaüstü ray: XML .navI (kapalı 75px yalnız ikon, açık 230px ikon + yazı; çekmece sol üst köşesi 5px) ---- */
 .rail{display:none}
@@ -639,11 +616,6 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .msgs .rxPill .rxCount{color:var(--ac)}
 .msgs .rxPop{left:0;bottom:calc(100% + 8px)}
 .msg.flash{border-radius:0!important}
-/* /komutlar satırı: kırpılmasın, sola dayalı kaysın */
-.cmdTrack{scroll-snap-type:none;scroll-padding-left:0;padding:2px 4px 2px 2px}
-.cmdBar{align-items:flex-start;gap:8px}
-.cmdToggle{height:34px;border-radius:12px;font-size:13px}
-.cmdOrb{border-radius:12px}
 @media (max-width:900px){body:has(#cols[data-tab=chat]:not([hidden])) .qeF{display:none}.chRail{width:40px}.chRail button{width:36px;height:36px}}
 /* yazma alanı: Blogger composer kartı */
 .composer{border-radius:var(--rp)!important;padding:8px 8px 8px 8px!important;gap:6px!important}
@@ -690,14 +662,14 @@ dialog.fs .fsBar b{display:inline-flex;align-items:center}dialog.fs .fsBar b+.ct
 dialog.ct .chSearch{flex-direction:row;align-items:center}
 /* ---- Tek tip düğmeler: "Tümü" düğmesiyle aynı boy (42px), köşe (10px), yazı ve üzerine gelme ---- */
 :root{--ctlH:42px}
-:root .pillBtn,:root .newPill,:root .pillAct,:root .btn:not(.sm):not(.back),:root .cmdToggle,:root .ctSend,:root .ctStep{min-height:var(--ctlH);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:var(--rb);font-size:14px;font-weight:600;line-height:1;white-space:nowrap}
+:root .pillBtn,:root .newPill,:root .pillAct,:root .btn:not(.sm):not(.back),:root .ctSend,:root .ctStep{min-height:var(--ctlH);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:var(--rb);font-size:14px;font-weight:600;line-height:1;white-space:nowrap}
 :root .newPill{background:var(--ac);color:var(--acfg);border:0}
 :root .pillAct{background:var(--btn);border:0}
 :root .btn:not(.primary):not(.sm){background:var(--btn)}
 :root .ctSend,:root .ctStep{border:0;background:var(--btn)}:root .ctStep.on{background:color-mix(in srgb,var(--ac) 18%,var(--btn));color:var(--ac)}
 :root .sendBtn,:root .composer .sendBtn{width:var(--ctlH);height:var(--ctlH);border-radius:var(--rb)}
-:root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.sm):hover,:root .cmdToggle:hover,:root .ctSend:hover,:root .ctStep:hover,:root .sendBtn:hover,:root .newPill:hover{transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
-:root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.primary):not(.sm):hover,:root .cmdToggle:hover,:root .ctSend:hover{background:var(--btnh)}
+:root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.sm):hover,:root .ctSend:hover,:root .ctStep:hover,:root .sendBtn:hover,:root .newPill:hover{transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
+:root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.primary):not(.sm):hover,:root .ctSend:hover{background:var(--btnh)}
 :root .pillAct svg,:root .newPill svg,:root .btn svg,:root .pillBtn svg{width:18px;height:18px}
 @media (max-width:900px){:root .pillAct{padding:0 12px;font-size:14px}}
 
@@ -712,15 +684,6 @@ dialog.ct .chSearch{flex-direction:row;align-items:center}
 :root #composer .sendBtn{margin-inline-start:auto;width:auto;min-width:0;height:var(--ctlH,42px);padding:0 18px;display:inline-flex;align-items:center;gap:10px;border-radius:var(--rb);border:1px solid var(--line);background:var(--p);color:var(--tx);font-size:15px;font-weight:500}
 :root #composer .sendBtn:hover{border-color:var(--ac);color:var(--ac);background:var(--p);filter:none}
 :root #composer .sendBtn svg{width:18px;height:18px}
-/* komutlar: kartın altında, kenarlıklı hap düğmeler (Blogger sohbeti gibi) */
-.cmdBar{margin-top:12px;align-items:center;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
-.cmdToggle,.cmdTile{height:var(--ctlH,42px);border:1px solid var(--line);border-radius:var(--rb);background:transparent;color:var(--tx);padding:0 14px 0 12px}
-.cmdToggle{font-size:14px;font-weight:700}.cmdToggle:hover{background:var(--btn)}
-.cmdTile{flex-direction:row;min-width:0;max-width:none;gap:8px;font-size:14px;font-weight:600}
-.cmdOrb{width:auto;height:auto;border-radius:0;background:none;color:var(--tx)}.cmdOrb svg{width:18px;height:18px}
-.cmdTile:hover,.cmdTile:focus-visible{border-color:var(--ac);color:var(--ac);transform:none;box-shadow:none}.cmdTile:hover .cmdOrb{background:none;color:var(--ac)}
-.cmdLbl{font-size:14px;font-weight:600;opacity:1}
-.cmdTrack{gap:8px;align-items:center}
 
 /* ---- İletişim: ekran görüntüsüyle birebir (Blogger İletişim sohbeti) ---- */
 dialog.ct{--ctC:rgba(127,127,127,.28)}
@@ -838,13 +801,13 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
  #panelChat .chBody{min-height:calc(var(--vvh,100dvh) - 210px)}#panelChat .msgs{overflow:visible}
  #panelChat .composer{position:sticky;bottom:0;z-index:3}
  #panelChat .disc,#panelChat #ctxInfo:empty{display:none}
- .cmdBar{margin-top:6px}
+
  .qeF{bottom:calc(56px + env(safe-area-inset-bottom,0px))!important}
  .ntfBar{margin-bottom:8px}.chipsRow{margin-bottom:8px}
 }
 @media (min-width:901px) and (max-height:600px){.cols{overflow-y:auto}.cols>.panel{min-height:calc(var(--vvh,100dvh) - 76px)}}
 /* --- tablet dikey: içerik çok yayılmasın --- */
-@media (min-width:600px) and (max-width:900px){.chBody .msgs,.composer,.cmdBar{max-width:760px}#panelChat{align-items:center}#panelChat>*{width:100%;max-width:760px;margin-inline:auto}}
+@media (min-width:600px) and (max-width:900px){.chBody .msgs,.composer{max-width:760px}#panelChat{align-items:center}#panelChat>*{width:100%;max-width:760px;margin-inline:auto}}
 
 /* --- Yukarı / aşağı düğmesi (Blogger .tTb ile birebir) --- */
 .tTb{--progress:0;position:fixed;bottom:24px;inset-inline-end:20px;z-index:34;display:flex;padding:0;border:0;background:none;border-radius:50%;color:var(--tx);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:fsIn .3s both;transition:opacity .25s ease,transform .25s ease,visibility .25s}
@@ -1029,8 +992,7 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .vwNote{padding:4px 2px;line-height:1.6;max-width:760px;margin:0 auto}
 #panelSources .row.two:has(#addNote[hidden]){display:flex}#panelSources .row.two:has(#addNote[hidden]) #addFile{flex:1;justify-content:center}
 @media (prefers-reduced-motion:reduce){.qeF{transition:none}}
-/* sohbet kutusu en altta: komutlar ve durum satırı onun üstünde */
-#panelChat .cmdBar{margin:6px 0 10px}
+/* sohbet kutusu en altta: durum satırı onun üstünde */
 #panelChat #ctxInfo{margin:0 6px 6px;font-size:12.5px}#panelChat #ctxInfo:empty{display:none}
 #panelStudio{overflow-y:auto;overscroll-behavior:contain}
 @media (min-width:901px){body:has(#cols:not([hidden])) #panelStudio{padding-bottom:112px}}
@@ -1360,20 +1322,6 @@ body{top:0!important}
 #hubSheet .hsSrcNotes{display:flex;flex-direction:column}
 #hubSheet #panelNotes.inSheet{display:flex!important;flex-direction:column;position:static;transform:none;visibility:visible;width:auto;min-height:0;overflow:visible;margin:18px 0 0;padding:14px 0 0;background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
 
-/* /Komutlar: üstteki Geçmiş / Tümü / Tepkiler çipleriyle aynı görünüm (boy, çerçeve, yazı, simge) */
-:root #cmdBar{gap:6px;align-items:center}
-:root #cmdBar .cmdTrack{gap:6px;align-items:center;padding:2px}
-:root #cmdBar .cmdToggle,:root #cmdBar .cmdTile{flex:none;box-sizing:border-box;height:34px;min-height:34px;min-width:0;max-width:none;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;padding:0 12px 0 10px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--mu);font:inherit;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transform:none;box-shadow:none;transition:color .15s,background .15s,border-color .15s}
-:root #cmdBar .cmdToggle:hover,:root #cmdBar .cmdToggle:focus-visible,:root #cmdBar .cmdTile:hover,:root #cmdBar .cmdTile:focus-visible{color:var(--tx);background:var(--btn);border-color:var(--line);transform:none;box-shadow:none}
-:root #cmdBar .cmdToggle:focus-visible,:root #cmdBar .cmdTile:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
-:root #cmdBar .cmdToggle svg,:root #cmdBar .cmdOrb svg{width:16px;height:16px}
-:root #cmdBar .cmdOrb,:root #cmdBar .cmdTile:hover .cmdOrb,:root #cmdBar .cmdTile:focus-visible .cmdOrb{width:auto;height:auto;border-radius:0;background:none;color:inherit;outline:0}
-:root #cmdBar .cmdLbl{font-size:inherit;font-weight:inherit;opacity:1}
-:root #cmdBar .cmdS{min-width:18px;height:18px;margin-left:2px;padding:0 4px;border-radius:12px;background:var(--btnh);color:var(--tx);font-size:10px;font-weight:600;line-height:18px;text-align:center}
-:root #cmdBar:not(.collapsed) .cmdToggle{color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);border-color:var(--ac)}
-.cmdSep{flex:none;width:1px;height:20px;margin:0 2px;background:var(--line)}
-#cmdBar.collapsed .cmdSep{display:none}
-@media (max-width:900px){:root #cmdBar .cmdToggle,:root #cmdBar .cmdTile{padding:0 11px 0 9px;font-size:12.5px}}
 
 /* ---------- Stüdyo sonuçları sohbette: web sonuçları ve dosya listesi (app.js webNode / filesNode) ---------- */
 .webMsg,.filesMsg{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -1431,7 +1379,5 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
   .hubSheet,.cSheet{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
   dialog.dlgFallback{bottom:env(safe-area-inset-bottom)}
 }
-:root #filterBtn,:root #chRail button[data-f="all"],:root #cmdBar .cmdToggle,:root #cmdBar .cmdTile{border:0}
+:root #filterBtn,:root #chRail button[data-f="all"]{border:0}
 :root #chRail button[data-f="all"].on{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}
-:root #cmdBar:not(.collapsed) .cmdToggle{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}
-:root #cmdBar .cmdToggle:hover,:root #cmdBar .cmdToggle:focus-visible,:root #cmdBar .cmdTile:hover,:root #cmdBar .cmdTile:focus-visible{border:0;background:var(--btn)}

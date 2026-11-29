@@ -37,16 +37,17 @@ export function createAgents(options = {}) {
   const score = (manifest, text, files = []) => {
     const t = normalizeText(text);
     const triggers = manifest.triggers || {};
-    let points = 0;
-    for (const phrase of triggers.any || []) if (t.includes(normalizeText(phrase))) points += Math.max(6, normalizeText(phrase).length);
-    for (const rx of triggers.rx || []) if (new RegExp(rx.source, rx.flags.includes('i') ? rx.flags : rx.flags + 'i').test(String(text))) points += 10;
+    let textPoints = 0;
+    for (const phrase of triggers.any || []) if (t.includes(normalizeText(phrase))) textPoints += Math.max(6, normalizeText(phrase).length);
+    for (const rx of triggers.rx || []) if (new RegExp(rx.source, rx.flags.includes('i') ? rx.flags : rx.flags + 'i').test(String(text))) textPoints += 10;
     if (triggers.files) {
       if (!files.length) return 0;
+      if ((triggers.any?.length || triggers.rx?.length) && !textPoints) return 0;
       const allowed = triggers.files;
       if (!allowed.includes('*') && !files.some((f) => allowed.includes(extOf(f.name || f.file?.name)))) return 0;
-      points += 12;
+      return textPoints + 12;
     }
-    return points;
+    return textPoints;
   };
 
   const match = (text, { files = [] } = {}) => {

@@ -419,7 +419,7 @@ function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.
 function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
-  if (!chat.length) box.append(el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yukarıdaki Araçlar’la (Sesli özet, Özet, Quiz…) özet ve çalışma rehberi çıkar.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da sağdaki Stüdyo düğmeleriyle özet ve çalışma rehberi çıkar.') + '</p><p class="small">Düz sohbet varsayılan; araçlar yazılı komutlarla çalışır: <b>/ciz</b>, <b>/seslendir</b>, <b>/dok</b>, <b>/ara</b>, <b>/ajan</b>. Aynı anda tek işlem; Durdur her şeyi keser.</p>' }));
+  if (!chat.length) box.append(el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yukarıdaki Araçlar’la (Sesli özet, Özet, Quiz…) özet ve çalışma rehberi çıkar.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da sağdaki Stüdyo düğmeleriyle özet ve çalışma rehberi çıkar.') + '</p><p class="small">Araçları düz yazıyla iste: <b>kaynaklardan özet çıkar</b>, <b>bir görsel üret</b>, <b>quiz hazırla</b>, <b>web’de ara</b>, <b>youtube transkript indir</b>. Komut kutusu yok; yazdığın cümle ilgili ajana gider. Aynı anda tek işlem; Durdur her şeyi keser.</p>' }));
   chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
@@ -648,7 +648,7 @@ async function openHist() {
 async function persistChat() { try { if (nb) { await DB.set('chat:' + nb.id, chat.filter((m) => !m.live).slice(-60)); await touchNb(); } } catch (e) { console.warn('Sohbet kaydedilemedi:', e); toast('Sohbet cihaza kaydedilemedi; depolama dolu ya da kısıtlı olabilir.'); } }
 
 /* ---------------- Stüdyo işleri sohbette ----------------
-   Araçlar, Stüdyo panelleri ve /komutlar aynı yoldan geçer: (varsa) komut balonu → canlı ilerleme → sonuç.
+   Araçlar, Stüdyo panelleri ve yazılan emirler aynı yoldan geçer: (varsa) emir balonu → canlı ilerleme → sonuç.
    Sonuç görsel / ses / video (adres ya da dosya), web sonuçları, dosya listesi ya da metin olabilir. */
 const blobUrls = new WeakMap();
 function withBlob(m) {
@@ -897,12 +897,11 @@ $('#composer').onsubmit = async (e) => {
   e.preventDefault();
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   const t = q.value.trim();
-  if (t.startsWith('/') && runSlash(t)) return;
   if ((!t && !pending.length) || busy) return;
-  if (t && !pending.length && !replyTo && naturalCmd(t)) return;
+  if (t && naturalCmd(t)) return;
   if (t && needModel()) return;
   const atts = pending.map(({ name, size, sub, url }) => ({ name, size, sub: sub.split(' · ')[0], url: '' })); const files = pending; pending = []; renderPending();
-  const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto'; closeCmds();
+  const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto';
   for (const f of files) { if (f.url) URL.revokeObjectURL(f.url); if (f.ok) await ingestFiles([f.file]); }
   if (!t) { chat.push({ id: uid(), at: Date.now(), role: 'user', text: '', atts, ...(rq ? { reply: rq } : {}) }); renderChat(); persistChat(); toast(`${files.filter((f) => f.ok).length} dosya kaynak olarak eklendi.`); return; }
   await ask(t, { reply: rq, atts });
@@ -916,43 +915,7 @@ $('#chatFile').onchange = (e) => { const f = [...e.target.files]; e.target.value
   pc.addEventListener('drop', (e) => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); dn = 0; pc.classList.remove('dropOn'); addPending([...e.dataTransfer.files]); });
   q.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); addPending(f); } }); }
 
-/* ---------------- /komutlar (XML: BTT_CMD_CATALOG + .btt-cmd-slides-bar) ---------------- */
-const CI = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const CMDS = [
-  { cmd: '/ozet', label: 'özet', title: 'Özet', hint: 'Seçili kaynakların kısa özeti', svg: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', run: () => studio(STUDIO[0]) },
-  { cmd: '/fikir', label: 'fikirler', title: 'Ana fikirler', hint: 'Madde madde ana fikirler', svg: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>', run: () => studio(STUDIO[1]) },
-  { cmd: '/sss', label: 'sss', title: 'SSS', hint: 'Sık sorulan sorular ve cevapları', svg: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>', run: () => studio(STUDIO[2]) },
-  { cmd: '/rehber', label: 'rehber', title: 'Çalışma rehberi', hint: 'Kavramlar ve tekrar soruları', svg: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/>', run: () => studio(STUDIO[3]) },
-  { cmd: '/sesli', label: 'sesli', title: 'Sesli özet', hint: 'İki kişilik sesli özet', svg: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>', run: () => makeRich('podcast') },
-  { cmd: '/harita', label: 'harita', title: 'Zihin haritası', hint: 'Renkli zihin haritası', svg: '<circle cx="12" cy="12" r="2.5"/><circle cx="4.5" cy="6" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="4.5" cy="18" r="2"/><circle cx="19.5" cy="18" r="2"/><path d="M6.2 7.2l4 3.3M17.8 7.2l-4 3.3M6.2 16.8l4-3.3M17.8 16.8l-4-3.3"/>', run: () => makeRich('map') },
-  { cmd: '/gorsel', label: 'görsel', title: 'Görsel özet', hint: 'Bilgi grafiği', svg: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', run: () => makeRich('infographic') },
-  { cmd: '/kart', label: 'kartlar', title: 'Bilgi kartları', hint: 'Çevirmeli çalışma kartları', svg: '<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4h14v14h-4"/>', run: () => makeRich('cards') },
-  { cmd: '/quiz', label: 'quiz', title: 'Quiz', hint: 'Çoktan seçmeli test', svg: '<circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.7 2.7L16 9.5"/>', run: () => makeRich('quiz') },
-  /* Stüdyo komutları: iş Stüdyo'da yapılır, sonuç sohbete düşer (yerel sunucu gerekir) */
-  { cmd: '/ciz', label: 'çiz', title: 'Görsel çiz', hint: 'Görsel stüdyosu · /ciz istem (boşsa kaynaklardan)', arg: 'opt', ex: '/ciz gün batımında kağıttan bir kayık', svg: '<path d="m14.5 4.5 5 5L9 20H4v-5z"/><path d="m12.5 6.5 5 5"/>', run: (a, raw) => studioCmd('image', a, raw) },
-  { cmd: '/seslendir', label: 'seslendir', title: 'Seslendir', hint: 'Ses stüdyosu · metni ya da son cevabı seslendir', arg: 'opt', ex: '/seslendir Merhaba, hoş geldin', svg: '<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>', run: (a, raw) => studioCmd('tts', a, raw) },
-  { cmd: '/muzik', label: 'müzik', title: 'Müzik üret', hint: 'Müzik stüdyosu · /muzik istem', arg: 'need', ex: '/muzik yağmur sesli sakin piyano', svg: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', run: (a, raw) => studioCmd('music', a, raw) },
-  { cmd: '/video', label: 'video', title: 'Video üret', hint: 'Video stüdyosu · /video istem', arg: 'need', ex: '/video sakin gölde süzülen kağıt kayık', svg: '<rect x="2.5" y="5" width="15" height="14" rx="3"/><path d="M17.5 10l4-2.5v9l-4-2.5"/>', run: (a, raw) => studioCmd('video', a, raw) },
-  { cmd: '/dok', label: 'yazıya dök', title: 'Yazıya dök', hint: 'Yazıya dök stüdyosu · ses ya da videoyu metne çevir', svg: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>', run: (a, raw) => studioCmd('stt', a, raw) },
-  { cmd: '/ara', label: 'web ara', title: 'Web’de ara', hint: 'Web stüdyosu · /ara konu', arg: 'need', ex: '/ara Osmanlı’da matbaa', svg: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', run: (a, raw) => studioCmd('web', a, raw) },
-  { cmd: '/ekle', label: 'ekle', title: 'Dosya ekle', hint: 'Sohbete dosya ekle (kaynak olur)', svg: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/>', run: () => $('#chatFile').click() },
-  { cmd: '/not', label: 'not', title: 'Nota kaydet', hint: 'Son cevabı nota kaydet', svg: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h5"/>', run: () => { const i = chat.map((m) => m.role !== 'user' && !m.err && !m.live).lastIndexOf(true); if (i < 0) toast('Kaydedilecek cevap yok.'); else saveNote(chat[i].title || (chat[i - 1]?.text || 'Not').slice(0, 60), chat[i].text); } },
-  { cmd: '/yanitla', label: 'yanıtla', title: 'Son cevaba yanıt', hint: 'Son cevabı alıntılayarak yaz', svg: '<path d="M10 8 5 12.5l5 4.5"/><path d="M5 12.5h9a5 5 0 0 1 5 5V19"/>', run: () => { const m = [...chat].reverse().find((x) => x.role !== 'user' && !x.err && !x.live); if (m) startReply(m); else toast('Yanıtlanacak cevap yok.'); } },
-  { cmd: '/indir', label: 'indir', title: 'Sohbeti indir', hint: 'Sohbeti .md olarak indir', svg: '<path d="M12 3v12M7 10l5 5 5-5M5 19h14"/>', run: () => $('#expChat').click() },
-  { cmd: '/model', label: 'model', title: 'Model seç', hint: 'Model penceresini aç', svg: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', run: () => $('#modelDlg').showModal() },
-  { cmd: '/ajan', label: 'ajan', title: 'Ajan işi', hint: 'Yazılı komutla ajan çalıştır · /ajan görsel üret', arg: 'need', ex: '/ajan kaynaklardan quiz hazırla', svg: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M9 7V4h6v3M8 12h.01M16 12h.01M9 16h6"/>', run: (a) => { const route = window.defterAgents?.match?.(a, { files: pending }); if (!route) { toast('Bu iş için ajan bulunamadı. Örnek: /ajan kaynaklardan quiz hazırla'); return; } const files = pending; pending = []; renderPending(); const rq = replyTo; cancelReply(); ingestFiles(files); window.defterAgents.run(route, { text: a, files, reply: rq }); } },
-  { cmd: '/nlm', label: 'nlm', title: 'NotebookLM Toolkit', hint: 'YouTube/RSS/web/transkript/defter araçları · /nlm kanal tara', arg: 'need', ex: '/nlm playlist https://youtube.com/playlist?list=... içe aktar', svg: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h10M7 17h5"/>', run: (a) => nlmCmd(a) },
-  { cmd: '/temizle', label: 'temizle', title: 'Sohbeti temizle', hint: 'Bu defterin sohbetini sil', svg: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', run: () => $('#clearChat').click() },
-];
-const fold = (t) => t.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' }[c]));
-function runSlash(t) {
-  const [, head, rest] = t.match(/^(\S+)\s*([\s\S]*)$/); const c = CMDS.find((x) => x.cmd === fold(head)); if (!c) return false;
-  const arg = rest.trim();
-  if (c.arg === 'need' && !arg) { askArg(c); return true; }
-  q.value = ''; q.style.height = 'auto'; closeCmds(); c.run(arg, t.trim()); return true;
-}
-/* yanına bir şey yazılması gereken komut: yazı kutusuna konur, örnek gösterilir */
-function askArg(c) { q.value = c.cmd + ' '; closeCmds(); q.focus(); q.setSelectionRange(q.value.length, q.value.length); toast(`${c.title}: yanına ne istediğini yaz, ör. ${c.ex}`); }
+/* ---------------- Doğal dil ajanları ve stüdyo emirleri ---------------- */
 const plain = (t) => String(t || '').replace(/\[(\d+)\]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim();
 const lastAnswer = () => [...chat].reverse().find((m) => m.role !== 'user' && !m.err && !m.live && !m.via && m.kind !== 'slides' && !m.img && !m.audio && !m.video && m.text);
 /* sohbetten Stüdyo'ya emir: iş ilgili stüdyoda yapılır, komut ve sonuç sohbette görünür */
@@ -963,30 +926,30 @@ function studioCmd(kind, arg, raw) {
   if (kind === 'image') return go(async (set) => {
     let p = arg;
     if (!p) {
-      const on = enabledSources(); if (!on.length) throw new Error('Ne çizilsin? /ciz yanına istemi yaz ya da önce kaynak seç.');
+      const on = enabledSources(); if (!on.length) throw new Error('Ne çizilsin? “... görsel üret” diye yaz ya da önce kaynak seç.');
       await G.need('Görsel stüdyosu'); set('Kaynaklardan görsel istemi yazılıyor…');
       try { if (engine.kind === 'none' || engine.kind === 'demo') throw 0; p = await G.imagePrompt(on.map((s) => s.text.slice(0, 1500)).join('\n\n')); } catch { p = `clean editorial illustration about ${on.map((s) => s.title).join(', ').slice(0, 120)}`; }
     }
     return G.image({ prompt: p }, set);
   });
-  if (kind === 'tts') return go(async (set) => { let t = arg; if (!t) { const m = lastAnswer(); if (!m) throw new Error('Seslendirilecek metin yok: /seslendir yanına metni yaz.'); t = plain(m.text); } return G.speech({ text: t.slice(0, 4000) }, set); });
+  if (kind === 'tts') return go(async (set) => { let t = arg; if (!t) { const m = lastAnswer(); if (!m) throw new Error('Seslendirilecek metin yok: “seslendir: metin” ya da “son cevabı seslendir” yaz.'); t = plain(m.text); } return G.speech({ text: t.slice(0, 4000) }, set); });
   if (kind === 'music') return go((set) => G.music({ prompt: arg }, set));
   if (kind === 'video') return go((set) => G.video({ prompt: arg }, set));
   if (kind === 'web') return go(async (set) => G.webMsg(arg, await G.web(arg, set)));
   if (kind === 'stt') {
     const inp = el('input', { type: 'file', accept: 'audio/*,video/*' });
-    inp.onchange = () => { const f = inp.files[0]; if (!f) return; go(async (set) => { const t = await transcribe(f, { name: f.name, onPhase: set }); return { text: t ? `**Yazıya döküm · ${f.name}**\n\n${t}` : `${f.name}: konuşma bulunamadı.` }; }, `/dok ${f.name}`); };
+    inp.onchange = () => { const f = inp.files[0]; if (!f) return; go(async (set) => { const t = await transcribe(f, { name: f.name, onPhase: set }); return { text: t ? `**Yazıya döküm · ${f.name}**\n\n${t}` : `${f.name}: konuşma bulunamadı.` }; }, `yazıya dök: ${f.name}`); };
     inp.click();
   }
 }
-/* komut balonundan yeniden üret: /komut, açık emir ya da Araçlar adı */
+/* yeniden üret: yazılan cümleyi yeniden ajana yönlendir ya da Araçlar adını çalıştır */
 function redo(t) {
-  if (t.startsWith('/') && runSlash(t)) return; if (naturalCmd(t)) return;
+  if (naturalCmd(t)) return;
   const st = STUDIO.find((x) => x.label === t); if (st) return studio(st);
   const ty = Object.keys(TYPES).find((k) => TYPES[k].label === t); if (ty) return makeRich(ty);
   ask(t);
 }
-/* "/" olmadan yazılan açık emirler: "… çiz", "… resmini oluştur", "… seslendir", "… videosu üret", "… müziği üret", "web'de … ara" */
+/* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
 const NAT = [
   [/^(.{3,}?)\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?)\s+(?:çiz|oluştur|üret|yap)\s*[.!]*$/i, 'image'],
   [/^(.{3,}?)\s+çiz\s*[.!]*$/i, 'image'],
@@ -996,53 +959,23 @@ const NAT = [
   [/^seslendir\s*[:,-]\s*(.+)$/i, 'tts'],
   [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i, 'web'],
 ];
-const NLM_IDS = new Set(['nlm.status', 'nlm.youtube', 'nlm.webLinks', 'nlm.transcript', 'nlm.rss', 'nlm.ytSearch', 'nlm.channelScan', 'nlm.search', 'nlm.duplicates', 'nlm.backup']);
-function nlmCmd(t, quiet = false) {
-  if (t.length > 400) return false;
-  const route = window.defterAgents?.match?.(t, { files: pending });
-  if (!route || !NLM_IDS.has(route.pluginId)) { if (!quiet) toast('Bu istek NotebookLM Toolkit araçlarından biriyle eşleşmedi. Örnek: “youtube ara ...”, “transkript indir ...”, “rss içe aktar ...”'); return false; }
+const MIN_AGENT_SCORE = 8;
+function runAgent(route, t) {
   const files = pending; pending = []; renderPending();
-  const rq = replyTo; cancelReply(); ingestFiles(files);
-  q.value = ''; q.style.height = 'auto'; closeCmds();
+  const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto';
+  ingestFiles(files);
   window.defterAgents.run(route, { text: t, files, reply: rq });
   return true;
 }
+/* komut kutusu yok: yazılan cümle önce ajanlara, sonra açık stüdyo emirlerine bakılır */
 function naturalCmd(t) {
   if (t.length > 400) return false;
-  if (window.defterAgents?.match && nlmCmd(t, true)) return true;
-  for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) { q.value = ''; q.style.height = 'auto'; closeCmds(); studioCmd(kind, fixed ?? m[1].trim(), t); return true; } }
+  const route = window.defterAgents?.match?.(t, { files: pending });
+  if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
+  for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) { q.value = ''; q.style.height = 'auto'; studioCmd(kind, fixed ?? m[1].trim(), t); return true; } }
   return false;
 }
-/* Yazarken açılan komut listesi */
-let cmdSel = 0, cmdList = [];
-const cmdPop = $('#cmdPop');
-function closeCmds() { cmdPop.hidden = true; q.removeAttribute('aria-activedescendant'); q.setAttribute('aria-expanded', 'false'); }
-function showCmds() {
-  const v = q.value; if (!/^\/\S*$/.test(v)) { closeCmds(); return; }
-  cmdList = CMDS.filter((c) => c.cmd.startsWith(fold(v)) || fold(c.title).includes(fold(v.slice(1))));
-  cmdSel = Math.min(cmdSel, Math.max(0, cmdList.length - 1));
-  cmdPop.replaceChildren(...(cmdList.length ? cmdList.map((c, i) => el('button', { type: 'button', id: 'cmd-' + i, className: 'cmdOpt' + (i === cmdSel ? ' on' : ''), role: 'option', ariaSelected: String(i === cmdSel), tabIndex: -1, onmousedown: (e) => e.preventDefault(), onclick: () => pickCmd(i) },
-    el('span', { className: 'cmdIc', innerHTML: CI(c.svg) }), el('code', { textContent: c.cmd }), el('span', { className: 'cmdHint', textContent: c.hint }))) : [el('div', { className: 'cmdNone', textContent: 'Komut bulunamadı' })]));
-  cmdPop.hidden = false; q.setAttribute('aria-expanded', 'true'); if (cmdList.length) q.setAttribute('aria-activedescendant', 'cmd-' + cmdSel);
-  cmdPop.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
-}
-function pickCmd(i) { const c = cmdList[i]; if (!c) return; if (c.arg) { askArg(c); return; } q.value = ''; q.style.height = 'auto'; closeCmds(); c.run('', c.cmd); }
-q.addEventListener('input', () => { cmdSel = 0; showCmds(); });
-q.addEventListener('blur', () => setTimeout(closeCmds, 120));
-q.addEventListener('keydown', (e) => {
-  if (cmdPop.hidden || !cmdList.length) { if (e.key === 'Escape' && replyTo) { e.stopPropagation(); cancelReply(); } return; }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); cmdSel = (cmdSel + (e.key === 'ArrowDown' ? 1 : -1) + cmdList.length) % cmdList.length; showCmds(); }
-  else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); pickCmd(cmdSel); }
-  else if (e.key === 'Escape') { e.stopPropagation(); closeCmds(); }
-}, true);
-/* XML: "/ Komutlar" aç-kapa düğmesi + yana kayan kare kutucuklar */
-{ const bar = $('#cmdBar'), track = $('#cmdTrack'), tg = $('#cmdToggle');
-  const KEY = 'defter-cmdbar'; let col; try { const v = localStorage.getItem(KEY); col = v === '1' ? true : v === '0' ? false : innerWidth <= 640; } catch { col = innerWidth <= 640; }
-  const set = (c) => { bar.classList.toggle('collapsed', c); tg.setAttribute('aria-expanded', String(!c)); };
-  set(col);
-  tg.onclick = () => { const c = !bar.classList.contains('collapsed'); set(c); try { localStorage.setItem(KEY, c ? '1' : '0'); } catch {} };
-  track.append(...CMDS.map((c) => el('button', { type: 'button', className: 'cmdTile', title: `${c.title} (${c.cmd})`, onclick: () => (c.arg ? askArg(c) : c.run('', c.cmd)) }, el('span', { className: 'cmdOrb', innerHTML: CI(c.svg) }), el('span', { className: 'cmdLbl', textContent: c.label }))));
-}
+q.addEventListener('keydown', (e) => { if (e.key === 'Escape' && replyTo) { e.stopPropagation(); cancelReply(); } });
 let lastStopAt = 0;
 const stopActive = () => { const now = Date.now(); if (now - lastStopAt < 150) return; lastStopAt = now; if (!abortTasks('Kullanıcı durdurdu')) toast('Durdurulacak bir işlem yok.'); };
 $('#stop').addEventListener('click', stopActive);

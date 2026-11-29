@@ -17,7 +17,7 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
 
 1. Sağ üstten **Model seç** → bir model seç → **Yükle**. İlk seferde Hugging Face'ten iner (birkaç yüz MB – birkaç GB), sonra tarayıcı depolamasında kalır ve bir daha indirilmez.
 2. Soldan **Dosya ekle** / **Metin yapıştır** ile kaynak ekle. Kutuyu işaretleyip kaldırarak hangi kaynakların kullanılacağını seç.
-3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur. Düz sohbet varsayılandır; araçlar yazılı komutlarla çalışır (`/ciz`, `/seslendir`, `/dok`, `/ara`, `/ajan`). Model düşünürken mesaj başlığında küçük dairesel spinner ve saniye sayacı görünür; yazının üstüne binmez. Takılırsa 180 saniyede iş iptal edilir. **Durdur** askıda kalan akışı anında bitirir; sohbet, stüdyo komutları ve ajan işleri aynı tek sıraya girer. iOS, Android, macOS, Linux ve Windows’ta aynı davranır. Yerel model ilk sözcüğü üretemeden takıldığında worker sonlandırılır; yeniden devam etmek için modeli tekrar yükle.
+3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur. Araçlar düz yazıyla çalışır; komut kutusu veya `/` öneki yok: `kaynaklardan özet çıkar`, `quiz hazırla`, `bir görsel üret`, `web’de ara`, `dosya dönüştür` yazman yeterli; yazdığın cümle ilgili ajana yönlenir. Model düşünürken mesaj başlığında küçük dairesel spinner ve saniye sayacı görünür; yazının üstüne binmez. Takılırsa 180 saniyede iş iptal edilir. **Durdur** askıda kalan akışı anında bitirir; sohbet, stüdyo işleri ve ajan işleri aynı tek sıraya girer. iOS, Android, macOS, Linux ve Windows’ta aynı davranır. Yerel model ilk sözcüğü üretemeden takıldığında worker sonlandırılır; yeniden devam etmek için modeli tekrar yükle.
 4. Sağdaki **Stüdyo** seçili kaynaklardan çıktı üretir:
    - **Sesli özet:** Ayşe ve Can'ın sohbet ettiği bir metin; cihazının konuşma sentezi iki farklı sesle okur. Yerel sunucu açıksa **🎙 Gerçek sesle oluştur** her satırı sunucunun TTS motoruyla iki ayrı sesle seslendirir, tek bir `.wav` dosyasında birleştirir; dosya çıktıyla birlikte saklanır ve indirilebilir.
    - **Zihin haritası:** renkli SVG harita, PNG indirilir.
@@ -30,14 +30,13 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
 
 ### NotebookLM Toolkit
 
-Yerel sunucu açıksa `notebooklm durumu`, `playlist listele <URL>`, `kanalı içe aktar <URL>`, `web linklerini çıkar <URL>`, `youtube transkript <URL>`, `rss içe aktar <URL>`, `youtube ara <konu>`, `kanal tara <URL>`, `defterlerde ara <kelime>`, `mükerrer tara` ve `yedek al` ifadeleri sohbetten çalışır. `/nlm <isteğin>` komutu aynı araçları doğrudan seçer. Kurulum: `pip install notebooklm-py yt-dlp` + `notebooklm login` + `linux.sh` / `mac.sh` / `windows.bat`. Sunucu kapalıysa bu işler için kurulum mesajı görünür; diğer özellikler etkilenmez.
+Yerel sunucu açıksa `notebooklm durumu`, `playlist listele <URL>`, `kanalı içe aktar <URL>`, `web linklerini çıkar <URL>`, `youtube transkript <URL>`, `rss içe aktar <URL>`, `youtube ara <konu>`, `kanal tara <URL>`, `defterlerde ara <kelime>`, `mükerrer tara` ve `yedek al` ifadeleri sohbetten çalışır; özel bir komut gerekmez. Kurulum: `pip install notebooklm-py yt-dlp` + `notebooklm login` + `linux.sh` / `mac.sh` / `windows.bat`. Sunucu kapalıysa bu işler için kurulum mesajı görünür; diğer özellikler etkilenmez.
 
-## Sohbet: komutlar, tepki, yanıt, dosya
+## Sohbet: doğal dil, tepki, yanıt, dosya
 
 Blogger şablonundaki yorum sistemiyle aynı mantık:
 
-- **/komutlar:** yazma alanına `/` yaz, liste açılır (↑ ↓ ile gez, Enter ya da Tab ile seç, Esc ile kapat). Yazma alanının üstündeki **/ Komutlar** düğmesi aynı komutları yana kayan kutucuklar olarak açar/kapatır (telefonda varsayılan kapalı, tercih hatırlanır).
-  `/ozet` `/fikir` `/sss` `/rehber` `/sesli` `/harita` `/gorsel` `/kart` `/quiz` `/ekle` `/not` `/yanitla` `/indir` `/model` `/nlm` `/temizle`
+- **Yazıyla yönetim:** özel komut satırı yok. Cümleyi yazarsın; özet, quiz, görsel, dosya dönüştürme, kod inceleme, seslendirme, web arama ve NotebookLM araçları yazıdan algılanır. Eşleşmeyen cümleler normal sohbete gider. Ekli dosyayla `dosya dönüştür` ya da `kodunu incele` demek ajanı tetikler.
 - **Tepki:** her mesajın altındaki gülen yüz düğmesi emoji menüsünü açar; seçilen tepki mavi rozet olarak kalır, rozete basınca kalkar.
 - **Yanıtla:** mesajı alıntılayarak yazarsın; gönderilen mesajın üstündeki alıntı çubuğuna basınca yanıtlanan mesaja gider ve onu parlatır. Model yanıtlanan mesajı da bağlam olarak görür.
 - **Dosya ekleme:** ataç düğmesi, sürükle bırak ya da yapıştır. Ekler gönderilmeden önce kart olarak önizlenir, ✕ ile kaldırılır; gönderince okunabilen dosyalar (PDF, TXT, MD, HTML, CSV, JSON) not defterine kaynak olarak eklenir.
@@ -82,8 +81,8 @@ Listedeki dosya adları Hugging Face'teki depolara işaret eder; bir ad değişm
 - **Bağlam:** Varsayılan 4096 token. Kaynaklar uzunsa soruyla en alakalı parçalar (BM25 araması) modele verilir; Stüdyo düğmeleri her kaynağı baştan kısaltır.
 - **Kalite:** 3B–7B yerel modeller Gemini gibi büyük bulut modelleri kadar iyi değildir; atıfları kontrol et.
 - **Görsel, ses, müzik, video üretimi, yazıya dökme ve web araştırması** yerel sunucu gerektirir (aşağıda *Stüdyolar*). GitHub Pages sürümünde bu paneller “yerel sunucuyla açın” bilgisini gösterir; sohbet, kaynaklar ve Stüdyo çıktıları sunucusuz çalışır.
-- Tarayıcı verilerini temizlersen kaynaklar, notlar ve indirilen modeller silinir. Uygulama kalıcı depolama izni ister.
-- **Blogger / başka site:** `docs/` statik klasörü taşınabilir; giriş için tek kapsayıcı ve `app.js` yeterlidir. Arayüz metinleri ve komut isimleri düz Türkçe olduğundan çeviri doğrudan yapılabilir; yerel sunucu uçları yoksa tarayıcı içi yedekler devreye girer.
+- Tarayıcı verilerini temizlersen kaynaklar, notlar ve indirilen modeller silinir. Ayarlar > Veri > **Klasör seç** ile Windows/Linux/Android Chrome/Edge’de istediğin klasörü kalıcı alan yapabilirsin (klasör tanıtıcısı IndexedDB’de saklanır, yazma izni istenir, tarayıcıdan kalıcılık istenir). iOS Safari ve Firefox keyfi klasör seçemez; **OPFS kullan** ile tarayıcıya ait kalıcı alana geçilir. Seçili alana `class-yedek.json` yazılır; **Klasöre yedekle** / **Klasörden yedeği yükle** ile geri alınır.
+- **Blogger / başka site:** `docs/` statik klasörü taşınabilir; giriş için tek kapsayıcı ve `app.js` yeterlidir. Arayüz metinleri ve ajan tetikleyicileri düz Türkçe olduğundan çeviri doğrudan yapılabilir; yerel sunucu uçları yoksa tarayıcı içi yedekler devreye girer.
 
 ## Üçüncü taraf bileşenler
 
@@ -99,7 +98,7 @@ Sağ üstteki dişli **Ayarlar** panelini açar. İlk açılışta kısa bir **K
 | Yerel sunucu | Class'ı `windows.bat` / `linux.sh` / `mac.sh` ile aç → *Sunucuya bağlan* | Sunucunun llama.cpp motorunu (GPU) kullanır; `app/llm-models` içindeki `.gguf` modelleri listeler. Yalnızca aynı kaynaktan (localhost) çalışır. |
 | OpenAI uyumlu API | Adres + (isteğe bağlı) anahtar + model | LM Studio `http://localhost:1234/v1`, Ollama `http://localhost:11434/v1` (`OLLAMA_ORIGINS` ile), OpenRouter vb. Anahtar yalnızca bu tarayıcıda saklanır. |
 
-Diğer ayarlar: tema ve tema rengi, yazı/arayüz boyutu, animasyonlar, ayna (RTL), sıcaklık, en uzun cevap, bağlam, ek sistem talimatı, Enter ile gönder, depolama kullanımı, kalıcı depolama, **yedeği indir / yükle (.json)**, tüm verileri sil, cihaz tanılama.
+Diğer ayarlar: tema ve tema rengi, yazı/arayüz boyutu, animasyonlar, ayna (RTL), sıcaklık, en uzun cevap, bağlam, ek sistem talimatı, Enter ile gönder, depolama kullanımı, kalıcı depolama (klasör seçimi / OPFS), **yedeği indir / yükle (.json)**, tüm verileri sil, cihaz tanılama.
 
 ## Stüdyolar, kaynak türleri ve pencere düzeni (v25)
 

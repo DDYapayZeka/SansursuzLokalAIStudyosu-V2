@@ -113,6 +113,14 @@ test('görsel ajanı model ve sunucu olmadan poster üretir', async () => {
   assert.equal(approved.status, 'done');
 });
 
+test('dosya eki tek başına ajan seçmez, yazılı istek gerekir', () => {
+  const { agents } = setup();
+  const file = { name: 'ogrenciler.csv', type: 'text/csv', size: 22, text: async () => 'ad,yas\nAda,12' };
+  assert.equal(agents.match('bu nedir?', { files: [file] }), null);
+  assert.equal(agents.match('dosya dönüştür', { files: [file] })?.pluginId, 'file.convert');
+  assert.ok(agents.match('kaynaklardan özet çıkar').score >= 8);
+});
+
 test('dosya dönüştürme ajanı eklenen CSV dosyasını JSON yapar', async () => {
   const { agents, audit } = setup();
   const file = { name: 'ogrenciler.csv', type: 'text/csv', size: 22, text: async () => 'ad,yas\nAda,12\nAli,13' };

@@ -54,8 +54,8 @@ async function gate(root, what, build, viaApi) {
 }
 function saveBlobLink(url, name) { const a = el('a', { className: 'btn', href: url, download: name, textContent: 'İndir' }); return a; }
 
-/* ---------- Stüdyo işleri: paneller, sohbet /komutları ve Araçlar aynı fonksiyonları kullanır ----------
-   Not defteri açıksa her iş sohbete düşer: komut balonu → canlı ilerleme → sonuç (görsel / ses / video / metin). */
+/* ---------- Stüdyo işleri: paneller, yazılan emirler ve Araçlar aynı fonksiyonları kullanır ----------
+   Not defteri açıksa her iş sohbete düşer: emir balonu → canlı ilerleme → sonuç (görsel / ses / video / metin). */
 const cut = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 async function task(cmd, via, label, run, st, pb) {
   const local = (t, pct) => { st?.set(t); if (pct != null) pb?.set(pct); };
