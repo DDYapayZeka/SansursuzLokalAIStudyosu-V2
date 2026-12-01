@@ -34,7 +34,7 @@ const lum = (h) => { const n = parseInt(h.slice(1), 16); const f = (v) => { v /=
 function applyAccent() {
   const r = document.documentElement.style, c = curColor();
   ['--ac', '--ac2', '--acfg', '--ca', '--cb'].forEach((k) => r.removeProperty(k));
-  r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .42 ? '#10131a' : '#ffffff');
+  r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .28 ? '#10131a' : '#ffffff');
   r.setProperty('--ca', `color-mix(in srgb, ${c} 28%, var(--bg))`); r.setProperty('--cb', `color-mix(in srgb, ${c} 14%, var(--bg))`);
 }
 let pop = null;
