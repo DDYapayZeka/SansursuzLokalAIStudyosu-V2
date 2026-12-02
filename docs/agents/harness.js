@@ -1,3 +1,4 @@
+import { alternateRoles } from '../roles.js';
 export function createHarnesses(options = {}) {
   const bridge = options.bridge || null;
   const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
@@ -57,7 +58,7 @@ export function createHarnesses(options = {}) {
       const res = await fetchImpl('/api/llm/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, stream: false, temperature: opts.temperature, max_tokens: opts.maxTokens }),
+        body: JSON.stringify({ messages: alternateRoles(messages), stream: false, temperature: opts.temperature, max_tokens: opts.maxTokens }),
       });
       if (!res.ok) throw new Error(`Yerel sunucu yanıtı: HTTP ${res.status}`);
       const data = await res.json();

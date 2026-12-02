@@ -191,3 +191,16 @@ test('NotebookLM Toolkit istekleri doğru ajanlara yönlenir', () => {
   ];
   for (const [text, id] of cases) assert.equal(agents.match(text, { files: [] })?.pluginId, id, text);
 });
+
+test('denetim kaydı aynı anda yazılan olaylarda da zinciri korur', async () => {
+  const store = createMemoryStore();
+  const audit = createAudit(store, { now: () => 1700000000000 });
+  await Promise.all(Array.from({ length: 12 }, (_, i) => audit.append('step.started', { i }, { jobId: 'j1' })));
+  const res = await audit.verify();
+  assert.equal(res.count, 12);
+  assert.equal(res.ok, true);
+  const events = await store.all('events');
+  const victim = events.find((e) => e.payload.i === 5);
+  await store.put('events', { ...victim, payload: { i: 99 } });
+  assert.equal((await audit.verify()).ok, false);
+});

@@ -11236,6 +11236,38 @@ async function doCloudLlmChat(req, res, body, webAugmentation) {
   }
 }
 
+/* Yerel sohbet şablonları (Gemma vb. Jinja) rolleri sıkı ister: user/assistant sırayla, system yok ya da yalnız başta.
+   Aksi halde llama-server "Conversation roles must alternate user/assistant/..." ile düşer. İstemciden ya da web araması
+   eklemesinden gelen iletiyi şablonun kabul edeceği hâle getirir (docs/roles.js ile aynı kural):
+   system metinleri ilk kullanıcı mesajına katılır, tool/bilinmeyen roller kullanıcı sayılır, boşlar atılır,
+   art arda aynı roller birleşir, ileti kullanıcıyla başlar ve biter. */
+function alternateRoles(messages) {
+  const asText = (c) => (Array.isArray(c) ? c.filter((p) => p && p.type === "text").map((p) => p.text || "").join("\n") : c == null ? "" : String(c));
+  const join = (a, b) => {
+    if (Array.isArray(a) || Array.isArray(b)) {
+      const parts = (x) => (Array.isArray(x) ? x : x ? [{ type: "text", text: String(x) }] : []);
+      return [...parts(a), ...parts(b)];
+    }
+    return a && b ? `${a}\n\n${b}` : a || b || "";
+  };
+  const isEmpty = (c) => (Array.isArray(c) ? !c.length : !String(c == null ? "" : c).trim());
+  const sys = []; const out = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m) continue;
+    const content = m.content == null ? "" : m.content;
+    if (m.role === "system") { const t = asText(content).trim(); if (t) sys.push(t); continue; }
+    if (isEmpty(content)) continue;
+    const role = m.role === "assistant" ? "assistant" : "user";
+    const last = out[out.length - 1];
+    if (last && last.role === role) last.content = join(last.content, content);
+    else out.push({ role, content });
+  }
+  if (!out.length || out[0].role !== "user") out.unshift({ role: "user", content: "Merhaba." });
+  if (out[out.length - 1].role !== "user") out.push({ role: "user", content: "Devam et." });
+  if (sys.length) out[0] = { role: "user", content: join(sys.join("\n\n"), out[0].content) };
+  return out;
+}
+
 async function doLlmChat(req, res, body, retryCount = 0) {
   try {
     const isStream = body.stream === true;
@@ -11248,7 +11280,7 @@ async function doLlmChat(req, res, body, retryCount = 0) {
     const optInt = (v) => (v !== undefined && v !== null && v !== "" && Number.isInteger(Number(v)) ? Number(v) : undefined);
     const requestData = JSON.stringify({
       model: llmSettings.model || "local-model",
-      messages: webAugmentation.messages,
+      messages: alternateRoles(webAugmentation.messages),
       temperature: optNum(body.temperature, 0.7),
       max_tokens: Math.max(1, Math.min(4096, Number(body.max_tokens) || Number(body.maxTokens) || 1024)),
       stream: isStream,

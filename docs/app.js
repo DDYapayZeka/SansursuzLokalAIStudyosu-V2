@@ -8,6 +8,7 @@ import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { sheetize, phone } from './sheet.js';
 import { createAgent } from './agent.js';
+import { alternateRoles, isLocalBase } from './roles.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
@@ -329,10 +330,11 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
   };
   try {
     if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
-    if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
+    /* yerel şablonlar (Gemma…) rolleri sıkı ister: system ilk kullanıcı mesajına katılır, roller sırayla gider */
+    if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages: alternateRoles(messages), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
     if (engine.kind === 'openai') {
       const base = CFG.api.base.replace(/\/+$/, '');
-      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: CFG.api.model || undefined, messages, stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
+      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: CFG.api.model || undefined, messages: alternateRoles(messages, { foldSystem: isLocalBase(base) }), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
     }
     if (engine.kind === 'demo') {
       const text = demo || 'Demo kipi: model yüklü değil.';
@@ -344,7 +346,7 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     const guard = createStopGuard({ signal, hasOutput: () => !!out, activeTasks, hardStop: () => hardStopWllama(w) });
     const work = (async () => {
       try {
-        const stream = await w.createChatCompletion({ messages, stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
+        const stream = await w.createChatCompletion({ messages: alternateRoles(messages), stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
         for await (const chunk of stream) { const d = chunk?.choices?.[0]?.delta?.content; if (d) emit(d); if (signal?.aborted) break; }
       } finally { guard.markDone(); }
     })();
@@ -422,7 +424,14 @@ function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.
 function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
-  if (!chat.length) box.append(el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yukarıdaki Araçlar’la (Sesli özet, Özet, Quiz…) özet ve çalışma rehberi çıkar.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da sağdaki Stüdyo düğmeleriyle özet ve çalışma rehberi çıkar.') + '</p><p class="small">Araçları düz yazıyla iste: <b>kaynaklardan özet çıkar</b>, <b>bir görsel üret</b>, <b>quiz hazırla</b>, <b>web’de ara</b>, <b>youtube transkript indir</b>. Komut kutusu yok; yazdığın cümle ilgili ajana gider. Aynı anda tek işlem; Durdur her şeyi keser.</p>' }));
+  if (!chat.length) {
+    /* Araçlar artık düğme değil: örnek cümleye dokununca kutuya yazılır, gönderince ilgili araç/ajan çalışır */
+    const EX = ['zihin haritası çıkar', 'sesli özet hazırla', 'bilgi kartları yap', 'quiz hazırla', 'görsel özet oluştur', 'ana fikirleri çıkar', 'SSS hazırla', 'çalışma rehberi hazırla', 'kaynaklardan özet çıkar', 'deniz kenarında gün batımı videosu oluştur', 'sakin piyano müziği yap', 'bir kedi resmi çiz', 'son cevabı seslendir', "web'de yapay zeka haberleri ara"];
+    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
+    const ex = el('div', { className: 'wEx', role: 'list', ariaLabel: 'Örnek komutlar' });
+    EX.forEach((t) => ex.append(el('button', { type: 'button', className: 'wExB', textContent: t, onclick: () => { q.value = t; q.dispatchEvent(new Event('input')); q.focus(); } })));
+    w.append(ex); box.append(w);
+  }
   chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
@@ -868,13 +877,13 @@ function studioMsgs(t) {
   return { messages: [{ role: 'system', content: sys }, { role: 'user', content: t.p }], cut: on.some((s) => s.text.length > per), title: `${t.label} — ${on.map((s) => s.title).join(', ').slice(0, 50)}`,
     demoText: `Demo kipi — "${t.label}" çıktısı gerçek model ile üretilir.\n\n` + on.map((s) => `- ${s.title}: ${s.text.replace(/\s+/g, ' ').slice(0, 140)}…`).join('\n') };
 }
-async function studio(t) {
+async function studio(t, said) {
   if (busy || needModel()) return;
   if (!enabledSources().length) { toast('Önce en az bir kaynak ekle ve seç.'); setTab('sources'); return; }
   const { messages, cut, title, demoText } = studioMsgs(t);
   setTab('chat');
   $('#ctxInfo').textContent = cut ? 'Kaynaklar uzun olduğu için her biri baştan kısaltıldı.' : '';
-  const r = await run({ userText: t.label, shownText: t.label, cmd: true, messages, cites: [], title, maxTokens: 900, demo: demoText });
+  const r = await run({ userText: t.label, shownText: said || t.label, cmd: true, messages, cites: [], title, maxTokens: 900, demo: demoText });
   if (r && !r.err && r.text.trim() && engine.kind !== 'demo') await saveNote(title, r.text, t.ic);
 }
 
@@ -1032,6 +1041,34 @@ const NAT = [
   [/^seslendir\s*[:,-]\s*(.+)$/i, 'tts'],
   [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i, 'web'],
 ];
+/* Araçlar artık yazıyla da çalışır: "zihin haritası çıkar", "sesli özet hazırla", "bilgi kartları yap", "SSS hazırlar mısın"…
+   Ad + emir kipi (ya da "… mısın") gerekir; soru cümleleri ("zihin haritası nedir?") sohbete gider. */
+const TOOL_NAT = [
+  [/sesli\s+özet|podcast/i, 'podcast'],
+  [/zihin\s+harita/i, 'map'],
+  [/görsel\s+özet|infografi[kğ]|bilgi\s+grafiğ/i, 'infographic'],
+  [/bilgi\s+kart|flash\s*card|ezber\s+kart/i, 'cards'],
+  [/quiz|kısa\s+sınav|çoktan\s+seçmeli|(?:^|\s)test(?=\s+(?:hazırla|oluştur|üret))/i, 'quiz'],
+  [/ana\s+fikir/i, 'fikir'],
+  [/(?:^|\s)sss(?:\s|$|[.!?]|'|’)|sık\s+sorulan\s+soru/i, 'sss'],
+  [/çalışma\s+rehber/i, 'rehber'],
+];
+const TOOL_VERB = /(?:^|\s)(?:çıkar|oluştur|hazırla|yap|üret|ver|göster|yaz|getir|başlat)(?:[ıiuü]?r\s+m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?|ar\s+m[ıi]s[ıi]n(?:[ıi]z)?|er\s+mis[i]n(?:iz)?)?(?:\s+lütfen)?\s*[.!?]*$/i;
+const TOOL_ASK = /(?:^|\s)(?:nedir|ne\s+demek|nasıl|neden|niçin|niye|kaç|hangi)(?:\s|$|[?.!])/i;
+function toolCmd(t) {
+  if (t.length > 160 || TOOL_ASK.test(t)) return false;
+  for (const [rx, id] of TOOL_NAT) {
+    const m = t.match(rx); if (!m) continue;
+    const rest = t.slice(m.index + m[0].length).replace(/^\S*/, '').replace(/[.!]+$/, '').trim();
+    const words = (x) => x.split(/\s+/).filter(Boolean).length;
+    const verb = TOOL_VERB.test(t) && words(rest.replace(TOOL_VERB, '')) <= 2;
+    if (!(verb || (!rest && words(t.slice(0, m.index)) <= 2 && !/\?$/.test(t)))) continue;
+    q.value = ''; q.style.height = 'auto';
+    if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t);
+    return true;
+  }
+  return false;
+}
 const MIN_AGENT_SCORE = 8;
 function runAgent(route, t) {
   const files = pending; pending = []; renderPending();
@@ -1043,6 +1080,7 @@ function runAgent(route, t) {
 /* komut kutusu yok: yazılan cümle önce ajanlara, sonra açık stüdyo emirlerine bakılır */
 function naturalCmd(t) {
   if (t.length > 400) return false;
+  if (!pending.length && toolCmd(t)) return true;
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
   for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) { q.value = ''; q.style.height = 'auto'; studioCmd(kind, fixed ?? m[1].trim(), t); return true; } }
@@ -1061,14 +1099,7 @@ function setTab(t) { if (window.defterSlide?.take(t)) return; $('#cols').dataset
 document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 Object.entries(TYPES).forEach(([k, T]) => { const b = el('button', { className: 'btn tile' }, el('span', { className: 'tIc', innerHTML: SIC[k] || '' }), el('b', { textContent: T.label })); b.title = T.sub; b.onclick = () => makeRich(k); $('#studioBtns').append(b); });
 STUDIO.forEach((t) => { const b = el('button', { className: 'btn tile' }, el('span', { className: 'tIc', innerHTML: SIC[t.id] || '' }), el('b', { textContent: t.label })); b.title = t.sub; b.onclick = () => studio(t); $('#studioBtns').append(b); });
-/* Araçlar (Sesli özet, Zihin haritası, Quiz…): telefonda sohbetin üstündeki Tümü / Geçmiş / Tepkiler satırında kayan çipler */
-{
-  const rail = $('#chRail'), chip = (label, sub, ic, run) => { const b = el('button', { type: 'button', className: 'chGen', title: sub, ariaLabel: label, innerHTML: ic || '', onclick: run }); b.dataset.t = label; return b; };
-  const sep = el('span', { className: 'chSep chGenSep' }); sep.setAttribute('aria-hidden', 'true');
-  rail.append(sep, el('span', { className: 'chLbl', textContent: 'Araçlar' }),
-    ...Object.entries(TYPES).map(([k, T]) => chip(T.label, T.sub, SIC[k], () => makeRich(k))),
-    ...STUDIO.map((t) => chip(t.label, t.sub, SIC[t.id], () => studio(t))));
-}
+/* Araçlar çip şeridi kaldırıldı: hepsi artık sohbete yazarak/söyleyerek çalışır (toolCmd), düğmeleri Stüdyo'da durur */
 
 /* ---------------- Not defterleri (ana ekran) ---------------- */
 const ICONS = ['📘', '🔬', '📚', '🧪', '🌍', '💡', '📊', '🎓'];
@@ -1361,13 +1392,13 @@ async function richCore(type, signal, prog = () => {}) {
   outputs.push(out); await DB.put('outputs', out); touchNb(); renderOutputs(); return out;
 }
 const richMsg = (out) => ({ kind: 'slides', outId: out.id, text: `${TYPES[out.type].emoji} ${out.title} (${TYPES[out.type].label})` });
-async function makeRich(type) {
+async function makeRich(type, said) {
   if (busy || needModel()) return;
   const on = enabledSources(); const T = TYPES[type];
   if (!on.length) { toast('Önce en az bir kaynak ekle ve seç.'); setTab('sources'); return; }
   const ctl = beginTask('stüdyo'); if (!ctl) return;
   showGen(true, `${T.label} hazırlanıyor…`);
-  chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: T.label }); renderChat(); setTab('chat');
+  chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said || T.label }); renderChat(); setTab('chat');
   try {
     const out = await richCore(type, ctl.signal, (t) => { $('#genText').textContent = t; });
     chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...richMsg(out) }); renderChat(); persistChat(); setTab('chat'); toast(`${T.label} hazır.`);

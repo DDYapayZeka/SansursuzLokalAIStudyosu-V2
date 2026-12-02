@@ -83,7 +83,7 @@ export function createAgents(options = {}) {
     return config;
   };
 
-  const execute = async (job, manifest, { signal, files = [] } = {}) => {
+  const execute = async (job, manifest, { signal, files = [], notify } = {}) => {
     const nodes = manifest.workflow.nodes;
     const done = new Map();
     const pending = new Set(nodes.map((n) => n.id));
@@ -107,7 +107,7 @@ export function createAgents(options = {}) {
           const output = await tools.run(n.tool, config, {
             bridge, store, audit, harnesses, tools,
             nbId: job.nbId, signal,
-            onPhase: (phase) => { if (!signal?.aborted) { step.phase = phase; save(job).catch(() => {}); } },
+            onPhase: (phase) => { if (!signal?.aborted) { step.phase = phase; save(job).catch(() => {}); notify?.(job); } },
           });
           done.set(id, { output, agent: n.agent || 'worker', at: now() });
           step.status = 'done';
@@ -172,7 +172,7 @@ export function createAgents(options = {}) {
     try {
       job.status = 'running';
       await save(job);
-      const { artifact, outputs } = await execute(job, plugin, { signal: controller.signal, files });
+      const { artifact, outputs } = await execute(job, plugin, { signal: controller.signal, files, notify: options.onJob });
       job.artifacts = [artifact].filter(Boolean);
       job.outputs = outputs;
       job.criteria = await evaluate(job, plugin, artifact);
