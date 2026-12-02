@@ -332,7 +332,7 @@ export function registerCoreTools(tools) {
     /* Sağlayıcı yoksa sahte görsel üretilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
     if (!server && !hasApiImage) {
       if (/poster/i.test(request)) return tools.run('image.poster', { ...input, prompt: imageSubject(request) || prompt }, ctx);
-      throw new Error('Görsel üretilemedi: bir görsel sağlayıcısı bağlı değil. Class’ı yerel sunucuyla (windows.bat / linux.sh / mac.sh) aç — sunucu Stable Diffusion modelini ya da .env’deki bulut sağlayıcısını kullanır — ya da Ayarlar › Yapay zekâ motoru › API’de bir görsel modeli seç.');
+      throw new Error('Görsel üretilemedi: görsel sağlayıcısı yok. En kolayı: Ayarlar › Yapay zekâ motoru › API’de Gemini (ya da OpenRouter) anahtarını kaydet — görsel “Nano Banana” ile üretilir. Ya da Class’ı yerel sunucuyla (windows.bat / linux.sh / mac.sh) aç ve Stüdyo › Modeller’den SD-Turbo indir.');
     }
 
     // Preferred path: defterHub.gen.image handles local auto-start/auto-swap AND OpenAI-compatible API

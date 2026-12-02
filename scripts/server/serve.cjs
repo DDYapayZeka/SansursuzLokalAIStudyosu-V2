@@ -63,7 +63,7 @@ try {
     else console.warn("[.env] bu Node sürümü .env okuyamıyor (Node 20.12+ gerekir); değişkenleri ortamda tanımla.");
   }
 } catch (e) { console.warn("[.env] okunamadı:", e.message); }
-const { ImageError, validateImageRequest, cloudConfigFromEnv, generateCloudImage, createImageGate } = require("./image-provider.cjs");
+const { ImageError, validateImageRequest, cloudConfigFromEnv, generateCloudImage, createImageGate, pickProviderImageModel } = require("./image-provider.cjs");
 const imageGate = createImageGate();
 // Arayuz: yeni Class (docs/ klasoru). Eski React stüdyosu (app/dist) artik sunulmaz.
 const DIST    = path.join(ROOT, "docs");
@@ -11741,7 +11741,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           sampler_name: normalizeSdSampler(body.sampler || "euler_a"),
           batch_size: 1,
         };
-        const sdRes = await requestJson("POST", `http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, sdPayload, 600000);
+        const sdRes = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, sdPayload, 600000);
         const raw = String(sdRes.images?.[0] || sdRes.data?.[0]?.b64_json || "").replace(/^data:[^;]+;base64,/, "");
         if (!raw) throw new Error("Görsel motoru görsel döndürmedi.");
         const dataUrl = `data:image/png;base64,${raw}`;
@@ -11778,10 +11778,21 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         try { saveGeneratedOutput(out.image, { prompt, model: out.model, backend: "cloud" }); } catch (_) {}
         return json(res, 200, { ok: true, image: out.image, images: out.images, prompt, model: out.model, backend: "cloud" });
       }
+      /* Arayüzde ("Hibrit API & Bulut") kayıtlı sağlayıcı anahtarı varsa: mevcut /api/cloud-image (Gemini / OpenAI / OpenRouter / MiniMax) */
+      const providerModel = pickProviderImageModel(getProvidersConfig());
+      if (providerModel) {
+        let out;
+        try { out = await requestJson(`http://127.0.0.1:${PORT_FRONTEND}/api/cloud-image`, { prompt, width, height, model: providerModel }, 180000); }
+        catch (e) { throw new ImageError(502, `Bulut görsel sağlayıcısı (${providerModel.split(":")[0]}) görsel üretemedi: ${String(e.message || e).replace(/sk-[A-Za-z0-9_-]{6,}/g, "sk-***").slice(0, 240)}`); }
+        const raw = String(out.image || "").replace(/^data:[^;]+;base64,/, "");
+        if (!raw) throw new ImageError(502, "Bulut görsel sağlayıcısı görsel döndürmedi.");
+        try { saveGeneratedOutput(out.image, { prompt, model: providerModel, backend: "cloud" }); } catch (_) {}
+        return json(res, 200, { ok: true, image: out.image, images: [raw], prompt, model: providerModel, backend: "cloud" });
+      }
       return json(res, 503, {
         ok: false,
         code: "NO_IMAGE_PROVIDER",
-        error: "Görsel üretilemedi: yerel görsel modeli yok ve bulut görsel sağlayıcısı yapılandırılmamış. Stüdyo › Modeller'den SD-Turbo (1.6 GB) indir ya da sunucu .env dosyasına CLASS_IMAGE_API_KEY ve CLASS_IMAGE_MODEL ekleyip sunucuyu yeniden başlat.",
+        error: "Görsel üretilemedi: yerel görsel modeli yok ve bulut görsel anahtarı kayıtlı değil. Stüdyo › Modeller'den SD-Turbo (1.6 GB) indir, Ayarlar'da Gemini / OpenAI / OpenRouter / MiniMax anahtarı kaydet ya da sunucu .env dosyasına CLASS_IMAGE_API_KEY ve CLASS_IMAGE_MODEL ekle.",
       });
     }); } catch (err) {
       if (err instanceof ImageError) {

@@ -87,3 +87,23 @@ test('kapı: aynı anda ikinci istek 429 alır, ilki bitince yenisi kabul edilir
   release('ilk'); assert.equal(await first, 'ilk');
   assert.equal(await gate.run(async () => 'ikinci'), 'ikinci');
 });
+
+import { pickProviderImageModel } from '../scripts/server/image-provider.cjs';
+import fs from 'node:fs';
+
+test('kayıtlı sağlayıcı anahtarlarından görsel modeli seçilir (Gemini → OpenAI → OpenRouter → MiniMax)', () => {
+  assert.equal(pickProviderImageModel({ keys: {} }), null);
+  assert.equal(pickProviderImageModel(null), null);
+  assert.equal(pickProviderImageModel({ keys: { gemini: 'g' } }), 'gemini:gemini-2.5-flash-image');
+  assert.equal(pickProviderImageModel({ keys: { openai: 'o', minimax: 'm' } }), 'openai:gpt-image-1');
+  assert.equal(pickProviderImageModel({ keys: { openrouter: 'r' } }), 'openrouter:google/gemini-2.5-flash-image');
+  assert.equal(pickProviderImageModel({ keys: { minimax: 'm' } }), 'minimax:image-01');
+  assert.equal(pickProviderImageModel({ keys: { gemini: 'g', openai: 'o' }, imageModel: 'openai:gpt-image-1' }), 'openai:gpt-image-1');
+  assert.equal(pickProviderImageModel({ keys: { gemini: 'g' }, imageModel: 'openai:gpt-image-1' }), 'gemini:gemini-2.5-flash-image', 'anahtarı olmayan tercih atlanır');
+});
+
+test('serve.cjs: requestJson(url, gövde, süre) imzasıyla çağrılır (yöntem adı adres yerine geçmez)', () => {
+  const src = fs.readFileSync(new URL('../scripts/server/serve.cjs', import.meta.url), 'utf8');
+  const bad = [...src.matchAll(/requestJson\(\s*["'](GET|POST|PUT|DELETE)["']/g)].map((m) => m[0]);
+  assert.deepEqual(bad, [], 'requestJson ilk argümanı URL olmalı');
+});
