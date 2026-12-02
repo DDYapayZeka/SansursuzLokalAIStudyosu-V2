@@ -1,12 +1,11 @@
 /* Class: telefonda alttan açılan sayfalar.
    - Sohbet her zaman ana alan.
-   - Stüdyo (Görsel, Ses, Yazıya dök, Müzik…) alttan açılan sayfada liste; birine dokununca aynı sayfada o stüdyo açılır,
-     alttaki ‹ ile listeye dönülür. Alt menüdeki Stüdyo düğmesi açar / kapatır.
-   - Kaynaklar ve Notlar da aynı alttan açılan sayfada (altta #Kaynaklar çubuğu).
+   - Stüdyo paneli ve alt menüdeki Stüdyo düğmesi kaldırıldı: stüdyolar sohbete yazarak çalışır. "ses stüdyosunu aç" gibi
+     yazınca o stüdyonun ayar paneli alttan açılan sayfada açılır.
+   - Kaynaklar ve (altındaki) Notlar alttan açılan sayfada (altta #Kaynaklar çubuğu).
    - Sayfa aşağı kaydırınca kapanır: tutamaçtan ya da içerik en üstteyken içerikten aşağı çek.
      Tutamaçla boyu da ayarlanır (yukarı büyür); arka plana dokununca ya da Esc ile de kapanır.
-   - Araçlar (Sesli özet, Zihin haritası, Quiz…) sohbetin üstündeki Tümü / Geçmiş / Tepkiler satırında kayan çipler;
-     üretim çubuğu da telefonda sohbetin üstüne taşınır.
+   - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Geçmiş / Tepkiler satırının altında (index.html).
    Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca dar ekranda çalışır. */
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
@@ -18,13 +17,8 @@ const cols = () => document.getElementById('cols');
 const narrow = () => innerWidth <= 900;
 const enabled = () => lsGet(KEY, 'on') !== 'off';
 const active = () => enabled() && narrow() && !!cols() && !cols().hidden;
-const LBL = { sources: 'Kaynaklar', studio: 'Kaynaklar' }; /* geri kalan her şey (Stüdyo listesi ve stüdyolar) alt menüde Stüdyo */
-const focusMob = (k) => $(`#mobM .mobB[aria-label="${LBL[k] || 'Stüdyo'}"]`)?.focus();
-/* üretim çubuğu (… hazırlanıyor · Durdur): telefonda sohbet satırının altına, geniş ekranda Stüdyo'ya */
-function placeGen(on) {
-  const g = document.getElementById('genBar'), rail = document.getElementById('chRail'), st = document.getElementById('hbStrip'); if (!g || !rail || !st) return;
-  if (on && g.previousElementSibling !== rail) rail.after(g); else if (!on && g.previousElementSibling !== st) st.after(g);
-}
+/* Kaynaklar sayfası kapanınca odak alt menüdeki Kaynaklar'a döner */
+const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"]')?.focus(); };
 const DESC = {
   image: 'Edge SD-Turbo / metinden görsel üret',
   tts: 'Antalia Mini / metni seslendir',
@@ -43,7 +37,7 @@ function toolsList() {
   const Hb = window.defterHub; const all = Hb?.PANELS || []; if (!all.length) return null;
   /* sohbette yazıyla çalışan stüdyolar listede görünmez: sohbete yazılan iş ilgili ajana gider */
   const byText = Hb.byText || [], P = all.filter((t) => !byText.includes(t.id));
-  if (!P.length) return null; /* hepsi sohbette: Stüdyo sayfası notları ve stüdyo çıktılarını gösterir */
+  if (!P.length) return null; /* hepsi sohbette: liste yok, sayfa Kaynaklar'ı (ve altındaki Notlar'ı) gösterir */
   TL = el('section', { className: 'tlPanel', id: 'panelTools', 'aria-label': 'Stüdyo' },
     el('div', { className: 'ph' }, el('h2', { textContent: 'Stüdyo' }), el('span', { className: 'muted', textContent: `${P.length} stüdyo · ${all.length - P.length} tanesi sohbette` })),
     el('ul', { className: 'tlList' }, ...P.map((t) => el('li', {}, el('button', { type: 'button', className: 'tlItem', 'data-id': t.id, onclick: () => H?.show(t.id) },
@@ -54,14 +48,13 @@ function sync() {
   const c = cols(); if (!c) return;
   const on = enabled() && narrow();
   if (on) c.dataset.slide = 'on'; else delete c.dataset.slide;
-  placeGen(on);
-  if (on && (c.dataset.tab === 'studio' || c.dataset.tab === 'sources')) { const target = c.dataset.tab === 'studio' ? 'tools' : 'sources'; c.dataset.tab = 'chat'; showSheet(target); }
+  if (c.dataset.tab === 'studio') c.dataset.tab = 'chat'; /* eski kayıt / eklenti: Stüdyo sekmesi yok */
+  if (on && c.dataset.tab === 'sources') { c.dataset.tab = 'chat'; showSheet('sources'); }
   if (!on && H?.cur) H.hide();
 }
-/* app.js setTab buraya sorar: kayan modda Kaynaklar ve Stüdyo alttan sayfa olur */
+/* app.js setTab buraya sorar: kayan modda Kaynaklar alttan sayfa olur */
 function take(t) {
   if (!active()) return false;
-  if (t === 'studio') { if (H?.sheet.classList.contains('on') && H.cur !== 'sources') H.hide(); else showSheet('tools'); return true; }
   if (t === 'sources') { if (H?.sheet.classList.contains('on') && H.cur === t) H.hide(); else showSheet(t); return true; }
   H?.hide(); return false;
 }
@@ -84,7 +77,7 @@ function hubSheet() {
   document.body.append(back, sheet);
   const P = () => window.defterHub?.PANELS || [];
   /* Stüdyo listesi sayfanın ana görünümü: bir stüdyoya (Görsel, Ses…) girilince alttaki ‹ ile, geri ya da Esc ile listeye dönülür.
-     Kaynaklar da aynı sayfada açılır: #panelSources ve #panelNotes içeri taşınır, kapanınca yerine döner. */
+     Kaynaklar da aynı sayfada açılır: #panelSources (altındaki Notlar'la) içeri taşınır, kapanınca yerine döner. */
   const marks = {};
   const lend = (id) => { const st = document.getElementById(id); if (!st) return null; if (!marks[id]) { marks[id] = document.createComment(id); st.before(marks[id]); } st.classList.add('inSheet'); return st; };
   const giveBack = () => { for (const id of Object.keys(marks)) { const st = document.getElementById(id); if (st && st.classList.contains('inSheet')) { marks[id].after(st); st.classList.remove('inSheet'); } } };
@@ -138,8 +131,8 @@ function hubSheet() {
     homeB.hidden = src || list || !H.home;
     barT.textContent = src ? '#Kaynaklar' : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
     let pe;
-    if (list) pe = toolsList() || el('div', { className: 'hsSrcNotes' }, lend('panelNotes'));
-    else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources'), lend('panelNotes'));
+    if (list) pe = toolsList() || el('div', { className: 'hsSrcNotes' }, lend('panelSources'));
+    else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources')); /* Notlar #panelSources'ın içinde */
     else { pe = window.defterHub.panelEl(id); const d = document.getElementById('hubDlg'); if (d?.open && d.contains(pe)) d.close(); }
     body.replaceChildren(el('div', { className: 'dlg hsIn' + (list ? ' hsTools' : src ? ' hsSources' : '') }, pe)); body.scrollTop = 0;
     if (!sheet.classList.contains('on')) { sheet.classList.add('on'); back.classList.add('on'); document.addEventListener('keydown', key, true); setTimeout(() => (src || list ? pe.querySelector('button:not([disabled])') : tabs.querySelector('.on'))?.focus({ preventScroll: true }), 60); }
@@ -159,14 +152,12 @@ window.defterSlide = {
   openHub: (id) => { if (!window.defterHub) return false; if (narrow() && !enabled()) return false; hubSheet().show(id || 'tools'); return true; },
   hideHub: () => H?.hide(),
   back: () => { if (!H?.sheet.classList.contains('on')) return false; const was = H.cur; H.back1(); if (!H.cur) focusMob(was); return true; },
-  /* Stüdyo listesini mobil tarzı sayfada aç / kapat (mobil alt menü ve PC Stüdyo ↗ düğmesi) */
-  toggleTools: () => { if (!window.defterHub) return; if (H?.sheet.classList.contains('on') && H.cur !== 'sources') H.hide(); else showSheet('tools'); },
 };
 function boot() {
   sync(); addEventListener('resize', sync);
   const c = cols(); if (!c) return;
   new MutationObserver(() => { if (c.hidden) H?.hide(); sync(); }).observe(c, { attributes: true, attributeFilter: ['hidden'] });
-  /* sekme başka yoldan Kaynaklar / Stüdyo yapılırsa (eski kod, eklenti, test) kayan panele çevir */
-  new MutationObserver(() => { const t = c.dataset.tab; if (active() && (t === 'studio' || t === 'sources')) { const target = t === 'studio' ? 'tools' : 'sources'; c.dataset.tab = 'chat'; showSheet(target); } }).observe(c, { attributes: true, attributeFilter: ['data-tab'] });
+  /* sekme başka yoldan Kaynaklar yapılırsa (eski kod, eklenti, test) kayan panele çevir; Stüdyo sekmesi artık yok → Sohbet */
+  new MutationObserver(() => { const t = c.dataset.tab; if (t === 'studio') { c.dataset.tab = 'chat'; return; } if (active() && t === 'sources') { c.dataset.tab = 'chat'; showSheet('sources'); } }).observe(c, { attributes: true, attributeFilter: ['data-tab'] });
 }
 if (window.defterApp) boot(); else document.addEventListener('defter-ready', boot, { once: true });

@@ -15,7 +15,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn{background:var(--p3);border:1px solid transparent;border-radius:12px;padding:8px 13px;cursor:pointer;color:var(--tx);font-weight:600;font-size:13.5px;transition:background .18s,color .18s,transform .18s}
 .btn:hover{color:var(--ac);transform:translateY(-1px)}.btn:active{transform:none}.btn.primary{background:var(--ac);color:var(--acfg)}.btn.primary:hover{color:var(--acfg);filter:brightness(1.08)}.btn.back{padding:6px 11px;font-size:16px}.btn.sm{padding:4px 9px;font-size:12px}.btn:disabled{opacity:.5;cursor:not-allowed}
 .btn:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,.cite-chip:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-.cols[hidden],.home[hidden]{display:none}.cols{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr 330px;gap:12px;padding:12px}
+.cols[hidden],.home[hidden]{display:none}.cols{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr;gap:12px;padding:12px}
 .panel{background:var(--p);border:1px solid var(--line);border-radius:12px;padding:14px;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .panel>.list,.msgs{overflow:auto}
 .ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.ph h2{font-size:15px;margin:0}.mt{margin-top:14px}
@@ -154,7 +154,7 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 }
 .cols>*{min-width:0}.composer textarea{min-width:0;width:0;flex:1 1 0}.welcome{max-width:100%;padding:0 12px}
 @media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:900px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat,.cols[data-tab=studio] #panelStudio{display:flex}
+@media (max-width:900px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat{display:flex}
  .composer textarea{font-size:16px;line-height:1.35;height:24px}.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media (max-width:900px){.nbCard{border:0;border-bottom:1px solid var(--line)}}
 .pillAct{white-space:nowrap;font-size:14px;padding:12px 8px}
@@ -252,10 +252,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 @media (prefers-color-scheme:light){:root:not([data-theme]) .drawer{background:#ffffff;color:#1f1f1f;box-shadow:0 24px 48px rgba(0,0,0,.15)}}
 .drWrap.in .drScrim{opacity:1}.drWrap.in .drawer{transform:none}
 .drHead{display:flex;align-items:center;height:52px;padding:0 16px;border-bottom:0;flex:none}.drHead .wm{font-weight:800;font-size:16px;letter-spacing:.22em;text-transform:uppercase;color:inherit}
-.drSearch{display:flex;align-items:center;gap:8px;width:100%;height:34px;margin:0 0 12px;padding:0 12px 0 10px;border:0;border-radius:12px;background:#252526;color:#737373;font:inherit;font-size:12px;text-align:left;cursor:pointer;transition:color .15s,background .15s}
-.drSearch:hover{color:var(--ac)}.drSearchIc{display:inline-flex;flex:none}.drSearchIc svg{width:18px;height:18px}
-:root[data-theme="light"] .drSearch{background:#f0f4f9;color:#5f6368}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .drSearch{background:#f0f4f9;color:#5f6368}}
 .drBody{flex:1;overflow-y:auto;padding:12px 16px;overscroll-behavior:contain}
 .dwItem{display:flex;align-items:center;gap:14px;width:100%;background:none;border:0;border-radius:var(--rb);padding:11px 12px;color:var(--tx);font-size:15px;text-align:left;cursor:pointer}
 .dwItem:hover,.dwItem:focus-visible{background:var(--btnh)}.dwItem.on{background:var(--btn)}
@@ -285,7 +281,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .dkPane>.panel{flex:1;min-height:0;height:100%;display:flex!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--p)!important;padding:12px 14px}
 .dkPane>.panel>.ph:first-child{display:none}
 .dkPane>#panelChat{padding-top:10px}
-.dkPane>#panelStudio,.dkPane>#panelSources{overflow-y:auto}.dkPane>#panelStudio>*,.dkPane>#panelSources>*{flex-shrink:0}
+.dkPane>#panelSources{overflow-y:auto}.dkPane>#panelSources>*{flex-shrink:0}
 .dkHub{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 24px;gap:12px}
 .dkHub>.hbPanel{max-width:880px;width:100%;margin-inline:auto}
 .dkPark{display:none!important}
@@ -328,8 +324,6 @@ body.docked .qeF,body.docked .tTb{display:none}
 .dkHost .dv-tab:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
 .dkHost .dv-groupview .dv-content-container{background:var(--p)}
 .dkHost .dv-groupview.dv-active-group>.dv-tabs-and-actions-container .dv-tab.dv-active-tab{background:color-mix(in srgb,var(--ac) 18%,var(--btn));color:var(--ac)}
-.dkPane #studioBtns{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
-.dkPane .hbStrip{flex-wrap:wrap}
 .dkHost .dv-resize-container{box-shadow:var(--sh)}
 .dkHost .dv-default-tab-action{border-radius:6px}
 @media (pointer:coarse){.dkHost .dockview-theme-abyss-spaced{--dv-tabs-and-actions-container-height:48px}.dkB{width:34px;height:34px}}
@@ -576,7 +570,8 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .ntfDots button{width:14px;height:6px;border:0;border-radius:6px;background:rgba(127,127,127,.4);padding:0;cursor:pointer;transition:width .25s,background .25s}.ntfDots button.on{width:28px;background:var(--tx);opacity:.85}
 .chipsRow{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
 .chipsRow span{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--rt,12px);background:var(--p);border:0!important;font-size:13.5px}.chipsRow svg{width:18px;height:18px;opacity:.85}.chipsRow b{font-weight:500}
-@media (max-width:900px){#themeBtn{display:none}body:has(#cols:not([hidden])) #themeBtn{display:none}}
+/* telefonda alt menüdeki Koyu/Açık yerine #Sohbet geldi (Saved gibi): tema düğmesi ana sayfanın üst çubuğunda kalır */
+@media (max-width:900px){body:has(#cols:not([hidden])) #themeBtn{display:none}}
 @media (prefers-reduced-motion:reduce){.qeL>*,.ntfSl,.fCls{transition:none}}
 
 /* ---- Çekmece: Blogger ile aynı görünüm (rozetler soluk, kayan şeritler çerçevesiz) ---- */
@@ -890,15 +885,14 @@ dialog.set .suHead{display:flex;align-items:center;justify-content:space-between
  #cols:not([data-wm=on]) #panelChat .disc{display:none}
 }
 @media (max-width:900px) and (max-height:600px){.cols[data-tab]:not([data-tab=chat]) #panelChat{display:none!important}}
-/* dar masaüstü / yatay tablet / yatay büyük telefon (901–1180px): iki sütun, Stüdyo altta */
+/* dar masaüstü / yatay tablet / yatay büyük telefon (901–1019px): iki sütun (Kaynaklar + Notlar | Sohbet) */
 .dlg label.chk{display:flex;flex-direction:row;align-items:center;gap:10px;width:auto;height:auto;border:0;white-space:normal;cursor:pointer;color:var(--tx)}
 .dlg label.preset{flex-direction:row;align-items:center;justify-content:flex-start;text-align:left;gap:12px}
 .dlg label.preset input[type=radio]{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ac)}
 .dlg label.preset>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .dlg label.preset b{color:var(--tx)}
 @media (min-width:901px) and (max-width:1019px){
- #cols:not([data-wm=on]){grid-template-columns:minmax(220px,260px) minmax(0,1fr);grid-template-rows:calc(var(--vvh,100dvh) - 84px) auto;overflow-y:auto;align-content:start}
- #cols:not([data-wm=on]) #panelStudio{grid-column:1/-1;min-height:60dvh}
+ #cols:not([data-wm=on]){grid-template-columns:minmax(220px,260px) minmax(0,1fr);grid-template-rows:calc(var(--vvh,100dvh) - 84px);overflow-y:auto;align-content:start}
  #cols:not([data-wm=on]) .ramCard.ramBanner{max-width:340px}
 }
 /* panel düğmeleri dar sütunda taşmasın */
@@ -938,7 +932,6 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .hbNeed{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:12px;background:var(--btn);border:1px dashed color-mix(in srgb,var(--ac) 45%,transparent)}.hbNeed b{font-size:15px}.hbNeed p{margin:0;color:var(--mu);font-size:13.5px;line-height:1.6}.hbNeed .btn{align-self:flex-start}
 .hbTip{margin:0;font-size:12.5px;color:var(--mu)}
 .ctChip.off i{background:var(--er)}
-.hbStrip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px}.hbStrip::-webkit-scrollbar{display:none}
 .hbChip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--tx);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.hbChip svg{width:16px;height:16px;color:var(--ac)}.hbChip:hover{border-color:var(--ac)}
 /* sohbette görsel / ses / video */
 .mImg{margin:4px 0 0;display:flex;flex-direction:column;gap:6px}.mImg img,.mImg video{max-width:100%;border-radius:12px;display:block}.mImg audio{width:100%}.mImg figcaption{font-size:12.5px;color:var(--mu)}
@@ -948,16 +941,14 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .pcPlay audio{width:100%}
 .dlg label.hbRes{flex-direction:row;color:var(--tx);font-size:inherit}
 .dlg label.hbF{color:var(--tx)}
-@media (min-width:901px){.hbStrip{flex-wrap:wrap;overflow:visible}}
 
 /* ---- Telefonda Krita mobil tarzı kayan paneller (slide.js) ---- */
 @media (max-width:900px){
  #cols[data-slide=on]>#panelSources{display:none!important}
- #cols[data-slide=on]>#panelTools,#cols[data-slide=on]>#panelStudio{display:flex!important;position:fixed;z-index:60;top:var(--slTop,56px);bottom:var(--slBot,60px);width:min(88vw,380px);box-sizing:border-box;margin:0;padding:12px 14px 16px!important;background:var(--p)!important;border:1px solid var(--line)!important;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow-y:auto;overscroll-behavior:contain;visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s linear .3s;will-change:transform}
+ #cols[data-slide=on]>#panelTools{display:flex!important;position:fixed;z-index:60;top:var(--slTop,56px);bottom:var(--slBot,60px);width:min(88vw,380px);box-sizing:border-box;margin:0;padding:12px 14px 16px!important;background:var(--p)!important;border:1px solid var(--line)!important;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow-y:auto;overscroll-behavior:contain;visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s linear .3s;will-change:transform}
  #cols[data-slide=on]>#panelTools{left:0;border-left:0!important;border-radius:0 var(--rp) var(--rp) 0!important;transform:translateX(-104%)}
- #cols[data-slide=on]>#panelStudio{right:0;border-right:0!important;border-radius:var(--rp) 0 0 var(--rp)!important;transform:translateX(104%)}
- #cols[data-slide=on][data-sheet=tools]>#panelTools,#cols[data-slide=on][data-sheet=studio]>#panelStudio{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s}
- #cols[data-slide=on]>#panelTools>*,#cols[data-slide=on]>#panelStudio>*{flex-shrink:0}
+ #cols[data-slide=on][data-sheet=tools]>#panelTools{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s}
+ #cols[data-slide=on]>#panelTools>*{flex-shrink:0}
  #cols[data-slide=on]>.panel.slDrag{transition:none!important;visibility:visible}
  #cols[data-slide=on]>#panelChat{display:flex}
  .slScrim{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .25s}
@@ -1005,16 +996,13 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .cvClr{align-self:flex-end;font-size:12.5px}
 .cvRow2{align-items:end}.cvRow2 .hbF>span{flex-wrap:wrap;row-gap:0}
 /* v27: NotebookLM tarzı Stüdyo — tek liste, sade kutucuklar */
-#studioBtns .btn.tile{min-height:0;flex-direction:row;align-items:center;gap:8px;padding:10px 12px}
-#studioBtns .btn.tile b{font-size:13px;font-weight:600;line-height:1.35;padding-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#studioBtns .btn.tile .tIc{font-size:16px;margin:0}
 .stDiv{height:1px;background:var(--line);margin:14px 2px 8px}
-#panelStudio .list.outs li{background:transparent;border:0;padding:8px 6px;gap:10px}
-#panelStudio .list.outs li:hover,#panelStudio .list.outs li:focus-visible{background:var(--btn)}
-#panelStudio .outItem .t{min-width:0;flex:1}
-#panelStudio .outItem .t b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#panelStudio .outItem .t small{color:var(--mu);font-size:11px}
-#panelStudio .outItem .x{opacity:.6}#panelStudio .outItem:hover .x,#panelStudio .outItem .x:focus-visible{opacity:1}
+#panelNotes .list.outs li{background:transparent;border:0;padding:8px 6px;gap:10px}
+#panelNotes .list.outs li:hover,#panelNotes .list.outs li:focus-visible{background:var(--btn)}
+#panelNotes .outItem .t{min-width:0;flex:1}
+#panelNotes .outItem .t b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panelNotes .outItem .t small{color:var(--mu);font-size:11px}
+#panelNotes .outItem .x{opacity:.6}#panelNotes .outItem:hover .x,#panelNotes .outItem .x:focus-visible{opacity:1}
 .stEmpty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 8px;color:var(--mu);font-size:13px;text-align:center}.stEmpty span{font-size:22px;opacity:.7}
 .stEmpty[hidden]{display:none}
 .btn.stAdd{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;border-radius:999px;padding:10px 14px}
@@ -1023,14 +1011,8 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 @media (prefers-reduced-motion:reduce){.qeF{transition:none}}
 /* sohbet kutusu en altta: durum satırı onun üstünde */
 #panelChat #ctxInfo{margin:0 6px 6px;font-size:12.5px}#panelChat #ctxInfo:empty{display:none}
-#panelStudio{overflow-y:auto;overscroll-behavior:contain}
-@media (min-width:901px){body:has(#cols:not([hidden])) #panelStudio{padding-bottom:112px}}
 /* --- Stüdyo: emoji yerine Görsel/Ses şeridiyle aynı çizgi simgeler --- */
-#studioBtns{gap:8px}
-#studioBtns .btn.tile{justify-content:flex-start;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:transparent}
-#studioBtns .btn.tile:hover,#studioBtns .btn.tile:focus-visible{border-color:var(--ac);background:transparent}
-#studioBtns .btn.tile .tIc{display:inline-flex;color:var(--ac);margin:0}#studioBtns .btn.tile .tIc svg{width:18px;height:18px}
-#panelStudio .outItem .tIc,.sldHd .tIc{flex:none;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;margin:0;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+#panelNotes .outItem .tIc,.sldHd .tIc{flex:none;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;margin:0;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
 .sldHd .tIc{width:30px;height:30px}
 /* --- Stüdyo panelleri: sunucu yokken ince durum şeridi, menüler görünür --- */
 .hbOff{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:12px;border:1px solid var(--line);background:var(--btn)}
@@ -1091,7 +1073,7 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 html.cpDrag iframe{pointer-events:none!important}html.cpDrag,html.cpDrag *{user-select:none!important}
 html.cpOpen{overflow:hidden}
 .hbP>.hbOff{flex-direction:row;text-align:left}
-#panelStudio .stEmpty span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);opacity:1}
+#panelNotes .stEmpty span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);opacity:1}
 /* telefonda sohbet süzgeçleri mesajların yanında değil, üstünde yatay bir sıra */
 @media (max-width:900px){
  .chBody{flex-direction:column;gap:6px}
@@ -1104,8 +1086,6 @@ html.cpOpen{overflow:hidden}
  .chRail b{position:static;min-width:18px;height:18px;line-height:18px;order:3;margin-left:2px}
 }
 /* telefonda Stüdyo: alttan açılan sayfanın "Stüdyo" sekmesi */
-#hubSheet #panelStudio.inSheet{display:flex!important;flex-direction:column;position:static;transform:none;visibility:visible;border:0;background:transparent;padding:0;box-shadow:none;min-height:0;width:auto}
-#panelStudio.inSheet>.ph,#panelStudio.inSheet>#hbStrip{display:none}
 #hubSheet .hsStudio{padding-top:4px}
 /* --- Telefonda tam ekran pencereler: Stüdyo sayfası şablonu (tutamaç, üst köşeler yuvarlak, altta kapat çubuğu) --- */
 .fsGrip{display:none;flex:none;height:22px;border:0;background:transparent;place-items:center;cursor:ns-resize;touch-action:none;padding:0}
@@ -1334,9 +1314,9 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 }
 @media (prefers-reduced-motion:reduce){.sldA,.sldI{transition:none}}
 
-/* ---------- Notlar: Stüdyo'nun altında kendi başlığıyla ayrı bölüm (index.html #panelNotes) ----------
-   Telefonda: Stüdyo (Görsel, Ses, Yazıya dök…) listesi, Kaynaklar ve Notlar alttan açılan sayfada (slide.js). */
-#panelStudio>#panelNotes{display:flex!important;flex-direction:column;flex:none!important;height:auto!important;min-height:0;overflow:visible;margin:14px 0 0;padding:14px 0 0!important;background:transparent!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;position:static;transform:none;visibility:visible;width:auto}
+/* ---------- Notlar: Kaynaklar'ın altında kendi başlığıyla ayrı bölüm (index.html #panelNotes) ----------
+   Stüdyo sütunu kaldırıldı. Telefonda Kaynaklar (Notlar içinde) alttan açılan sayfada (slide.js). */
+#panelSources>#panelNotes{display:flex;flex-direction:column;flex:none;min-height:0;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line)}
 #panelNotes{gap:10px}
 #panelNotes>.ph{margin:0}
 #panelNotes>#addNote2{width:100%;justify-content:center}
@@ -1364,7 +1344,6 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
  .chBody>#genBar{margin:0}
 }
 #hubSheet .hsSrcNotes{display:flex;flex-direction:column}
-#hubSheet #panelNotes.inSheet{display:flex!important;flex-direction:column;position:static;transform:none;visibility:visible;width:auto;min-height:0;overflow:visible;margin:18px 0 0;padding:14px 0 0;background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
 
 
 /* ---------- Stüdyo sonuçları sohbette: web sonuçları ve dosya listesi (app.js webNode / filesNode) ---------- */
@@ -1518,15 +1497,16 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 .rail .drFoot{padding:8px 10px 4px;border-top:0!important;background:transparent!important;display:flex;flex-direction:column;gap:4px}
 .rail .rlSubItem{text-decoration:none}
 
-/* Not defteri çalışma alanı (#cols): temiz NotebookLM 3-sütun + PC Stüdyo = Mobil Stüdyo */
+/* Not defteri çalışma alanı (#cols): iki sütun — Kaynaklar (altında Notlar) | Sohbet. Stüdyo sütunu kaldırıldı. */
 body.in-nb .qeF,body.in-nb .tTb{display:none!important}
 @media (min-width:1020px){
-  #cols:not([data-wm=on]){grid-template-columns:minmax(230px,268px) minmax(0,1fr) minmax(300px,336px);gap:14px;padding:10px 16px 14px;width:auto}
-  #cols:not([data-wm=on]) #panelStudio{grid-column:auto;min-height:0}
+  #cols:not([data-wm=on]){grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:14px;padding:10px 16px 14px;width:auto}
 }
 @media (min-width:901px){
-  #panelSources,#panelChat,#panelStudio{border:0;background:var(--p);border-radius:16px;min-width:0;overflow:hidden}
-  #panelStudio{overflow-y:auto;padding:14px 14px 112px}
+  #panelSources,#panelChat{border:0;background:var(--p);border-radius:16px;min-width:0;overflow:hidden}
+  #cols:not([data-wm=on])>#panelSources{overflow-y:auto;overscroll-behavior:contain}
+  #cols:not([data-wm=on])>#panelSources>*{flex-shrink:0}
+  #cols:not([data-wm=on])>#panelSources>#srcList{flex:none}
   .rail{background:var(--p);border:0}
   /* PC'de Sohbet üst çubuğu: mobil ile aynı temiz yatay şerit (Tümü / Geçmiş / Tepkiler) */
   #panelChat .chBody{flex-direction:column;gap:8px;min-width:0;max-width:100%}
@@ -1542,20 +1522,6 @@ body.in-nb .qeF,body.in-nb .tTb{display:none!important}
   #panelChat .chRail .chSep{width:1px;height:18px;margin:0 3px;flex:none}
 }
 
-/* PC Stüdyo listesi & panel içi açılış (mobil Stüdyo ile birebir aynı görünüm) */
-#studioHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-#studioHead h2{flex:1;min-width:0;margin:0}
-#panelStudio .hbStrip.tlList{display:flex;flex-direction:column;flex-wrap:nowrap;gap:6px;overflow:visible;padding:0}
-#panelStudio .hbStrip.tlList .tlItem{padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);gap:12px}
-#panelStudio .hbStrip.tlList .tlItem:hover,#panelStudio .hbStrip.tlList .tlItem:focus-visible{background:var(--p2);border-color:color-mix(in srgb,var(--ac) 45%,var(--line))}
-#panelStudio .hbStrip.tlList .tlIc{width:36px;height:36px;border-radius:12px;background:var(--pill);color:var(--ac)}
-#panelStudio .hbStrip.tlList .tlIc svg{width:19px;height:19px}
-#panelStudio .hbStrip.tlList .tlTx{flex:1;min-width:0}
-#panelStudio .hbStrip.tlList .tlTx b{font-size:14px;font-weight:600;line-height:1.25}
-#panelStudio .hbStrip.tlList .tlTx small{font-size:12px;color:var(--mu)}
-.tlChev{flex:none;color:var(--mu);opacity:.55;display:inline-flex;transition:transform .15s,opacity .15s}
-.tlItem:hover .tlChev{opacity:1;transform:translateX(2px);color:var(--ac)}
-.stInline{display:flex;flex-direction:column;gap:12px}
 .codeBlock pre,.cite{font-family:'Google Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 
 /* ================= Blogger Kart Stili (.nbPost) — ali.xml .onId .blogP 1:1 ================= */
@@ -1700,6 +1666,10 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .dwFolder:hover,.dwFolder:focus-visible{color:var(--ac)!important}
 /* telefon: Saved'deki gibi önce yazı, sonra rozet, sonra simge (alt öğelerde de yazı önce) */
 .drawer .dwFolder .ml{order:1}.drawer .dwFolder .dwBadge{order:2}.drawer .dwFolder .mi{order:3;width:auto!important}.drawer .dwFolder::after{order:4}
+/* Ana Sayfa (defter içindeyken): Saved'deki gibi önce yazı, sonra simge */
+.drawer .dwHome{font-size:12px!important;font-weight:600!important;color:var(--drTx)!important;padding:8px 12px!important;gap:10px!important}
+.drawer .dwHome .ml{order:1;flex:0 1 auto!important}.drawer .dwHome .mi{order:2;width:auto!important}
+.drawer .dwHome:hover,.drawer .dwHome:focus-visible{color:var(--ac)!important}
 .drawer .dwSub{padding-inline-start:28px}
 .drawer .dwSub .dwItem{gap:8px!important;font-size:12px!important;color:var(--drTx)}
 .drawer .dwSub .dwItem .ml{order:1;flex:0 1 auto!important}.drawer .dwSub .dwItem .mi{order:2;width:auto!important}
@@ -1773,10 +1743,6 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .tkMd{font-size:14px;line-height:1.6}
 @media (max-width:600px){.tkInl{flex-direction:column;align-items:stretch}.tkDiff,.tkOut{font-size:11px}}
 
-/* Stüdyo sütunu: tüm stüdyolar sohbette çalıştığında başlık ve liste gizli, yalnız Notlar kalır; bir stüdyo yazıyla açılınca görünür */
-#panelStudio.stNoTiles:not(.stInlineOn) #studioHead,#panelStudio.stNoTiles:not(.stInlineOn) #hbStrip{display:none!important}
-#panelStudio.stNoTiles:not(.stInlineOn) #panelNotes{border-top:0!important;margin-top:0!important;padding-top:0!important}
-#panelStudio.stNoTiles:not(.stInlineOn) #panelNotes::before{display:none!important}
 .tkCands{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
 .tkCand{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;min-width:0}
 .tkCandPlan{margin:0;white-space:pre-wrap;font:inherit;font-size:12.5px;color:var(--mu)}
@@ -1854,3 +1820,16 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .ccChk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx);cursor:pointer}
 .ccChk input{accent-color:var(--ac);width:16px;height:16px}
 .ccKey .stIn{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+
+/* ---------- #Sohbet: Saved'deki SohbetModal ile aynı alt pencere (plus.js openSohbet) ---------- */
+dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:none;margin:0;padding:0!important;overflow:hidden}
+.sohbetFrame{position:absolute;left:0;top:0;width:100%;height:calc(100% + 66px);border:0;background:transparent}
+.sohbetNo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:24px;text-align:center;color:var(--mu)}
+.sohbetNo p{margin:0;max-width:340px;line-height:1.5}
+.fsBar .sohbetExt{margin-inline-start:auto;margin-inline-end:6px;width:32px;height:32px;display:inline-grid;place-items:center;border-radius:12px;color:inherit;opacity:.85}
+.fsBar .sohbetExt:hover,.fsBar .sohbetExt:focus-visible{opacity:1;color:var(--ac);background:var(--btn)}
+/* şeritteki #Sohbet slaytı (Saved .ntf-contact-text) */
+.ntfBar .ntfSl button.ntfChat{border:0;background:transparent;padding:0;color:var(--tx);font:inherit;cursor:pointer}.ntfBar .ntfSl button.ntfChat:hover,.ntfBar .ntfSl button.ntfChat:focus-visible{color:var(--ac)}
+.ntfBar .ntfSl .ntfChat{display:inline-flex;align-items:center;gap:8px;font-size:1.05rem;font-weight:700;letter-spacing:-.01em;text-transform:none}
+.ntfChat svg{width:18px;height:18px;flex:none;color:var(--ac)}
+.ntfChat .punct{color:var(--ac)}
