@@ -101,7 +101,7 @@ async function apiItems() {
         act: { label: 'Kullan', run: () => { C.engine = 'openai'; C.api.model = id; A().saveCfg(); A().setEngine('openai', `API · ${id}`, C.ctx); toast(`Sohbet artık ${id} ile çalışıyor.`); } },
       };
     }).filter(Boolean);
-  } catch (e) { return [{ key: 'api:err', cat: ['api'], name: 'API modelleri alınamadı', id: host, icon: IC.cloud, desc: `${host}/models: ${e.message}. Anahtarı ve adresi Ayarlar → Yapay zekâ motorunda denetle.`, badges: ['Bağlantı yok'] }]; }
+  } catch (e) { return [{ key: 'api:err', cat: ['api'], name: 'API modelleri alınamadı', id: host, icon: IC.cloud, desc: `${host}/models: ${e.message}. Anahtarı ve adresi sohbette denetle: “ayarlarımı göster”, “anahtarımı kaydet”.`, badges: ['Bağlantı yok'] }]; }
 }
 async function mediaItems() {
   if (!isLocal()) return [];
@@ -207,7 +207,7 @@ function render() {
     ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : 'Bu kategoride model yok.' })] : []),
     el('div', { className: 'msFoot' },
       el('button', { type: 'button', className: 'btn sm', text: 'Kendi GGUF dosyamı içe aktar', onclick: () => { close(); A().openModel?.(); setTimeout(() => { const d = document.querySelector('#modelDlg details'); if (d) d.open = true; document.getElementById('ggufFile')?.focus(); }, 80); } }),
-      el('button', { type: 'button', className: 'btn sm', text: 'API sağlayıcısı ekle', onclick: () => { close(); window.defterSettings?.open?.('engine'); } })));
+      el('button', { type: 'button', className: 'btn sm', text: 'API sağlayıcısı ekle', onclick: () => { close(); if (!A().pickProvider?.()) toast('Bir not defteri aç, sohbete “sağlayıcı seç” yaz.'); } })));
 }
 async function load() {
   S.loading = true; render();
@@ -238,6 +238,6 @@ function build() {
 function close() { if (S.d?.open) S.d.close(); }
 export function open(cat) { build(); if (cat) S.cat = cat; if (!S.d.open) S.d.showModal(); S.q.value = ''; load(); setTimeout(() => S.q.focus(), 60); }
 window.defterModels = { open, close, reload: load };
-/* Sohbet kutusundaki "Model" düğmesi bu ekranı açar (Ayarlar'ın motor sayfasına alttaki "API sağlayıcısı ekle" ile gidilir).
+/* Sohbet kutusundaki "Model" düğmesi bu ekranı açar (alttaki "API sağlayıcısı ekle" sohbette sağlayıcı kartını açar).
    settings.js düğmeye sonradan kendi işleyicisini bağladığı için tıklama belge düzeyinde, yakalama aşamasında alınır. */
 document.addEventListener('click', (e) => { if (e.target?.closest?.('#tuneBtn')) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
