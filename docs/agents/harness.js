@@ -85,7 +85,9 @@ export function createHarnesses(options = {}) {
       const res = await fetchImpl('/api/health', { signal: ctl.signal });
       if (!res.ok) return false;
       const data = await res.json().catch(() => ({}));
-      return !!data?.ok;
+      /* /api/health bir kurulum denetimidir: taşınabilir araçlardan biri eksikse çalışırken de ok:false döner.
+         Burada yalnız "yanıt veren bir Class sunucusu var mı" sorulur. */
+      return data?.ok === true || typeof data?.build === 'string' || Array.isArray(data?.checks);
     } catch { return false; }
     finally { clearTimeout(timer); }
   };

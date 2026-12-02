@@ -55,3 +55,6 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Gizli yerel ayarlar (örnek: .env.example)
+.env
