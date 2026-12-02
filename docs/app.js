@@ -1075,7 +1075,44 @@ const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whispe
 const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)\s*[.!]*$/i;
 const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
 const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
+/* Modeller, Sistem ve Dönüştür sohbetten: iş burada çalışır, sonuç sohbete düşer */
+const MODELISH = /gemma|qwen|llama|phi|mistral|deepseek|smol|granite|minicpm|lfm|\.gguf|\b\d+(?:\.\d+)?b\b/i;
+const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
+function hubChat(t, via, fn) {
+  q.value = ''; q.style.height = 'auto';
+  chatTask({ cmd: t, via, label: via, run: (set, signal) => fn(set, signal) }).catch(() => {});
+  return true;
+}
+function toolChat(t) {
+  const C = window.defterHub?.chat;
+  const cv = pending.length && t.match(CONV_RX);
+  if (cv) {
+    const files = pending.map((p) => p.file || p); pending = []; renderPending();
+    return hubChat(t, 'Dönüştür', async (set) => {
+      set(`${files.length} dosya ${cv[1].toUpperCase()} biçimine dönüştürülüyor…`);
+      const { convertFile } = await import('./convert.js');
+      const out = await convertFile(files, cv[1].replace(/^metne$/i, 'metin'));
+      if (out.length === 1 && /^(image|audio|video)\//.test(out[0].blob?.type || '')) return { blob: out[0].blob, text: `Dönüştürüldü · ${out[0].name}` };
+      return { kind: 'files', text: `**Dönüştürüldü** · ${out.length} dosya`, files: out.map((x) => ({ name: x.name, blob: x.blob, size: x.blob?.size })) };
+    });
+  }
+  if (!C) return false;
+  if (/^(?:modelleri?\s+(?:listele|göster|getir)|yüklü\s+modeller(?:i\s+göster)?|model\s+listesi|hangi\s+modeller\s+var)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Modeller', C.models);
+  let m = t.match(/^(?:hugging\s*face['’]?(?:te|de|ta|da)?|hf['’]?(?:de|te)?|gguf)\s+(.+?)\s+(?:ara|bul)\s*[.!]*$/i);
+  if (m) return hubChat(t, 'Modeller', (set, sg) => C.hf(m[1], set, sg));
+  m = t.match(/^(.+?)\s+modelini\s+indir\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+indir\s*[.!]*$/i));
+  if (m) return hubChat(t, 'Modeller', (set, sg) => C.download(m[1], set, sg));
+  m = t.match(/^(.+?)\s+modelini\s+(?:kullan|yükle|başlat|seç)\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+(?:kullan|yükle|başlat)\s*[.!]*$/i));
+  if (m) return hubChat(t, 'Modeller', (set, sg) => C.use(m[1], set, sg));
+  if (/^(?:güncelleme\s+var\s+mı|güncellemeleri?\s+(?:denetle|kontrol\s+et)|sürüm\s+güncel\s+mi)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateCheck);
+  if (/^(?:güncellemeyi\s+uygula|class['’]?ı\s+güncelle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateApply);
+  if (/^(?:diski\s+temizle|önbelleği\s+temizle|temizlik\s+yap|gereksiz\s+dosyaları\s+temizle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.cleanup);
+  if (/^(?:sistem\s+(?:durumu|bilgisi)|tanılama|donanım(?:ım)?(?:\s+ne)?|bilgisayarım(?:ın)?\s+özellikleri)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.sysInfo);
+  if (/(?:hugging\s*face|\bhf)\s+(?:anahtar|token)/i.test(t)) { q.value = ''; q.style.height = 'auto'; toast('Anahtarı sohbete yazma: açılan Sistem panelinde gir, yalnız bu bilgisayarda saklanır.'); window.defterHub?.open('system'); return true; }
+  return false;
+}
 function studioText(t) {
+  if (toolChat(t)) return true;
   const o = t.match(STUDIO_OPEN);
   if (o) { const id = STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1]; if (id && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(id); return true; } }
   if (!pending.length && STT_BARE.test(t)) { q.value = ''; q.style.height = 'auto'; studioCmd('stt', '', t); return true; }

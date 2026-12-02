@@ -41,14 +41,11 @@ let TL = null;
 function toolsList() {
   if (TL) return TL;
   const Hb = window.defterHub; const all = Hb?.PANELS || []; if (!all.length) return null;
-  /* sohbette yazıyla çalışan stüdyolar listede düğme olmaz; yerine dokununca sohbete yazılan örnek cümleler */
+  /* sohbette yazıyla çalışan stüdyolar listede görünmez: sohbete yazılan iş ilgili ajana gider */
   const byText = Hb.byText || [], P = all.filter((t) => !byText.includes(t.id));
-  const ask = (Hb.askExamples || []).length ? el('div', { className: 'hbAsk' },
-    el('p', { className: 'hbAskT', textContent: 'Görsel, ses, yazıya dökme, müzik, video ve web artık sohbette: yazman yeterli.' }),
-    el('div', { className: 'hbAskL', role: 'list', 'aria-label': 'Örnek komutlar' }, ...Hb.askExamples.map((t) => el('button', { type: 'button', className: 'hbAskB', textContent: t, onclick: () => { H?.hide?.(); Hb.askChat?.(t); } })))) : null;
+  if (!P.length) return null; /* hepsi sohbette: Stüdyo sayfası notları ve stüdyo çıktılarını gösterir */
   TL = el('section', { className: 'tlPanel', id: 'panelTools', 'aria-label': 'Stüdyo' },
     el('div', { className: 'ph' }, el('h2', { textContent: 'Stüdyo' }), el('span', { className: 'muted', textContent: `${P.length} stüdyo · ${all.length - P.length} tanesi sohbette` })),
-    ...(ask ? [ask] : []),
     el('ul', { className: 'tlList' }, ...P.map((t) => el('li', {}, el('button', { type: 'button', className: 'tlItem', 'data-id': t.id, onclick: () => H?.show(t.id) },
       el('span', { className: 'tlIc', innerHTML: t.icon }), el('span', { className: 'tlTx' }, el('b', { textContent: t.title }), el('small', { textContent: DESC[t.id] || '' })))))));
   return TL;
@@ -68,7 +65,7 @@ function take(t) {
   if (t === 'sources') { if (H?.sheet.classList.contains('on') && H.cur === t) H.hide(); else showSheet(t); return true; }
   H?.hide(); return false;
 }
-function showSheet(t) { if (t === 'tools' && !toolsList()) return; hubSheet().show(t); }
+function showSheet(t) { if (t === 'tools' && !(window.defterHub?.PANELS || []).length) return; hubSheet().show(t); }
 
 /* ---------- stüdyo docker sayfası (alttan) ---------- */
 let H = null;
@@ -141,7 +138,7 @@ function hubSheet() {
     homeB.hidden = src || list || !H.home;
     barT.textContent = src ? '#Kaynaklar' : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
     let pe;
-    if (list) pe = toolsList();
+    if (list) pe = toolsList() || el('div', { className: 'hsSrcNotes' }, lend('panelNotes'));
     else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources'), lend('panelNotes'));
     else { pe = window.defterHub.panelEl(id); const d = document.getElementById('hubDlg'); if (d?.open && d.contains(pe)) d.close(); }
     body.replaceChildren(el('div', { className: 'dlg hsIn' + (list ? ' hsTools' : src ? ' hsSources' : '') }, pe)); body.scrollTop = 0;
