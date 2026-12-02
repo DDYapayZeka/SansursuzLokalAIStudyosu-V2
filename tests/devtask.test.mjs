@@ -6,7 +6,7 @@ import {
   buildImplementMessages, buildReviewMessages, createMemoryWorkspace, createTaskRunner, STATUS,
 } from '../docs/devtask.js';
 import { createAudit } from '../docs/agents/audit.js';
-import { createMemoryStore } from '../docs/agents/store.js';
+import { createMemoryStore, STORES } from '../docs/agents/store.js';
 
 /* ---------- diff ---------- */
 test('unifiedDiff değişen satırları git biçiminde gösterir', () => {
@@ -167,7 +167,7 @@ const passReview = JSON.stringify({ verdicts: criteria.map((c) => ({ id: c.id, o
 const setup = (impls, reviews) => {
   const ws = createMemoryWorkspace({ 'src/math.js': 'export const add = (a, b) => a - b;\n', 'README.md': '# demo\n' }, { test: null });
   ws.test = fakeTests(ws); ws.canTest = true;
-  const store = createMemoryStore();
+  const store = createMemoryStore([...STORES, 'tasks']);
   const audit = createAudit(store);
   const calls = { implement: [], review: [] };
   const runner = createTaskRunner({
@@ -190,6 +190,7 @@ test('görev: uygula → bağımsız incele → onay bekliyor → onayla', async
   assert.equal(r.reviewer, 'model-B');
   assert.equal(r.tests.status, 'passed');
   assert.match(r.diff, /\+export const add = \(a, b\) => a \+ b;/);
+  assert.match(task.finals['src/math.js'], /a \+ b/);
   assert.equal(r.review.pass, true);
   /* inceleyici uygulayıcının sohbetini görmez: yalnız görev, kriter, diff ve test */
   assert.ok(!calls.review[0].some((m) => /SEARCH/.test(m.content)));
@@ -239,7 +240,7 @@ test('görev: uygulanamayan düzenleme ve model hatası görevi bozmadan kaydedi
   assert.match(task.rounds[0].problems.join(' '), /düzenleme bloğu/);
   const { runner: r2 } = setup([], []);
   const t2 = await r2.create({ title: 'x', description: 'y', criteria: 'z olur', files: [] });
-  const failing = createTaskRunner({ workspace: createMemoryWorkspace({}), store: createMemoryStore(), audit: null, implement: async () => { throw new Error('Model bağlantısı yok'); }, review: async () => '', models: {} });
+  const failing = createTaskRunner({ workspace: createMemoryWorkspace({}), store: createMemoryStore(['tasks']), audit: null, implement: async () => { throw new Error('Model bağlantısı yok'); }, review: async () => '', models: {} });
   const t3 = await failing.create({ title: 'x', description: 'y', criteria: 'z olur' });
   const out = await failing.round(t3.id);
   assert.equal(out.status, STATUS.failed);

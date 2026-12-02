@@ -133,6 +133,7 @@ function navGroups(app) {
       { icon: 'users', label: 'Tartışmalar', href: 'https://github.com/Aleyulala/saved/discussions/?pli=1' },
       { icon: 'labs', label: 'Labs', href: 'https://labs.google.com/' }] },
     { id: 'tools', icon: 'foldercode', title: 'Araçlar', items: [
+      { icon: 'foldercode', label: 'Görevler', run: () => window.defterTasks?.open() },
       { icon: 'swap', label: 'Ayna', run: toggleMirror },
       { icon: 'search', label: 'SEO', href: 'https://search.google.com/test/rich-results' },
       { icon: 'speed', label: 'Hız', href: 'https://pagespeed.web.dev/analysis' }] },

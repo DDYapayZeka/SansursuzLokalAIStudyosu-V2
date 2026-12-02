@@ -356,6 +356,9 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
       task.token = await w.stage(changes, task.token);
       r.diff = r.changed.map((p) => unifiedDiff(p, before[p], next[p])).join('');
       const finals = await w.read(Object.keys(task.baseline));
+      /* çevrimdışı (bellek/kaynak) çalışma alanı sayfa yenilense de sürsün diye son içerikler görevde tutulur (küçükse) */
+      const size = Object.values(finals).reduce((n, c) => n + String(c ?? '').length, 0);
+      task.finals = size <= 400000 ? finals : null;
       task.diff = Object.keys(task.baseline).map((p) => unifiedDiff(p, task.baseline[p], finals[p])).join('');
       task.stats = Object.keys(task.baseline).reduce((s, p) => { const d = diffStats(task.baseline[p], finals[p]); return { add: s.add + d.add, del: s.del + d.del }; }, { add: 0, del: 0 });
       await log('round.implemented', { round: r.n, model: r.implementer, edits: edits.length, changed: r.changed, errors }, task.id);

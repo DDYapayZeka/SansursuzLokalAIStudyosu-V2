@@ -1724,3 +1724,51 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .welcome .wEx{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px auto 0;max-width:560px}
 .welcome .wExB{border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;line-height:18px;cursor:pointer;transition:border-color .15s,color .15s}
 .welcome .wExB:hover,.welcome .wExB:focus-visible{border-color:var(--ac);color:var(--ac);outline:none}
+
+/* ---------- Görevler (#taskDlg): Ayarlar kart dili; diff, test, inceleme, kayıt ---------- */
+#taskDlg>.dlg{max-width:900px}
+.tkBody h4{margin:6px 0 0;font-size:14px}
+.tkKV{display:flex;flex-direction:column;gap:2px;min-width:0}.tkKV span{font-size:12px;color:var(--mu)}.tkKV b{font-size:14px;word-break:break-word}.tkKV small{color:var(--mu);font-size:12px}
+.tkCaps{display:flex;flex-wrap:wrap;gap:6px}
+.tkCap{font-size:12px;padding:4px 9px;border-radius:999px;background:var(--p);color:var(--mu);border:1px solid var(--line);cursor:default}
+.tkCap.ok{color:var(--ok,#3fb950);border-color:color-mix(in srgb,var(--ok,#3fb950) 45%,transparent)}
+.tkCap.no{opacity:.65;text-decoration:line-through}
+.tkInl{display:flex;gap:8px;align-items:center}.tkInl .stIn{flex:1;min-width:0}
+.tkQuick{display:flex;flex-wrap:wrap;gap:6px}
+.tkQ{border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tkQ:hover:not(:disabled),.tkQ:focus-visible{border-color:var(--ac);color:var(--ac);outline:none}.tkQ:disabled{opacity:.45;cursor:not-allowed}
+.tkForm{display:flex;flex-direction:column;gap:12px}
+.tkL{display:flex;flex-direction:column;gap:6px}.tkL>span{font-size:13px;font-weight:600}
+.tkL textarea.stIn{resize:vertical;min-height:84px}
+.tkFiles{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px}
+.tkF{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;font-size:13px;cursor:pointer;word-break:break-all}.tkF:hover{background:var(--btn)}
+.tkChips{display:flex;flex-wrap:wrap;gap:6px}.tkChip{border:0;border-radius:999px;padding:4px 10px;background:color-mix(in srgb,var(--ac) 18%,var(--btn));color:var(--tx);font:inherit;font-size:12px;cursor:pointer}
+.tkSw{display:flex;gap:8px;align-items:center;font-size:13px}
+.tkTabs{display:flex;gap:4px}
+.tkPill{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--btn);color:var(--mu);white-space:nowrap}
+.tk-awaiting_approval,.tk-approved,.tk-t-passed{background:color-mix(in srgb,#3fb950 18%,transparent);color:#3fb950}
+.tk-needs_fix,.tk-failed,.tk-t-failed,.tk-t-error{background:color-mix(in srgb,#f85149 16%,transparent);color:#f85149}
+.tk-running{background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)}
+.tkRowH{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tkRowH .stH{flex:1}.tkRowH code{font-size:12px}.tkRowH small{color:var(--mu)}
+.tkStep{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--btn)}.tkStep b{flex:1;font-weight:600;font-size:13px}
+.tkErr{color:#f85149;font-size:13px}
+.tkDesc{white-space:pre-wrap;margin:0;font-size:14px}
+.tkVer{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tkVer li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 10px;border-radius:10px;background:var(--btn);font-size:13px}
+.tkVer li small{grid-column:2;color:var(--mu)}.tkVer li.ok b{color:#3fb950}.tkVer li.no b{color:#f85149}
+.tkProb{margin:0;padding-left:18px;color:#f0883e;font-size:13px}
+.tkFile{border:1px solid var(--line);border-radius:12px;overflow:hidden}.tkFile>summary{display:flex;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;font-size:13px;background:var(--btn)}
+.tkStat{margin-left:auto;display:flex;gap:8px;font-style:normal}.tkStat i{font-style:normal;font-weight:700}.tkStat .a{color:#3fb950}.tkStat .d{color:#f85149}
+.tkDiff,.tkOut{margin:0;max-height:420px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;padding:8px 0;background:var(--p)}
+.tkOut{padding:8px 12px;white-space:pre-wrap;border-radius:10px}
+.tkDiff span{display:block;padding:0 12px}.tkDiff .a{background:color-mix(in srgb,#3fb950 16%,transparent)}.tkDiff .d{background:color-mix(in srgb,#f85149 16%,transparent)}.tkDiff .h{color:var(--ac)}.tkDiff .m{color:var(--mu)}
+.tkRound{border:1px solid var(--line);border-radius:12px;padding:8px 12px}.tkRound>summary{cursor:pointer;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tkRound>*+*{margin-top:10px}
+.tkPlan pre{margin:4px 0 0;white-space:pre-wrap;font:inherit;font-size:13px}
+.tkTest,.tkRev{display:flex;flex-direction:column;gap:6px}
+.tkList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tkItem{width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;padding:10px 12px;border:0;border-radius:12px;background:var(--btn);color:var(--tx);font:inherit;cursor:pointer}
+.tkItem small{grid-column:1;color:var(--mu);font-size:12px}.tkItem .tkPill{grid-row:1/3;grid-column:2;align-self:center}.tkItem:hover{outline:1px solid var(--ac)}
+.tkAudit ol{margin:6px 0 0;padding-left:20px;font-size:12px;display:flex;flex-direction:column;gap:4px}.tkAudit code{word-break:break-all}
+.tkMd{font-size:14px;line-height:1.6}
+@media (max-width:600px){.tkInl{flex-direction:column;align-items:stretch}.tkDiff,.tkOut{font-size:11px}}
