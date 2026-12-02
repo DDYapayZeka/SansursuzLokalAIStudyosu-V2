@@ -588,10 +588,22 @@ function cancelReply() { replyTo = null; $('#replyBar').hidden = true; $('#reply
 /* Sohbete dosya ekleme: önizle, gönderince kaynak olarak ekle */
 let pending = [];
 function renderPending() { const box = $('#attList'); box.replaceChildren(...pending.map((f, i) => attCard(f, () => { if (f.url) URL.revokeObjectURL(f.url); pending.splice(i, 1); renderPending(); }))); box.hidden = !pending.length; }
+/* Sohbet ekleri Kaynaklar paneliyle aynı dosyaları okur (belge, kod, PDF, ses/video → Whisper).
+   Görseller ancak görüntü girişi doğrulanmış bir API modelinde modele gider; yoksa bu açıkça yazılır. */
+const visionKey = () => (engine.kind === 'openai' ? `openai:${CFG.api.model || 'API modeli'}` : '');
+const visionOk = () => { try { const k = visionKey(); return !!(k && JSON.parse(localStorage.getItem('class-model-verified') || '{}')[k]?.image); } catch { return false; } };
+const isImageFile = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name || '');
+function readableAttachment(f) {
+  if (isImageFile(f)) return false;
+  return /\.(pdf|txt|md|markdown|csv|html?|json|xml|ya?ml|toml|ini|log|srt|vtt)$/i.test(f.name) || /^text\//.test(f.type) || DOC_RX.test(f.name) || MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type) || !!detectLanguage(f.name, '');
+}
 function addPending(files) {
   for (const f of files) {
-    const ok = /\.(pdf|txt|md|markdown|csv|html?|json)$/i.test(f.name) || /^text\//.test(f.type);
-    pending.push({ file: f, name: f.name, size: f.size, sub: ok ? fmtSize(f.size) + ' · kaynak olarak eklenecek' : fmtSize(f.size) + ' · okunamaz, yalnızca ad gider', ok, url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' });
+    const ok = readableAttachment(f), img = isImageFile(f);
+    const media = MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type);
+    const sub = img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
+      : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
+    pending.push({ file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, url: img ? URL.createObjectURL(f) : '' });
   }
   renderPending(); setTab('chat'); $('#q').focus();
 }
@@ -934,7 +946,7 @@ $('#selAll').onchange = async (e) => { for (const s of sources) { s.enabled = e.
 /* ---------------- Model penceresi ---------------- */
 const presetBox = $('#presets');
 PRESETS.forEach((p, i) => presetBox.append(el('label', { className: 'preset' }, el('input', { type: 'radio', name: 'preset', value: p.id, checked: i === (MOBILE ? 0 : 1) }), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.note })))));
-$('#tuneBtn').onclick = () => $('#modelDlg').showModal();
+$('#tuneBtn').onclick = () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal());
 $('#dlgCancel').onclick = (e) => { e.preventDefault(); $('#modelDlg').close(); };
 $('#demoBtn').onclick = () => { engine.kind = 'demo'; engine.label = 'Demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); $('#modelDlg').close(); };
 $('#loadBtn').onclick = async () => {
@@ -1085,6 +1097,16 @@ function hubChat(t, via, fn) {
 }
 function toolChat(t) {
   const C = window.defterHub?.chat;
+  if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t)) {
+    const imgs = pending.filter((p) => p.img).map((p) => p.file); pending = pending.filter((p) => !p.img); renderPending();
+    return hubChat(t, 'Görsel soru', async (set, signal) => {
+      set(`${imgs.length} görsel modele gönderiliyor…`);
+      const parts = [{ type: 'text', text: t }];
+      for (const f of imgs) parts.push({ type: 'image_url', image_url: { url: await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(f); }) } });
+      const out = await complete([{ role: 'user', content: parts }], { signal, maxTokens: CFG.maxTokens });
+      return { text: out || 'Model boş yanıt verdi.' };
+    });
+  }
   const cv = pending.length && t.match(CONV_RX);
   if (cv) {
     const files = pending.map((p) => p.file || p); pending = []; renderPending();
@@ -1641,6 +1663,26 @@ async function importAll(o) {
   notebooks = await DB.all('notebooks'); goHome(true); return n;
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
+/* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
+async function submitText(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  if (busy) throw new Error('Başka bir işlem sürüyor.');
+  const before = chat.length;
+  if (naturalCmd(t)) {
+    await new Promise((r) => setTimeout(r, 300));
+    for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200));
+  } else {
+    if (needModel()) throw new Error('Önce bir model seç.');
+    await ask(t);
+  }
+  const m = chat.slice(before).reverse().find((x) => x.role !== 'user' && !x.live);
+  return m?.err ? '' : (m?.text || '');
+}
+/* Model seçimi ekranından tarayıcı modeli yükleme: mevcut model penceresinin ilerleme göstergesiyle */
+function loadPreset(id) {
+  const r = document.querySelector(`input[name=preset][value="${id}"]`); if (!r) throw new Error('Model bulunamadı.');
+  r.checked = true; $('#modelDlg').showModal(); $('#loadBtn').click();
+}
 /* Görevler (çevrimdışı çalışma alanı): defterin kaynakları dosya gibi okunur; onaylanan değişiklik kaynağa yazılır */
 const nbSourceFiles = () => (nb ? sources.map((s) => ({ title: s.title, text: s.text })) : []);
 async function upsertSource(title, text) {
@@ -1653,5 +1695,5 @@ async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error(
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

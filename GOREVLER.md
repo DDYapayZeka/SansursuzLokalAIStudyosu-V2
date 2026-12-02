@@ -61,11 +61,58 @@ Görevler Class'ın mevcut model seçimini kullanır (Ayarlar → Yapay zekâ mo
 - **OpenAI uyumlu yerel uç nokta** (LM Studio, llama-server, Ollama'nın `/v1` uç noktası): Ayarlar → API → adres `http://127.0.0.1:<port>/v1`. Class yerel adreslerde system mesajını ilk kullanıcı mesajına katlar ve rolleri sıraya sokar (Gemma gibi Jinja şablonlarının “roles must alternate” hatasına karşı, `docs/roles.js`). Tarayıcıdan yerel sunucuya erişim için sunucunun CORS izni vermesi gerekir (ör. Ollama'da `OLLAMA_ORIGINS`). **Bu oturumda Ollama ve LM Studio ile denenmedi**; llama-server ve taklit OpenAI uyumlu API ile denendi.
 - API anahtarları yalnız tarayıcının yerel ayarında (`class-cfg`) durur; görev kayıtlarına, denetim kaydına ya da hata mesajlarına yazılmaz.
 
+## Birden çok modelle karşılaştırma
+
+API motorunda görev formundaki **Karşılaştır** alanına ikinci bir model adı yazılırsa ilk tur iki modelle yapılır:
+
+- İki modelin planı ve diff'i yan yana gösterilir; dosyalara henüz dokunulmaz.
+- Hangi model ne üretti açıkça görünür.
+- Seçtiğin aday uygulanır, test edilir ve bağımsız incelemeden geçer.
+- Turda adaylar ve seçilen model kaydedilir; denetim kaydına `round.candidates` ve `round.chosen` yazılır.
+
+Yerel sunucu ve tarayıcı motorunda tek model olduğu için alan kapalıdır ve nedeni yazılıdır.
+
 ## Kayıtlar
 
 - Görevler ayrı bir IndexedDB veritabanında (`class-tasks`) tutulur; her turun uygulayıcı/inceleyici modeli, planı, diff'i, test komutu/sonucu, inceleme kararları ve ham model çıktısı saklanır.
 - Olaylar (`task.created`, `round.implemented`, `round.tested`, `round.reviewed`, `task.approved` / `task.rejected`, …) ajanlarla aynı **hash zincirli denetim kaydına** yazılır; görev ekranında “Denetim kaydı” altında görünür.
 - “Yama indir (.patch)” toplam diff'i `git apply` ile uygulanabilir biçimde indirir.
+
+## Model seçimi (sohbet kutusunda “Model”)
+
+Google AI Studio'daki model listesi görünümü ve Google Edge Gallery özellikleri:
+
+- **Arama ve kategoriler:** Tümü, Öne çıkan, Sohbet, Yerel, API, Gemma, Canlı, Görsel, Video, Ses, Müzik, Ajanlar.
+- **Kartlar:** ad, kimlik, rozetler, açıklama ve boyut. Fiyat, bağlam ve çıkış tarihi yalnız sağlayıcı verirse görünür (ör. OpenRouter `/models`). Yıldızla, kimliği kopyala, model sayfası.
+- **Kaynaklar:**
+  - Tarayıcı GGUF'ları (Edge Gallery hafif paketi, “İndir ve kullan”).
+  - Yerel sunucudaki modeller (“Kullan”).
+  - API sağlayıcısının `/models` listesi (“Kullan”).
+  - Stüdyo modelleri ve ajanlar.
+- **Hızı ölç:** seçili modelle gerçek bir istek gönderir, token/sn'yi bu cihazda ölçer ve kaydeder.
+- **Görüntü girişini test et:** yalnız API modelinde çalışır. “73” yazan bir görsel gönderilir; model okursa görüntü girişi doğrulanır. Ancak o zaman sohbete eklenen görseller (kamera / ekran karesi dahil) modele gider.
+- **Kendi GGUF dosyamı içe aktar, API sağlayıcısı ekle.**
+
+## Sohbet ekleri
+
+- **Model okur:** Kaynaklar panelinin okuduğu her şey; PDF, TXT/MD/CSV/HTML/JSON, DOCX/PPTX/XLSX/ODT/EPUB ve kod dosyaları.
+- **Ses ve video:** Whisper ile yazıya dökülür; yerel sunucu ya da API'de yazıya dökme modeli gerekir.
+- **Görseller:** yalnız görüntü girişi doğrulanmış bir API modeline gider. Aksi hâlde ekte “model görmez” yazar.
+
+## Sesli sohbet, kamera ve ekran (sohbet kutusunda mikrofon / ekran / kamera)
+
+- **Mikrofon:** modüler sesli sohbet.
+  - Dinler, susunca Whisper'a gönderir. Yazıya dökme yoksa tarayıcının konuşma tanıması (tr-TR) kullanılır.
+  - Cümle sohbete yazılmış gibi işlenir; araçlar ve ajanlar da çalışır.
+  - Cevap Türkçe sesle okunur: Ses stüdyosu ya da API TTS, ikisi de yoksa tarayıcı sesi. Sonra yeniden dinler.
+  - **Söz kesme:** konuşurken mikrofona ya da “Kes”e bas.
+  - **Tam çift yönlü değildir:** konuşurken dinlemez. Çubukta bu yazar ve Canlı kategorisine bağlantı verir.
+- **Kamera / Ekran:** tek kare alınıp sohbet kutusuna ek olarak eklenir; akış hemen kapatılır.
+- **Gizlilik:**
+  - İzin yalnız düğmeye basınca istenir.
+  - İzin verilmezse hiçbir şey başlatılmaz ve nedeni yazılır.
+  - Ses yalnız yazıya dökülene kadar bellekte tutulur; kalıcı kayıt yoktur. Kapatınca mikrofon bırakılır.
+- **Denetleyici:** `docs/voice.js` (dinle → cevap → konuş, söz kesme, izin reddi, hata). Testler: `tests/voice.test.mjs`.
 
 ## Hızlı başlatmalar
 
@@ -92,7 +139,7 @@ node --test tests/*.test.mjs
 
 ## Gerçek zamanlı ses — doğrulama matrisi ve taslak
 
-Ses, kodlama ajanından **ayrı bir yetenek alanıdır**; hiçbir kodlama modelinin canlı ses desteklediği varsayılmaz. Bu PR'da ses prototipi **yok**; aşağıdaki matris bir sonraki dilimin temelidir. “Doğrulanmadı” = bu araştırmada birincil kaynakla teyit edilemedi.
+Ses, kodlama ajanından **ayrı bir yetenek alanıdır**; hiçbir kodlama modelinin canlı ses desteklediği varsayılmaz. Çalışan prototip modüler yoldur (yukarıda “Sesli sohbet”); aşağıdaki adaylar Model seçimi → Canlı'da durumlarıyla listelenir ve doğrulanana kadar seçilemez. “Doğrulanmadı” = bu araştırmada birincil kaynakla teyit edilemedi.
 
 | Aday | Lisans | Çalışma biçimi | Donanım | Türkçe | Ses / görüntü | Akış / söz kesme | Class'a entegrasyon |
 | --- | --- | --- | --- | --- | --- | --- | --- |
