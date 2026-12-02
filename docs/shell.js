@@ -83,6 +83,7 @@ const DI = {
   foldercode: SVG('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m10 11-2 2 2 2M14 11l2 2-2 2"/>'),
   search: SVG('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
   speed: SVG('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="14" r="2"/><path d="m13.4 12.6 3-3"/>'),
+  mailf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5h18a1 1 0 0 1 1 1v11a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 17.5v-11a1 1 0 0 1 1-1Zm1 2.2v.3l8 5.2 8-5.2v-.3l-8 5.1z"/></svg>',
   verifyf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 1.8 3-.2 1 2.8 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-1 2.8-3-.2L12 22l-2.4-1.8-3 .2-1-2.8L3.1 15.9 4 13l-.9-2.9 2.5-1.7 1-2.8 3 .2z"/><path d="m8.6 12 2.3 2.3 4.5-4.6" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 const ico = (k) => (String(k).startsWith('<svg') ? k : DI[k] || ic(k));
@@ -127,7 +128,7 @@ function navGroups(app) {
       { icon: 'eye', label: 'NESCİONE', href: 'https://aleyulala.github.io/saved/' },
       { icon: 'pen', label: 'CLASS', run: () => app.goHome() },
       { icon: 'users', label: 'Formlar', href: 'https://docs.google.com/forms/u/0/' }] },
-    { id: 'comm', icon: 'flash', title: 'Topluluk', badge: 'Canlı', br: true, items: [
+    { id: 'comm', icon: 'flash', title: 'Topluluk', badge: 'Canlı', items: [
       { icon: 'sms', label: 'Chat', href: 'https://script.google.com/macros/s/AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec' },
       { icon: 'users', label: 'Tartışmalar', href: 'https://github.com/Aleyulala/saved/discussions/?pli=1' },
       { icon: 'labs', label: 'Labs', href: 'https://labs.google.com/' }] },
@@ -140,13 +141,12 @@ function navGroups(app) {
 function navFoot(onClose) {
   return el('div', { className: 'drFoot' },
     miniSlider([
-      { icon: 'sms', label: 'İletişim', run: () => { onClose?.(); window.defterContact?.open(); } },
+      { icon: 'mailf', label: 'E-posta', run: () => { onClose?.(); window.defterContact?.open(); } },
       { icon: 'verifyf', label: 'Gizlilik', href: 'https://aleyulala.github.io/saved/?view=privacy' },
-      { icon: 'verify', label: 'Çerez Politikası', run: () => { onClose?.(); document.getElementById('cookieDlg')?.showModal(); } },
       { icon: 'sms', label: 'Yorumlar', href: 'https://aleyulala.blogspot.com/p/muhabbet.html' }]),
     miniSlider([
-      { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },
       { icon: 'insta', label: 'Instagram', href: 'https://www.instagram.com/aleyul.ala/' },
+      { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },
       { icon: 'tt', label: 'TikTok', href: 'https://www.tiktok.com/@Aleyyu.Ala' },
       { icon: 'mx', label: 'Matrix', href: 'https://matrix.to/#/#negronn-show:matrix.org' },
       { icon: 'vk', label: 'VKontakte', href: 'https://vk.com/negronn' },
@@ -183,7 +183,7 @@ function openDrawer() {
       navFoot(closeDrawer)));
   document.body.append(drawer); $('#menuBtn')?.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => drawer?.classList.add('in'));
-  document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem, .drSearch')?.focus(), 60);
+  document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem, .drSearch')?.focus({ preventScroll: true, focusVisible: false }), 60);
 }
 
 /* ---------- Mobil menü (XML: sec_Mobile_Menu / .mobM .mobC) ---------- */
@@ -262,7 +262,7 @@ function renderRail() {
   const groups = navGroups(app).flatMap((g) => {
     const isOpen = open && fo[g.id] === true;
     const btn = el('button', { type: 'button', className: 'rlItem rlFolder', title: g.title, 'aria-label': g.title, 'aria-expanded': String(isOpen), 'aria-haspopup': open ? null : 'true' },
-      el('span', { className: 'mi', innerHTML: ico(g.icon) }), el('span', { className: 'ml', textContent: g.title }), g.badge ? el('span', { className: 'rlBadge', textContent: g.badge }) : '', el('span', { className: 'rlChev', innerHTML: SVG('<path d="m9 6 6 6-6 6"/>') }));
+      el('span', { className: 'mi', innerHTML: ico(g.icon) }), el('span', { className: 'ml', textContent: g.title }), g.badge ? el('span', { className: 'rlBadge', textContent: g.badge }) : '', el('span', { className: 'rlChev', innerHTML: SVG('<path d="m6 9 6 6 6-6"/>') }));
     const sub = el('div', { className: 'rlSub', role: 'group', 'aria-label': g.title }, ...g.items.map(railItem));
     const wrap = el('div', { className: 'rlGroup' + (isOpen ? ' x' : '') }, btn, sub);
     btn.onclick = (e) => {
@@ -275,7 +275,7 @@ function renderRail() {
   });
   const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Gezinme Menüsü (Genişlet)', 'aria-label': 'Navigation menu', 'aria-expanded': String(open), onclick: toggleRail },
     el('span', { className: 'mi', innerHTML: SVG('<path d="M6 12H18"/><path d="M12 18V6"/>') }), el('span', { className: 'ml', textContent: 'Daralt' }));
-  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, ...(home ? [home] : []), ...groups), ...(open ? [navFoot(closeFly)] : []), tog);
+  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, ...(home ? [home] : []), ...groups), ...(open ? [navFoot(closeFly)] : [tog]));
   $('#menuBtn')?.setAttribute('aria-expanded', String(open));
 }
 function toggleRail() { closeFly(); lsSet(RKEY, !railOpen()); renderRail(); }

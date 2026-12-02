@@ -1699,3 +1699,35 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .top{border-bottom-color:transparent!important}
 .home{background:var(--homeBg)}
 :root:is([data-theme],:not([data-theme])) .top{border-bottom-color:transparent!important}
+
+/* ================= Sol çekmece Saved 1:1 (BloggerDrawer telefon + BloggerSidebar PC) ================= */
+:root{--drLine:rgba(0,0,0,.08);--drTx:#1f1f1f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--drLine:#252526;--drTx:#d4d4d4}}
+:root[data-theme="dark"]{--drLine:#252526;--drTx:#d4d4d4}
+/* klasör satırı: 12px kalın; rozet yazının hemen yanında, ok en sağda aşağı bakar */
+.dwFolder{font-size:12px!important;font-weight:600!important;color:var(--drTx)!important;padding:8px 12px!important;gap:10px!important}
+.dwFolder .ml{flex:0 1 auto!important}
+.dwFolder .dwBadge{margin-inline-start:0!important;font-size:11px!important;font-weight:500!important;color:#989b9f!important}
+.dwFolder::after{margin-inline-start:auto!important;opacity:.7}
+.dwFolder:hover,.dwFolder:focus-visible{color:var(--ac)!important}
+/* telefon: Saved'deki gibi önce yazı, sonra rozet, sonra simge (alt öğelerde de yazı önce) */
+.drawer .dwFolder .ml{order:1}.drawer .dwFolder .dwBadge{order:2}.drawer .dwFolder .mi{order:3;width:auto!important}.drawer .dwFolder::after{order:4}
+.drawer .dwSub{padding-inline-start:28px}
+.drawer .dwSub .dwItem{gap:8px!important;font-size:12px!important;color:var(--drTx)}
+.drawer .dwSub .dwItem .ml{order:1;flex:0 1 auto!important}.drawer .dwSub .dwItem .mi{order:2;width:auto!important}
+.drawer .dwSub .dwItem:hover{color:var(--ac)}
+/* Topluluk ile Araçlar arasında çizgi yok */
+.dwBr,.rlBr{display:none!important}
+/* alt kısım: üstünde tam genişlik ince çizgi, kalın beyaz yazı, simgede küçük nokta */
+.drFoot,.rail .drFoot{border-top:1px solid var(--drLine)!important;padding:12px!important;gap:6px!important}
+.plLink{font-size:12px!important;font-weight:600!important;letter-spacing:.02em;color:var(--tx)!important}
+.plIc{position:relative;display:inline-flex}.plIc svg{width:14px!important;height:14px!important}
+.plIc::after{content:"";position:absolute;top:-3px;right:-3px;width:6px;height:6px;border-radius:50%;background:var(--ac)}
+/* PC kenar çubuğu: sayfayla aynı zemin, kenarlık yok; klasör yazısı kalın, rozet yanında, ok sağda aşağı */
+@media (min-width:901px){
+ .rail{background:var(--navBg)!important;border:0!important}
+ .rail .rlFolder .ml{flex:0 1 auto!important;font-size:12px;font-weight:600;color:var(--drTx)}
+ .rail .rlBadge{color:#989b9f!important;margin-inline-start:0!important}
+ .rail .rlChev{margin-inline:auto 2px!important}
+ .rail .rlFolder[aria-expanded=true] .rlChev{transform:rotate(180deg)!important}
+}
