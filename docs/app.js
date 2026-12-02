@@ -315,7 +315,7 @@ function hardStopWllama(w = engine.wllama) {
   return true;
 }
 
-async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat } = {}) {
+async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model } = {}) {
   let out = '';
   const emit = (t) => { if (signal?.aborted) return; out += t || ''; onToken?.(t); };
   const done = async () => {
@@ -334,7 +334,7 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages: alternateRoles(messages), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
     if (engine.kind === 'openai') {
       const base = CFG.api.base.replace(/\/+$/, '');
-      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: CFG.api.model || undefined, messages: alternateRoles(messages, { foldSystem: isLocalBase(base) }), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
+      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: model || CFG.api.model || undefined, messages: alternateRoles(messages, { foldSystem: isLocalBase(base) }), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
     }
     if (engine.kind === 'demo') {
       const text = demo || 'Demo kipi: model yüklü değil.';
@@ -1080,6 +1080,8 @@ function runAgent(route, t) {
 /* komut kutusu yok: yazılan cümle önce ajanlara, sonra açık stüdyo emirlerine bakılır */
 function naturalCmd(t) {
   if (t.length > 400) return false;
+  const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
+  if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
   if (!pending.length && toolCmd(t)) return true;
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
@@ -1586,9 +1588,17 @@ async function importAll(o) {
   notebooks = await DB.all('notebooks'); goHome(true); return n;
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
+/* Görevler (çevrimdışı çalışma alanı): defterin kaynakları dosya gibi okunur; onaylanan değişiklik kaynağa yazılır */
+const nbSourceFiles = () => (nb ? sources.map((s) => ({ title: s.title, text: s.text })) : []);
+async function upsertSource(title, text) {
+  if (!nb) throw new Error('Önce bir not defteri açın.');
+  const s = sources.find((x) => x.title === title);
+  if (!s) return addSource(title, text);
+  s.text = String(text); s.updatedAt = Date.now(); await DB.put('sources', s); renderSources(); touchNb();
+}
 async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind, lang); }
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

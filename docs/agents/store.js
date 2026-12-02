@@ -3,6 +3,8 @@ import { clone } from './util.js';
 export const DB_NAME = 'class-agents';
 export const DB_VERSION = 1;
 export const STORES = ['jobs', 'events', 'plugins', 'approvals', 'meta'];
+/* Görevler ayrı veritabanında: ajan veritabanının sürümü yükseltilmez (açık eski sekmeler yükseltmeyi kilitleyebilir) */
+export const TASK_DB = { name: 'class-tasks', version: 1, stores: ['tasks'] };
 
 function memoryTable() {
   const rows = new Map();
@@ -14,8 +16,8 @@ function memoryTable() {
   };
 }
 
-export function createMemoryStore() {
-  const tables = new Map(STORES.map((name) => [name, memoryTable()]));
+export function createMemoryStore(stores = STORES) {
+  const tables = new Map(stores.map((name) => [name, memoryTable()]));
   const table = (name) => {
     if (!tables.has(name)) throw new Error(`Bilinmeyen depo: ${name}`);
     return tables.get(name);
@@ -27,20 +29,20 @@ export function createMemoryStore() {
     del: (name, key) => table(name).del(key),
     all: (name) => table(name).all(),
     query: async (name, match) => (await table(name).all()).filter((row) => Object.entries(match).every(([k, v]) => row?.[k] === v)),
-    clear: async (name) => { if (name) { tables.set(name, memoryTable()); return; } for (const s of STORES) tables.set(s, memoryTable()); },
+    clear: async (name) => { if (name) { tables.set(name, memoryTable()); return; } for (const s of stores) tables.set(s, memoryTable()); },
   };
 }
 
-export async function createIndexedDbStore(idb = globalThis.indexedDB) {
+export async function createIndexedDbStore(idb = globalThis.indexedDB, { name: dbName = DB_NAME, version = DB_VERSION, stores = STORES } = {}) {
   if (!idb) throw new Error('IndexedDB bu ortamda yok.');
   const db = await new Promise((resolve, reject) => {
-    const req = idb.open(DB_NAME, DB_VERSION);
+    const req = idb.open(dbName, version);
     req.onupgradeneeded = () => {
       const database = req.result;
-      for (const name of STORES) {
+      for (const name of stores) {
         if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath: name === 'meta' ? 'key' : 'id' });
       }
-      const events = req.transaction?.objectStore('events');
+      const events = stores.includes('events') ? req.transaction?.objectStore('events') : null;
       if (events && !events.indexNames.contains('byJobId')) events.createIndex('byJobId', 'jobId', { unique: false });
     };
     req.onsuccess = () => resolve(req.result);
