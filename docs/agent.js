@@ -127,7 +127,8 @@ export function createAgent(d) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: Math.max(C.maxTokens, 900), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
     const send = (model) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify({ ...body, model }), signal });
-    const { res } = await geminiFallback(base, body.model, send);
+    const { res, model: used, fellBack } = await geminiFallback(base, body.model, send);
+    if (fellBack) d.toast?.(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
     if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
     let text = ''; const calls = [];
     const eat = (c) => {

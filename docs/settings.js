@@ -1,6 +1,7 @@
 /* Class: Ayarlar paneli + Kurulum sihirbazı + yapay zekâ motoru (tarayıcı / yerel sunucu / OpenAI uyumlu API).
    Eski stüdyodaki ayarların Class'a uyarlanmış hâli. Her şey yalnızca bu tarayıcıda saklanır. */
 import { classStorage } from './storage.js';
+import { PROVIDER_PRESETS as PROVIDERS } from './providers.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-') || n === 'list') e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
 const A = () => window.defterApp;
@@ -62,17 +63,6 @@ async function restoreEngine() {
   if (C.engine === 'openai' && C.api.base) A().setEngine('openai', `API · ${C.api.model || new URL(C.api.base, location.href).host}`, C.ctx);
   else if (C.engine === 'server') { const s = await serverStatus(); if (s?.ready) A().setEngine('server', 'Yerel sunucu · ' + String(s.settings?.model || '').split(/[\\/]/).pop(), C.ctx); }
 }
-/* API sağlayıcıları: OpenAI uyumlu adres, önerilen model ve (varsa) görsel / ses / yazıya dök modelleri.
-   Model adları öneridir; "Modelleri getir" sağlayıcının güncel listesini gösterir. */
-const PROVIDERS = [
-  { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', key: 'aistudio.google.com/apikey', media: {} },
-  { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', key: 'platform.openai.com/api-keys', media: { image: 'gpt-image-1', tts: 'tts-1', voice: 'nova', voice2: 'onyx', stt: 'whisper-1' } },
-  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'google/gemma-3-4b-it:free', key: 'openrouter.ai/keys', media: {} },
-  { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant', key: 'console.groq.com/keys', media: { stt: 'whisper-large-v3-turbo' } },
-  { id: 'ollama', name: 'Ollama (çevrimdışı)', base: 'http://localhost:11434/v1', model: 'gemma3:1b', key: '', media: {} },
-  { id: 'lmstudio', name: 'LM Studio (çevrimdışı)', base: 'http://localhost:1234/v1', model: '', key: '', media: {} },
-  { id: 'other', name: 'Diğer', base: '', model: '', key: '', media: {} },
-];
 function engineCard(onDone) {
   const C = A().CFG; const st = el('p', { className: 'stNote', id: 'engNote' });
   const upd = () => { const e = A().engine; st.textContent = e.kind === 'none' ? 'Şu an model yüklü değil.' : `Etkin: ${e.label || e.kind}`; };

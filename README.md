@@ -40,6 +40,13 @@ Sonra tarayıcıdan `http://localhost:1420` adresini aç. GitHub Pages üzerinde
 - Özet, ana fikirler, SSS, çalışma rehberi, zihin haritası, bilgi kartları, podcast ve quiz üret.
 - Mesajlara tepki ver, yanıtla, sabitle, ara, sesli oku ve `.md` olarak dışa aktar.
 
+### Sohbetten yönet: ajan onayı ve ayarlar
+
+- Yazdığın ya da söylediğin cümle bir ajana gidecekse (görsel, müzik, video, seslendirme, quiz, web…) ajan çalışmadan önce **“Görsel ajanını çağırayım mı?”** kartı çıkar. Kart işi kimin yapacağını da söyler: yerel sunucu, API (hangi model) ya da “bağlı motor yok”. **“tamam”** yazmak ya da Tamam'a dokunmak yeter. Sesli sohbette soru sesli sorulur, “tamam” demen yeter. “hayır” dersen cümle sıradan bir soru olarak sohbet modeline gider.
+- Ayarlar yazıyla değişir: “gemini anahtarımı kaydet”, “sağlayıcıyı openrouter yap”, “gemini'ye geç”, “modeli gemini-3.8-flash yap”, “görsel modelini … yap”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”, “ayarlarımı göster”.
+- **API anahtarı sohbete yazılmaz.** Anahtar karttaki parola alanına girilir. Yalnız bu tarayıcıda saklanır; yerel sunucu açıksa onun `app/config/api-providers.json` dosyasına da yazılır. Kaydedince sağlayıcıya sorulup doğrulanır. Sohbet kutusuna yanlışlıkla bir anahtar yapıştırırsan (Gemini `AIza…`, OpenAI `sk-…`, OpenRouter `sk-or-…`, Groq `gsk_…`, Hugging Face `hf_…`) mesaj modele gönderilmez. Geçmişe “[gizli anahtar]” olarak geçer ve anahtar kayıt kartına taşınır.
+- Gemini 2.5 modelleri yeni anahtarlara kapalı (HTTP 404). Böyle bir modelde istek bir kez `gemini-3.8-flash` ile yinelenir ve sana söylenir. Görsel için `gemini-3.1-flash-image` kullanılır.
+
 ### SoduWork esintili ajanlar
 
 Sohbete doğal dilde yazman yeterli:
