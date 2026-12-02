@@ -30,8 +30,12 @@ async function server(force = false) {
   if (!isLocal()) return (srvState = { ok: false, why: 'pages' });
   if (!force && srvState && Date.now() - srvCheckedAt < 5000) return srvState;
   srvCheckedAt = Date.now();
-  try { const h = await J('/api/health'); return (srvState = { ok: true, h }); }
-  catch { return (srvState = { ok: false, why: 'down' }); }
+  /* /api/health kurulum denetimidir (eksik taşınabilir araçta ok:false döner); burada yalnız "Class sunucusu yanıt veriyor mu" sorulur */
+  try {
+    const r = await fetch('/api/health'); const h = await r.json().catch(() => ({}));
+    const up = r.ok && (h.ok === true || typeof h.build === 'string' || Array.isArray(h.checks));
+    return (srvState = up ? { ok: true, h } : { ok: false, why: 'down' });
+  } catch { return (srvState = { ok: false, why: 'down' }); }
 }
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) return reject(new DOMException('İptal edildi', 'AbortError'));

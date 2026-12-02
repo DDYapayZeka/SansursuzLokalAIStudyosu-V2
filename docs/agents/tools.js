@@ -308,6 +308,12 @@ export function registerCoreTools(tools) {
 
   tools.register('image.poster', async (input) => posterSvg(input.prompt || input.text || 'Class', input));
 
+  /* Komut sözcükleri atıldıktan sonra kalan konu ("dağ resmi çiz" → "dağ"; "resim çiz" → "") */
+  const imageSubject = (raw) => String(raw || '')
+    .replace(/^\s*(?:lütfen\s+)?(?:bana\s+|bir\s+)*(?:görsel|resim|fotoğraf|illüstrasyon|çizim|poster)\s+(?:üret|oluştur|çiz|yap|hazırla)\s*[:,-]?\s*/i, '')
+    .replace(/\s*(?:bir\s+)?(?:resmi(?:ni)?|resim|görseli(?:ni)?|görsel|fotoğrafı(?:nı)?|fotoğraf|çizimi(?:ni)?|posteri(?:ni)?|poster)?\s*(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, '')
+    .replace(/^(?:bir|bana|lütfen)$/i, '')
+    .trim();
   const cleanImagePrompt = (raw) => String(raw || '')
     .replace(/^\s*(?:bana\s+|bir\s+)?(?:görsel|resim|fotoğraf|illüstrasyon|çizim)\s+(?:üret|oluştur|çiz|yap)\s*[:,-]?\s*/i, '')
     .replace(/\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?|posteri(?:ni)?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, '')
@@ -315,13 +321,19 @@ export function registerCoreTools(tools) {
     .trim() || String(raw || 'clean editorial illustration').trim();
 
   tools.register('image.sd', async (input, ctx) => {
+    /* Kullanıcının asıl cümlesinde çizilecek bir konu var mı? ("resim çiz" tek başına yetmez) */
+    const request = String(input.text || '');
+    if (request && !imageSubject(request)) throw new Error('Ne çizilsin? Konuyu da yaz (ör. “dağ resmi çiz”, “gün batımında deniz görseli üret”).');
     const prompt = cleanImagePrompt(input.prompt || input.text || '');
     const hubGen = globalThis.defterHub?.gen;
     const hasApiImage = Boolean(hubGen?.apiCaps?.()?.image);
     const server = await ctx.harnesses.pick('server', 'api');
 
-    // If neither local server nor API image model is available, stay offline-friendly with poster SVG
-    if (!server && !hasApiImage) return tools.run('image.poster', { ...input, prompt }, ctx);
+    /* Sağlayıcı yoksa sahte görsel üretilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
+    if (!server && !hasApiImage) {
+      if (/poster/i.test(request)) return tools.run('image.poster', { ...input, prompt: imageSubject(request) || prompt }, ctx);
+      throw new Error('Görsel üretilemedi: bir görsel sağlayıcısı bağlı değil. Class’ı yerel sunucuyla (windows.bat / linux.sh / mac.sh) aç — sunucu Stable Diffusion modelini ya da .env’deki bulut sağlayıcısını kullanır — ya da Ayarlar › Yapay zekâ motoru › API’de bir görsel modeli seç.');
+    }
 
     // Preferred path: defterHub.gen.image handles local auto-start/auto-swap AND OpenAI-compatible API
     if (hubGen?.image) {

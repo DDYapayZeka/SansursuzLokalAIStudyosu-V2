@@ -32,7 +32,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'image.generate',
     name: 'Görsel ajanı',
-    description: 'İstemden görsel üretir. Yerel sunucu varsa Stable Diffusion’ı, yoksa çevrimdışı SVG poster motorunu kullanır.',
+    description: 'İstemden görsel üretir: yerel sunucu (Stable Diffusion ya da sunucunun .env’deki bulut sağlayıcısı) veya Ayarlar’daki API görsel modeli. Sağlayıcı yoksa sahte görsel üretmez, ne gerektiğini söyler; yalnız açıkça poster istenirse çevrimdışı SVG poster yapar.',
     icon: 'GR',
     tags: ['görsel', 'çizim', 'image'],
     triggers: { any: ['görsel üret', 'resim çiz', 'bir resim oluştur', 'görsel oluştur', 'poster hazırla'], rx: [/(.{3,}?)\s+(?:resmi?|görseli?|fotoğrafı?|çizimi?|posteri?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, /^(.{3,}?)\s+çiz\s*[.!]*$/i] },

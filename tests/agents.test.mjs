@@ -101,10 +101,11 @@ test('perf araçları Rust olmadan da çalışır', async () => {
   assert.equal(hits.content.results[0].id, '1');
 });
 
-test('görsel ajanı model ve sunucu olmadan poster üretir', async () => {
+/* Sağlayıcı yokken çizim isteği artık sahte poster döndürmez (aşağıdaki testler); açık poster isteği çevrimdışı çalışır */
+test('görsel ajanı model ve sunucu olmadan açıkça istenen posteri üretir', async () => {
   const { agents } = setup();
-  assert.equal(agents.match('gün batımında kağıt kayık görseli üret')?.pluginId, 'image.generate');
-  const job = await agents.run({ pluginId: 'image.generate' }, { text: 'gün batımında kağıt kayık görseli üret' });
+  assert.equal(agents.match('gün batımında kağıt kayık posteri hazırla')?.pluginId, 'image.generate');
+  const job = await agents.run({ pluginId: 'image.generate' }, { text: 'gün batımında kağıt kayık posteri hazırla' });
   assert.equal(job.status, 'awaiting_review');
   assert.equal(job.artifacts[0].mime, 'image/svg+xml');
   assert.match(job.artifacts[0].content, /<svg/);
@@ -203,4 +204,35 @@ test('denetim kaydı aynı anda yazılan olaylarda da zinciri korur', async () =
   const victim = events.find((e) => e.payload.i === 5);
   await store.put('events', { ...victim, payload: { i: 99 } });
   assert.equal((await audit.verify()).ok, false);
+});
+
+/* ---------- Görsel ajanı: sağlayıcı yoksa sahte görsel üretmez ---------- */
+test('görsel ajanı: sağlayıcı yokken "dağ resmi çiz" poster uydurmaz, ne gerektiğini söyleyen hata verir', async () => {
+  const { agents } = setup();
+  const match = agents.match('dağ resmi çiz');
+  assert.equal(match?.pluginId, 'image.generate');
+  const job = await agents.run(match, { text: 'dağ resmi çiz' });
+  assert.equal(job.status, 'failed');
+  assert.match(job.error, /yerel sunucu|API görsel modeli/i);
+  assert.ok(!(job.artifacts || []).length, 'sahte görsel artefaktı olmamalı');
+});
+
+test('görsel ajanı: konusuz istek "Ne çizilsin?" der; açık poster isteği SVG poster üretir', async () => {
+  const { agents } = setup();
+  const empty = await agents.run(agents.match('resim çiz'), { text: 'resim çiz' });
+  assert.equal(empty.status, 'failed');
+  assert.match(empty.error, /ne çizilsin/i);
+  const poster = await agents.run(agents.match('bilim şenliği posteri hazırla'), { text: 'bilim şenliği posteri hazırla' });
+  assert.notEqual(poster.status, 'failed', poster.error);
+  assert.match(String(poster.artifacts?.[0]?.mime || poster.artifacts?.[0]?.filename || ''), /svg/i);
+});
+
+test('sunucu algılama: /api/health kurulum denetimi ok:false dönse de çalışan Class sunucusu bulunur', async () => {
+  const fetchImpl = async (url) => ({ ok: url === '/api/health', json: async () => ({ ok: false, build: 'text-image-v1', checks: [{ label: 'Portable Node.js', ok: false }] }) });
+  const h = createHarnesses({ bridge: bridge(), fetchImpl });
+  assert.equal((await h.detect(true)).server, true);
+  const down = createHarnesses({ bridge: bridge(), fetchImpl: async () => { throw new Error('ECONNREFUSED'); } });
+  assert.equal((await down.detect(true)).server, false);
+  const foreign = createHarnesses({ bridge: bridge(), fetchImpl: async () => ({ ok: true, json: async () => ({ hello: 'başka bir site' }) }) });
+  assert.equal((await foreign.detect(true)).server, false);
 });

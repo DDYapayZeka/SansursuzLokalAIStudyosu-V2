@@ -1831,3 +1831,9 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 #modelsDlg .msSearch{flex-direction:row!important;align-items:center!important}
 #modelsDlg .msSearch .msQ{flex:1 1 auto!important;width:auto!important;min-width:0;height:40px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;outline:0}
 #modelsDlg .msSi{display:inline-flex;flex:none}
+
+#modelsDlg .msChips{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;cursor:grab;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:28px}
+#modelsDlg .msChips::-webkit-scrollbar{display:none}
+#modelsDlg .msChips.drag{cursor:grabbing;user-select:none}
+#modelsDlg .msChip{flex:none;white-space:nowrap}
+#modelsDlg .msBody>*{flex:none}

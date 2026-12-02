@@ -126,6 +126,36 @@ Kullanılabilir araçları `window.defterAgents.tools()` ile, aktif motorları `
 
 Yerel sunucu yoksa bu servisler çağrılmaz; ilgili ajan çevrimdışı yedeğe düşer ya da net bir hata mesajı gösterir.
 
+## Görsel üretimi (“dağ resmi çiz”)
+
+Sohbete “dağ resmi çiz” gibi bir istek yazınca Görsel ajanı çalışır ve sonuç sohbette görsel olarak görünür. Görsel şu sırayla üretilir:
+
+1. **Yerel sunucu açıksa** (`windows.bat` / `linux.sh` / `mac.sh`): `POST /api/images/generate`.
+   - Önce yerel Stable Diffusion (sd.cpp) ya da OpenVINO modeli kullanılır; model Stüdyo › Modeller'den indirilir (SD-Turbo ≈1.6 GB).
+   - Yerel model yoksa `.env` dosyasında tanımlı **OpenAI uyumlu bulut sağlayıcı** kullanılır. Anahtar yalnız sunucuda kalır.
+2. **Sunucu yoksa:** Ayarlar › Yapay zekâ motoru › API'de seçilen görsel modeli (tarayıcıdan çağrılır).
+3. **Hiçbiri yoksa:** sahte görsel üretilmez; sohbette ne gerektiğini söyleyen bir hata çıkar. Çevrimdışı SVG poster yalnız açıkça “… posteri hazırla” denince yapılır.
+
+Bulut sağlayıcıyı açmak için `.env.example` dosyasını `.env` olarak kopyala ve sunucuyu yeniden başlat. `.env` okuma Node 20.12+ ister; daha eski Node'da aynı değişkenleri ortamda tanımla.
+
+| Değişken | Gerekli | Açıklama |
+| --- | --- | --- |
+| `CLASS_IMAGE_API_KEY` | evet | Sağlayıcı anahtarı (yalnız sunucuda; yanıtlara ve loglara yazılmaz) |
+| `CLASS_IMAGE_MODEL` | evet | Ör. `gpt-image-1`, `dall-e-3` |
+| `CLASS_IMAGE_API_BASE` | hayır | Varsayılan `https://api.openai.com/v1` |
+| `CLASS_IMAGE_SIZE` | hayır | Varsayılan `1024x1024` |
+| `CLASS_IMAGE_TIMEOUT_MS` | hayır | Varsayılan `120000` |
+
+**Sunucunun davranışı:**
+
+- **Doğrulama:** boş, 1000 karakterden uzun ya da denetim karakteri içeren istem 400 alır.
+- **Eşzamanlılık:** aynı anda tek üretim yapılır; ikinci istek 429 alır.
+- **Sağlayıcı hataları:**
+  - Zaman aşımı 504 döner.
+  - Hız sınırında (429) kısa bekleme süresinde bir kez yeniden denenir; değilse `Retry-After` ile 429 döner.
+  - Anahtar reddi, içerik reddi ve diğer sağlayıcı hataları kullanıcıya anlaşılır Türkçe mesajla döner. Sağlayıcının ham yanıtı yalnız sunucu loguna, anahtar maskelenerek yazılır.
+- **Sağlayıcı yoksa:** `503 NO_IMAGE_PROVIDER` döner.
+
 ## Rust hızlandırma (opsiyonel)
 
 Class'ın temel deneyimi kurulum gerektirmez. İstersen `scripts/rust/class-perf` klasöründeki bağımlılıksız Rust servisini çalıştırabilirsin:

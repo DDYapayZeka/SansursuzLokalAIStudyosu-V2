@@ -220,6 +220,14 @@ function build() {
   S.q = el('input', { type: 'search', className: 'msQ', placeholder: 'Model ya da ajan ara', 'aria-label': 'Model ya da ajan ara' });
   S.q.oninput = () => render();
   S.chips = el('div', { className: 'msChips', role: 'toolbar', 'aria-label': 'Kategoriler' });
+  /* Kategoriler tek satır: fareyle tutup yana sürükleyerek, tekerlekle ya da dokunarak kaydırılır; sürükleme tıklama sayılmaz */
+  { let x0 = 0, s0 = 0, id = null, moved = false;
+    S.chips.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; id = e.pointerId; x0 = e.clientX; s0 = S.chips.scrollLeft; moved = false; });
+    S.chips.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const dx = e.clientX - x0; if (!moved && Math.abs(dx) > 4) { moved = true; S.chips.setPointerCapture(id); S.chips.classList.add('drag'); } if (moved) S.chips.scrollLeft = s0 - dx; });
+    const end = (e) => { if (e.pointerId !== id) return; id = null; S.chips.classList.remove('drag'); };
+    S.chips.addEventListener('pointerup', end); S.chips.addEventListener('pointercancel', end);
+    S.chips.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+    S.chips.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && S.chips.scrollWidth > S.chips.clientWidth) { S.chips.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); }
   S.list = el('div', { className: 'msList' });
   const body = el('div', { className: 'dlg msBody' }, el('h2', { className: 'msH', text: 'Model seçimi' }), el('div', { className: 'msSearch', role: 'search' }, el('span', { className: 'msSi', html: IC.search }), S.q), S.chips, S.list);
   const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));

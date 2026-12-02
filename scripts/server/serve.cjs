@@ -54,6 +54,17 @@ let PORT_TTS = PREFERRED_TTS_PORT;
 const MAX_JSON_BODY_BYTES = 64 * 1024 * 1024;
 const SERVER_BUILD = "text-image-v1";
 const ROOT    = path.join(__dirname, "..", "..");
+/* Depo kökündeki .env (isteğe bağlı; .env.example'a bak): CLASS_IMAGE_* gibi gizli ayarlar.
+   Zaten tanımlı ortam değişkenlerinin önüne geçmez; dosya yoksa ya da Node eskiyse sessizce atlanır. */
+try {
+  const envFile = path.join(ROOT, ".env");
+  if (require("fs").existsSync(envFile)) {
+    if (typeof process.loadEnvFile === "function") process.loadEnvFile(envFile);
+    else console.warn("[.env] bu Node sürümü .env okuyamıyor (Node 20.12+ gerekir); değişkenleri ortamda tanımla.");
+  }
+} catch (e) { console.warn("[.env] okunamadı:", e.message); }
+const { ImageError, validateImageRequest, cloudConfigFromEnv, generateCloudImage, createImageGate } = require("./image-provider.cjs");
+const imageGate = createImageGate();
 // Arayuz: yeni Class (docs/ klasoru). Eski React stüdyosu (app/dist) artik sunulmaz.
 const DIST    = path.join(ROOT, "docs");
 const TOOLS   = path.join(ROOT, "app", "tools");
@@ -11671,15 +11682,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/images/generate" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    const prompt = String(body.prompt || "").trim();
-    if (!prompt) return json(res, 400, { ok: false, error: "Görsel istemi (prompt) gereklidir." });
-    const negativePrompt = String(body.negative_prompt || body.negativePrompt || body.neg || "");
-    const width = Math.max(256, Math.min(1536, Math.round((Number(body.width) || 512) / 64) * 64));
-    const height = Math.max(256, Math.min(1536, Math.round((Number(body.height) || 512) / 64) * 64));
+    let checked;
+    try { checked = validateImageRequest(body); } catch (err) { return json(res, err.status || 400, { ok: false, code: "BAD_PROMPT", error: err.message }); }
+    const { prompt, negativePrompt, width, height } = checked;
     const requestedModel = body.model ? path.basename(String(body.model)) : "";
     const seed = Number.isInteger(Number(body.seed)) && Number(body.seed) >= 0 ? Number(body.seed) : Math.floor(Math.random() * 1e6);
+    const clientGone = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) clientGone.abort(); });
 
-    try {
+    try { return await imageGate.run(async () => {
       const localFiles = fs.existsSync(MODELS) ? fs.readdirSync(MODELS).filter(isModelFile) : [];
       const chosenFilename = requestedModel && localFiles.includes(requestedModel)
         ? requestedModel
@@ -11760,12 +11771,23 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         return json(res, 200, { ok: true, image: dataUrl, images: [raw], prompt, model: ovModels[0].name, width, height, seed, backend: "openvino-npu" });
       }
 
-      return json(res, 404, {
+      /* Yerel model yok: .env / ortam değişkenleriyle tanımlı OpenAI uyumlu bulut sağlayıcı */
+      const cloud = cloudConfigFromEnv();
+      if (cloud.config) {
+        const out = await generateCloudImage(cloud.config, { prompt }, { signal: clientGone.signal, log: (m) => console.warn(m) });
+        try { saveGeneratedOutput(out.image, { prompt, model: out.model, backend: "cloud" }); } catch (_) {}
+        return json(res, 200, { ok: true, image: out.image, images: out.images, prompt, model: out.model, backend: "cloud" });
+      }
+      return json(res, 503, {
         ok: false,
-        code: "NO_IMAGE_MODEL",
-        error: "Yerel sunucuda yüklü bir görsel modeli yok. Stüdyo › Modeller bölümünden hafif SD-Turbo GGUF (1.6 GB) modelini indirebilirsiniz.",
+        code: "NO_IMAGE_PROVIDER",
+        error: "Görsel üretilemedi: yerel görsel modeli yok ve bulut görsel sağlayıcısı yapılandırılmamış. Stüdyo › Modeller'den SD-Turbo (1.6 GB) indir ya da sunucu .env dosyasına CLASS_IMAGE_API_KEY ve CLASS_IMAGE_MODEL ekleyip sunucuyu yeniden başlat.",
       });
-    } catch (err) {
+    }); } catch (err) {
+      if (err instanceof ImageError) {
+        if (err.retryAfter) res.setHeader("Retry-After", String(err.retryAfter));
+        return json(res, err.status, { ok: false, code: err.status === 429 ? "RATE_LIMITED" : "IMAGE_PROVIDER", error: err.message });
+      }
       return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
     }
   }
