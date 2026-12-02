@@ -1642,3 +1642,60 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .sldW .car-nav{bottom:10px;gap:8px;height:14px}
 /* Bildirim şeridi: Blogger .ntfC gibi 48px yükseklik, 14px köşe, slayta 22px */
 .ntfBar{padding:6px 8px;border-radius:14px;margin-bottom:22px}
+
+/* ================= Plus UI / Saved "pürüzsüz" ana sayfa kartları (.pxCard) — Saved LinkCard + BrandLogoCard 1:1 ================= */
+:root{--navBg:#fff;--navTx:#1f1f1f;--navLine:transparent;--navHov:rgba(0,0,0,.05);--pxBase:#fff;--pxChip:#fff;--pxChipTx:#1f1f1f;--homeBg:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--navBg:#1e1e1e;--navTx:#fffdfc;--navLine:#252526;--navHov:rgba(255,255,255,.08);--pxBase:#1e1e1e;--pxChip:#282828;--pxChipTx:#fff;--homeBg:var(--bg)}}
+:root[data-theme="dark"]{--navBg:#1e1e1e;--navTx:#fffdfc;--navLine:#252526;--navHov:rgba(255,255,255,.08);--pxBase:#1e1e1e;--pxChip:#282828;--pxChipTx:#fff;--homeBg:var(--bg)}
+.pxCard{position:relative;display:flex;flex-direction:column;min-width:0;cursor:pointer;background:transparent;border:0;outline:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.pxCard:focus-visible .pxCov{outline:2px solid var(--ac);outline-offset:2px}
+.pxCov{--h:210;position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;
+ background:linear-gradient(to top right,hsl(var(--h) 70% 12% / .62),hsl(var(--h) 28% 12% / .8) 50%,#1e1e24),var(--pxBase)}
+.pxSpot{position:absolute;width:144px;height:144px;border-radius:50%;background:hsl(var(--h) 75% 45%);filter:blur(48px);opacity:.4;pointer-events:none;z-index:-1}
+.pxDots{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:12px 12px;pointer-events:none;z-index:-1}
+.pxTile{width:56px;height:56px;border-radius:12px;display:grid;place-items:center;font-size:26px;line-height:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 10px 25px rgba(0,0,0,.35);transition:transform .3s,border-color .3s}
+.pxCard:hover .pxTile{transform:scale(1.08);border-color:rgba(255,255,255,.3)}
+.pxPill{margin-top:8px;display:inline-flex;align-items:center;gap:6px;max-width:200px;padding:2px 10px;border-radius:99px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:11px;color:#e2e8f0;letter-spacing:.02em}
+.pxPill i{width:6px;height:6px;border-radius:50%;background:var(--ac);flex:none}.pxPill b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pxTop{position:absolute;inset:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 8px 0;pointer-events:none;z-index:2}
+.pxBm,.pxCm{pointer-events:auto;display:inline-flex;align-items:center;padding:5px;border-radius:12px;background:var(--pxChip);color:var(--pxChipTx);border:0;line-height:1;font:inherit;font-size:13px;font-weight:600}
+.pxBm svg,.pxCm svg{width:16px;height:16px;margin:0 2.5px;opacity:.8;flex:none}
+.pxCm b{margin:0 2.5px;font-weight:600}
+.pxBm{cursor:pointer;transition:padding .25s cubic-bezier(.16,1,.3,1)}
+.pxBmT{display:inline-block;max-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:11.5px;color:#989b9f;transition:max-width .25s cubic-bezier(.16,1,.3,1),margin .25s,opacity .25s}
+.pxBm:hover .pxBmT,.pxBm:focus-visible .pxBmT{max-width:90px;margin:0 4px;opacity:1}
+.pxBm.added svg{color:var(--ac);opacity:1}
+.pxTxt{padding-top:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;flex:1;min-width:0}
+.pxHd{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pxMeta{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mu);min-width:0}.pxMeta svg{width:14px;height:14px;flex:none;opacity:.8}.pxMeta em{font-style:normal}
+.pxLbl{color:var(--ac);text-transform:lowercase;font-weight:500}
+.pxTtl{margin:0;font-size:14.5px;font-weight:700;line-height:1.35;color:var(--tx);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .15s}
+.pxCard:hover .pxTtl{color:var(--ac)}
+.pxDesc{margin:2px 0 0;font-size:12px;line-height:1.6;color:var(--mu);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pxFt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#71717a}
+.pxMore{border:0;background:none;padding:2px 0;font:inherit;font-size:12px;font-weight:500;color:var(--mu);cursor:pointer;opacity:0;transition:opacity .15s,color .15s}
+.pxCard:hover .pxMore,.pxCard:focus-within .pxMore{opacity:1}.pxMore:hover,.pxMore:focus-visible{color:var(--ac);text-decoration:underline;opacity:1}
+@media (hover:none){.pxMore{opacity:1}}
+/* Sabitlenmiş Gönderi (Saved DashboardView 1:1: telefonda alt alta, geniş ekranda 300px kapak solda) */
+.pxSec{display:flex;flex-direction:column;gap:21px;padding-bottom:16px;margin-top:24px}
+.pxSec[hidden]{display:none}
+.pxSecH{margin:0;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--tx)}.pxSecH svg{width:20px;height:20px;color:var(--ac);flex:none}
+.pxPin .pxTtl{font-size:clamp(18px,2.4vw,20px)}
+.pxPin .pxDesc{font-size:14px;line-height:21px}
+.pxPin .pxLbl{font-size:13px}
+.pxUpd{display:inline-flex;align-items:center;gap:8px}.pxUpd b{font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;background:#5f6368;color:#fff}.pxUpd time{font-size:11px;color:#71717a}
+@media (min-width:768px){.pxPin{flex-direction:row;gap:17px;align-items:stretch}.pxPin .pxCov{width:300px;flex:none}.pxPin .pxTxt{padding:16px 0 13px}}
+/* "Son not defterleri": Saved "En Son Yayınlar" başlığı gibi simgeli, küçük ve kalın */
+.homeMain .hRow{justify-content:flex-start;gap:8px;margin-top:12px}
+.pxSecIc{display:inline-grid;place-items:center;color:var(--ac);flex:none}.pxSecIc svg{width:20px;height:20px}
+.homeMain .hRow h1{font-size:16px!important;font-weight:700!important;letter-spacing:.01em;line-height:1.3!important;flex:1;min-width:0;margin:0}
+.homeMain .newPill{height:36px;padding:0 14px!important;margin:12px 0 4px!important;border-radius:12px!important;font-size:13.5px!important;font-weight:600!important;gap:8px!important}
+.homeMain .newPill svg{width:16px;height:16px}
+/* ---- Tema: Saved ile aynı yüzeyler ---- */
+.mobC{background:var(--navBg)!important;color:var(--navTx)!important;border-top-color:var(--navLine)!important}
+.mobB:hover,.mobB:focus-visible{background:var(--navHov)}
+:root[data-theme="light"] .mobC{box-shadow:0 -12px 30px rgba(0,0,0,.06)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .mobC{box-shadow:0 -12px 30px rgba(0,0,0,.06)}}
+.top{border-bottom-color:transparent!important}
+.home{background:var(--homeBg)}
+:root:is([data-theme],:not([data-theme])) .top{border-bottom-color:transparent!important}
