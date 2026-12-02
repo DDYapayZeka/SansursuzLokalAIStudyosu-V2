@@ -1,7 +1,6 @@
 /* Class: Ayarlar paneli + Kurulum sihirbazı + yapay zekâ motoru (tarayıcı / yerel sunucu / OpenAI uyumlu API).
    Eski stüdyodaki ayarların Class'a uyarlanmış hâli. Her şey yalnızca bu tarayıcıda saklanır. */
 import { classStorage } from './storage.js';
-import { PROVIDER_PRESETS as PROVIDERS } from './providers.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-') || n === 'list') e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
 const A = () => window.defterApp;
@@ -17,7 +16,25 @@ const ICO = {
   dev: svg('<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/>'),
   info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'),
   close: svg('<path d="M18 6 6 18M6 6l12 12"/>', 18),
+  /* Veri ve yedek satırları */
+  down: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  up: svg('<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>'),
+  folder: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'),
+  folderIn: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5"/>'),
+  folderOut: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 16.5v-6M9.5 13l2.5-2.5 2.5 2.5"/>'),
+  folderX: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="m10 11.5 4 4M14 11.5l-4 4"/>'),
+  disk: svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18M7 17h.01M11 17h.01"/>'),
+  lock: svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>'),
+  trash: svg('<path d="M4 7h16M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7M10 11v6M14 11v6"/>'),
+  chev: svg('<path d="m9 6 6 6-6 6"/>', 16),
 };
+/* Kaynaklar › Notlar listesiyle aynı görünüm: simge karosu, kalın başlık, küçük açıklama */
+function item(icon, title, sub, onclick, cls = '') {
+  return el('button', { type: 'button', className: 'stItem' + (cls ? ' ' + cls : ''), onclick },
+    el('span', { className: 'tIc', innerHTML: icon }), el('span', { className: 't' }, el('b', { textContent: title }), el('small', { textContent: sub })), el('span', { className: 'stChev', innerHTML: ICO.chev }));
+}
+const group = (label, ...kids) => el('div', { className: 'stGroup' }, el('small', { className: 'stGl', textContent: label }), el('div', { className: 'stList' }, ...kids.filter(Boolean)));
+const mb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(0, Math.round(b / 1e3)) + ' KB');
 const isLocalHost = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);
 const dark = () => { const t = A().getTheme(); return t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme:dark)').matches); };
 
@@ -62,6 +79,8 @@ async function restoreEngine() {
   const C = A().CFG;
   if (C.engine === 'openai' && C.api.base) A().setEngine('openai', `API · ${C.api.model || new URL(C.api.base, location.href).host}`, C.ctx);
   else if (C.engine === 'server') { const s = await serverStatus(); if (s?.ready) A().setEngine('server', 'Yerel sunucu · ' + String(s.settings?.model || '').split(/[\\/]/).pop(), C.ctx); }
+  /* tarayıcı modeli: son indirilen GGUF önbellekteyse yeniden indirmeden açılır (?nomodel ile atlanır) */
+  else if (C.engine === 'wllama' && A().engine.kind === 'none' && !new URLSearchParams(location.search).has('nomodel')) A().restoreLastModel?.({ quiet: true });
 }
 function engineCard(onDone) {
   const C = A().CFG; const st = el('p', { className: 'stNote', id: 'engNote' });
@@ -76,39 +95,8 @@ function engineCard(onDone) {
     el('small', { textContent: isLocalHost() ? 'windows.bat / linux.sh / mac.sh ile açtığın sunucunun LLM motorunu kullanır; bilgisayarın GPU’su ile çok daha hızlıdır.' : 'Bu sayfa GitHub Pages’ten açıldı. Yerel sunucu için Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç; adres localhost olur.' }),
     srvBox);
   if (isLocalHost()) srvBox.append(el('div', { className: 'stBtns' }, btn('Sunucuya bağlan', () => connectServer(srvBox, upd)), btn('Model Merkezi', () => window.defterHub?.open('models'))));
-  /* OpenAI uyumlu */
-  const base = el('input', { className: 'stIn', placeholder: 'https://… /v1 adresi', value: C.api.base, 'aria-label': 'API adresi' });
-  const key = el('input', { className: 'stIn', type: 'password', placeholder: 'Anahtar (gerekmiyorsa boş)', value: C.api.key, autocomplete: 'off', 'aria-label': 'API anahtarı' });
-  const model = el('input', { className: 'stIn', placeholder: 'model adı (ör. qwen2.5-7b-instruct)', value: C.api.model, 'aria-label': 'Model adı', list: 'apiModels' });
-  const dl = el('datalist', { id: 'apiModels' }); const apiMsg = el('small', { className: 'stMsg' });
-  /* görsel / ses / yazıya dök: yerel sunucu yokken stüdyolar bu API modelleriyle çalışır */
-  const M = C.media || {}; const mf = (k, ph, lbl) => el('input', { className: 'stIn', placeholder: ph, value: M[k] || '', 'aria-label': lbl });
-  const mImg = mf('image', 'Görsel modeli (ör. gpt-image-1) · boşsa kapalı', 'Görsel modeli'), mTts = mf('tts', 'Ses modeli (ör. tts-1) · boşsa kapalı', 'Ses modeli'),
-    mV1 = mf('voice', 'Ses (ör. nova) · Ayşe', 'Birinci ses'), mV2 = mf('voice2', 'İkinci ses (ör. onyx) · Can', 'İkinci ses'), mStt = mf('stt', 'Yazıya dök modeli (ör. whisper-1) · boşsa kapalı', 'Yazıya dök modeli');
-  const keyHint = el('small', { className: 'stMsg' });
-  const pick = (p) => {
-    C.api.provider = p.id; if (p.base) base.value = p.base; if (p.model) model.value = p.model;
-    [[mImg, 'image'], [mTts, 'tts'], [mV1, 'voice'], [mV2, 'voice2'], [mStt, 'stt']].forEach(([i, k]) => (i.value = p.media[k] || ''));
-    keyHint.textContent = p.key ? `Anahtarı buradan al: ${p.key} · anahtar yalnızca bu tarayıcıda saklanır.` : p.id === 'other' ? 'OpenAI uyumlu herhangi bir adres (…/v1) yazabilirsin.' : 'Bilgisayarında çalışır; internet gerekmez, anahtar gerekmez.';
-    dl.replaceChildren(); apiMsg.textContent = '';
-  };
-  const provs = seg('Sağlayıcı', PROVIDERS.map((p) => [p.id, p.name]), C.api.provider || '', (v) => pick(PROVIDERS.find((p) => p.id === v)));
-  const api = el('div', { className: 'stOpt stApi' }, el('b', { textContent: 'API’deki yapay zekâlar (Gemini, OpenAI, OpenRouter, Groq…) ya da çevrimdışı Ollama / LM Studio' }),
-    el('small', { textContent: 'Bir sağlayıcı seç, anahtarını yaz, modeli seç. Komutlarla stüdyolar bu modeli kullanır. Ollama için OLLAMA_ORIGINS gerekir.' }),
-    provs, keyHint, base, key, model, dl,
-    el('details', { className: 'stMedia' }, el('summary', { textContent: 'Görsel, ses ve yazıya dök modelleri (yerel sunucu yokken)' }),
-      el('small', { textContent: 'Yerel sunucu bağlı değilken Görsel, Ses ve Yazıya dök stüdyoları bu API modellerini kullanır. Boş bırakılan kapalı kalır. Müzik ve video için yerel sunucu gerekir.' }),
-      mImg, mTts, el('div', { className: 'stTwo' }, mV1, mV2), mStt),
-    el('div', { className: 'stBtns' }, btn('Modelleri getir', async () => {
-      apiMsg.textContent = 'Bağlanılıyor…';
-      try { const j = await getJSON(base.value.replace(/\/+$/, '') + '/models', { headers: key.value ? { Authorization: 'Bearer ' + key.value } : {} }); const ids = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean); dl.replaceChildren(...ids.map((i) => el('option', { value: i }))); if (!model.value && ids[0]) model.value = ids[0]; apiMsg.textContent = `${ids.length} model bulundu.`; }
-      catch (e) { apiMsg.textContent = 'Bağlanılamadı: ' + e.message + ' (adres, CORS ayarı ya da anahtar).'; }
-    }), btn('Kaydet ve kullan', () => {
-      if (!base.value.trim()) { apiMsg.textContent = 'Önce API adresini yaz.'; return; }
-      C.engine = 'openai'; C.api = { base: base.value.trim(), key: key.value.trim(), model: model.value.trim(), provider: C.api.provider || '' };
-      C.media = { image: mImg.value.trim(), tts: mTts.value.trim(), voice: mV1.value.trim(), voice2: mV2.value.trim(), stt: mStt.value.trim() }; A().saveCfg();
-      A().setEngine('openai', `API · ${C.api.model || new URL(C.api.base, location.href).host}`, C.ctx); upd(); apiMsg.textContent = 'Kaydedildi. Sohbet artık bu API ile çalışır.'; onDone?.();
-    }, 'primary')), apiMsg);
+  /* API sağlayıcıları (Gemini, OpenAI, OpenRouter, Groq) ve Ollama / LM Studio artık sohbetten ayarlanır (app.js: providerCard, modelsCard) */
+  const api = el('div', { className: 'stOpt' }, el('b', { textContent: 'API ve Ollama / LM Studio' }), el('small', { textContent: 'Sohbetten ayarlanır: bir defterde “sağlayıcı seç”, “gemini anahtarımı kaydet” ya da “modelleri listele” yaz.' }));
   return [st, browser, server, api];
 }
 async function connectServer(box, upd) {
@@ -139,21 +127,24 @@ let SET = null;
 function openSettings(section) {
   if (!SET) SET = fsDialog('setDlg', '#Ayarlar');
   const { d, body } = SET; const C = A().CFG;
-  const colors = (window.defterTheme?.colors || []).map(([hex, name]) => {
-    const cur = window.defterTheme?.current?.() || lsGet('class-theme-color', ''); const b = el('button', { type: 'button', className: 'tcDot' + (hex === cur ? ' on' : ''), title: name, 'aria-label': name });
-    b.style.setProperty('--c', hex);
-    b.onclick = () => { lsSet('class-theme-color', hex); window.defterTheme?.apply(); body.querySelectorAll('.stColors .tcDot').forEach((x) => x.classList.toggle('on', x === b)); }; return b;
-  });
-  const est = el('small', { textContent: 'Hesaplanıyor…' });
-  navigator.storage?.estimate?.().then((e) => { est.textContent = e ? `${((e.usage || 0) / 1e6).toFixed(1)} MB kullanılıyor · kota ≈ ${((e.quota || 0) / 1e9).toFixed(1)} GB` : 'Bilinmiyor'; }).catch(() => (est.textContent = 'Bilinmiyor'));
+  const est = el('small', { textContent: 'Hesaplanıyor…' }), bar = el('i'), pct = el('b', { className: 'stPct', textContent: '—' });
+  navigator.storage?.estimate?.().then((e) => {
+    if (!e) { est.textContent = 'Bilinmiyor'; return; }
+    const u = e.usage || 0, q = e.quota || 0, r = q ? u / q : 0;
+    est.textContent = `${mb(u)} kullanılıyor · ${q ? mb(q) + ' alan var' : 'kota bilinmiyor'}`;
+    pct.textContent = r && r < 0.001 ? '<%0,1' : '%' + (r * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    bar.style.width = Math.max(1.5, Math.min(100, r * 100)) + '%';
+  }).catch(() => (est.textContent = 'Bilinmiyor'));
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
-  const dataMsg = el('small', { className: 'stMsg' });
-  const storeInfo = el('small', { className: 'stMsg', textContent: 'Kontrol ediliyor…' });
+  const dataMsg = el('small', { className: 'stMsg', role: 'status' });
+  const storeInfo = el('span', { className: 'stChip', textContent: 'Kontrol ediliyor…' }), persistChip = el('span', { className: 'stChip' });
+  let unlinkRow = null;
   const refreshStore = async () => {
     const s = await classStorage.status().catch(() => ({ mode: 'none' }));
-    storeInfo.textContent = s.mode === 'folder' ? `Seçili klasör: ${s.name} · yazma izni: ${s.permission || 'bilinmiyor'}${s.persistent ? ' · tarayıcı kalıcı' : ''}`
-      : s.mode === 'opfs' ? 'Tarayıcı depolaması (OPFS)' + (s.persistent ? ' · kalıcı' : '')
-        : 'Depolama alanı seçilmedi; veriler tarayıcıda tutuluyor.';
+    storeInfo.textContent = s.mode === 'folder' ? `Klasör: ${s.name}${s.permission && s.permission !== 'granted' ? ' · izin: ' + s.permission : ''}` : s.mode === 'opfs' ? 'Tarayıcı dosya alanı (OPFS)' : 'Tarayıcıda (IndexedDB)';
+    let p = s.persistent; if (p == null) { try { p = await navigator.storage?.persisted?.(); } catch {} }
+    persistChip.textContent = p ? 'Kalıcı' : 'Kalıcı değil'; persistChip.classList.toggle('on', !!p);
+    if (unlinkRow) unlinkRow.hidden = s.mode !== 'folder';
   };
   refreshStore();
   const writeBackup = async () => classStorage.write(classStorage.BACKUP_NAME, JSON.stringify(await A().exportAll()));
@@ -165,7 +156,6 @@ function openSettings(section) {
       el('nav', { className: 'stNav' }, ...[['look', 'Görünüm'], ['engine', 'Motor'], ['chat', 'Sohbet'], ['data', 'Veri'], ['device', 'Cihaz'], ['about', 'Hakkında']].map(([k, l]) => btn(l, () => body.querySelector('#st-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 'sm')))),
     card('look', ICO.look, 'Görünüm',
       row('Tema', seg('Tema', [['dark', 'Koyu'], ['light', 'Açık'], ['system', 'Cihaz']], A().getTheme(), (v) => A().setTheme(v))),
-      el('div', { className: 'stRow stCol' }, el('span', { className: 'stL' }, el('b', { textContent: 'Tema rengi' }), el('small', { textContent: 'Düğmeler, seçili sekme ve vurgular' })), el('div', { className: 'stColors' }, ...colors)),
       row('Yazı ve arayüz boyutu', seg('Boyut', [[0.9, 'Küçük'], [1, 'Normal'], [1.1, 'Büyük'], [1.2, 'Çok büyük']], lsGet('class-zoom', 1), (v) => { lsSet('class-zoom', v); applyPrefs(); })),
       ...(window.defterDock?.wide() ? [row('Pencere düzeni', seg('Pencere düzeni', [['off', 'Klasik'], ...Object.entries(window.defterDock.WS).map(([k, w]) => [k, w.t])], window.defterDock.enabled() ? window.defterDock.ws() : 'off', (v) => { if (v === 'off') window.defterDock.setOn(false); else { window.defterDock.setWs(v); window.defterDock.setOn(true); } }), 'Krita gibi: sekmeleri sürükle, böl, yüzdür. Düzen yatay ve dikey için ayrı saklanır.')] : []),
       ...(window.defterSlide && innerWidth <= 900 ? [row('Telefonda paneller', seg('Telefonda paneller', [['on', 'Kayan'], ['off', 'Sekmeler']], window.defterSlide.enabled() ? 'on' : 'off', (v) => window.defterSlide.set(v === 'on')), 'Kayan: Stüdyo (Görsel, Ses, Yazıya dök…), Kaynaklar ve notlar alttan açılır, aşağı kaydırınca kapanır; Araçlar (Sesli özet, Quiz…) sohbetin üstündeki satırda.')] : []),
@@ -181,22 +171,21 @@ function openSettings(section) {
         (() => { const t = el('textarea', { className: 'stIn', rows: 3, value: C.sys, maxLength: 1200, placeholder: 'İsteğe bağlı' }); t.oninput = () => { C.sys = t.value; A().saveCfg(); }; return t; })()),
       sw('Enter ile gönder', C.enterSend, (on) => { C.enterSend = on; A().saveCfg(); }, 'Kapalıyken Ctrl+Enter gönderir, Enter yeni satır açar')),
     card('data', ICO.data, 'Veri ve yedek',
-      row('Depolama', est),
-      row('Kalıcı alan', storeInfo),
-      el('div', { className: 'stBtns' },
-        ...(typeof globalThis.showDirectoryPicker === 'function' ? [
-          btn('Klasör seç…', async () => { try { const s = await classStorage.pickFolder(); await writeBackup(); dataMsg.textContent = `${s.name} kalıcı alan oldu; yedek klasöre yazıldı.`; await refreshStore(); } catch (e) { dataMsg.textContent = 'Klasör seçilemedi: ' + (e?.message || e); } }),
-          btn('Klasörü kaldır', async () => { await classStorage.clear(); dataMsg.textContent = 'Klasör bağlantısı kaldırıldı; veriler tarayıcıda kaldı.'; await refreshStore(); }),
-        ] : []),
-        ...(navigator.storage?.getDirectory ? [
-          btn('OPFS kullan', async () => { try { await classStorage.useOpfs(); await writeBackup(); dataMsg.textContent = 'Tarayıcı depolaması seçildi; yedek yazıldı.'; await refreshStore(); } catch (e) { dataMsg.textContent = 'OPFS kullanılamadı: ' + (e?.message || e); } }),
-        ] : []),
-        btn('Kalıcı depolama iste', async () => { const ok = await classStorage.requestPersistent(); dataMsg.textContent = ok ? 'Tarayıcı verileri kalıcı tutacak.' : 'Tarayıcı izin vermedi (uygulamayı kurmak yardımcı olur).'; }),
-        btn('Klasöre yedekle', async () => { try { const r = await writeBackup(); dataMsg.textContent = `Yedek yazıldı: ${r.name} (${r.mode}).`; } catch (e) { dataMsg.textContent = 'Yazılamadı: ' + (e?.message || e); } }),
-        btn('Klasörden yedeği yükle', async () => { try { const n = await A().importAll(JSON.parse(await classStorage.read(classStorage.BACKUP_NAME))); dataMsg.textContent = `${n} kayıt geri yüklendi.`; } catch (e) { dataMsg.textContent = 'Okunamadı: ' + (e?.message || e); } }),
-        btn('Yedeği indir (.json)', async () => { const o = await A().exportAll(); const u = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); const a = el('a', { href: u, download: `class-yedek-${new Date().toISOString().slice(0, 10)}.json` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); dataMsg.textContent = 'Yedek indirildi.'; }),
-        btn('Yedeği yükle', () => file.click()), file,
-        btn('Tüm verileri sil', async () => {
+      el('div', { className: 'stMeter' },
+        el('div', { className: 'stMeterH' }, el('span', { className: 'tIc', innerHTML: ICO.disk }), el('span', { className: 't' }, el('b', { textContent: 'Bu cihazda' }), est), pct),
+        el('div', { className: 'stBar', role: 'presentation' }, bar),
+        el('div', { className: 'stChips' }, storeInfo, persistChip)),
+      group('Yedek',
+        item(ICO.down, 'Yedeği indir', 'Tüm defterler, kaynaklar, notlar ve sohbetler · .json', async () => { const o = await A().exportAll(); const u = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); const a = el('a', { href: u, download: `class-yedek-${new Date().toISOString().slice(0, 10)}.json` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); dataMsg.textContent = 'Yedek indirildi.'; }),
+        item(ICO.up, 'Yedeği yükle', 'İndirdiğin .json yedeğini geri yükle', () => file.click()),
+        item(ICO.folderOut, 'Klasöre yedekle', 'Seçili depolama yerine yedek yaz', async () => { try { const r = await writeBackup(); dataMsg.textContent = `Yedek yazıldı: ${r.name} (${r.mode}).`; } catch (e) { dataMsg.textContent = 'Yazılamadı: ' + (e?.message || e); } }),
+        item(ICO.folderIn, 'Klasörden yedeği yükle', 'Depolama yerindeki son yedeği geri yükle', async () => { try { const n = await A().importAll(JSON.parse(await classStorage.read(classStorage.BACKUP_NAME))); dataMsg.textContent = `${n} kayıt geri yüklendi.`; } catch (e) { dataMsg.textContent = 'Okunamadı: ' + (e?.message || e); } })),
+      group('Depolama yeri',
+        typeof globalThis.showDirectoryPicker === 'function' ? item(ICO.folder, 'Klasör seç', 'Veriler bilgisayarındaki bir klasöre de yazılsın', async () => { try { const s = await classStorage.pickFolder(); await writeBackup(); dataMsg.textContent = `${s.name} kalıcı alan oldu; yedek klasöre yazıldı.`; await refreshStore(); } catch (e) { dataMsg.textContent = 'Klasör seçilemedi: ' + (e?.message || e); } }) : null,
+        typeof globalThis.showDirectoryPicker === 'function' ? (unlinkRow = item(ICO.folderX, 'Klasörü kaldır', 'Bağlantıyı kopar; veriler tarayıcıda kalır', async () => { await classStorage.clear(); dataMsg.textContent = 'Klasör bağlantısı kaldırıldı; veriler tarayıcıda kaldı.'; await refreshStore(); })) : null,
+        navigator.storage?.getDirectory ? item(ICO.disk, 'Tarayıcı dosya alanını kullan', 'OPFS: tarayıcının bu siteye ayırdığı özel alan', async () => { try { await classStorage.useOpfs(); await writeBackup(); dataMsg.textContent = 'Tarayıcı depolaması seçildi; yedek yazıldı.'; await refreshStore(); } catch (e) { dataMsg.textContent = 'OPFS kullanılamadı: ' + (e?.message || e); } }) : null,
+        item(ICO.lock, 'Kalıcı depolama iste', 'Tarayıcı yer açarken verilerini silmesin', async () => { const ok = await classStorage.requestPersistent(); dataMsg.textContent = ok ? 'Tarayıcı verileri kalıcı tutacak.' : 'Tarayıcı izin vermedi (uygulamayı kurmak yardımcı olur).'; await refreshStore(); })),
+      group('Tehlikeli', item(ICO.trash, 'Tüm verileri sil', 'Defterler, kaynaklar, notlar ve sohbetler bu cihazdan silinir · geri alınamaz', async () => {
           if (!confirm('Tüm not defterleri, kaynaklar, notlar ve sohbetler bu cihazdan silinsin mi? Geri alınamaz.')) return;
           try {
             await A().db?.close();
@@ -211,7 +200,7 @@ function openSettings(section) {
           try { Object.keys(localStorage).filter((k) => /^(class|defter)/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
           location.reload();
         }, 'danger')),
-      dataMsg),
+      file, dataMsg),
     card('device', ICO.dev, 'Cihaz',
       row('Ekran', el('small', { textContent: scr() })),
       diag, el('div', { className: 'stBtns' }, btn('Tanılamayı kopyala', () => navigator.clipboard?.writeText(diag.textContent)))),
