@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { cloudErrorMessage, geminiFallback, isGeminiBase, GEMINI_CHAT_FALLBACK, GEMINI_IMAGE_MODEL } from '../docs/providers.js';
+import { cloudErrorMessage, geminiFallback, isGeminiBase, GEMINI_CHAT_FALLBACK, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from '../docs/providers.js';
 
 const GEM = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const resp = (status) => ({ status, ok: status >= 200 && status < 300, body: { cancel: async () => {} } });
@@ -42,8 +42,11 @@ test('Gemini 404: bir kez yedek modelle dener; başka sağlayıcıda ya da başk
 
 test('Gemini tabanı tanınır; varsayılan modeller 2.5 değildir (yeni anahtarlara kapalı)', () => {
   assert.ok(isGeminiBase(GEM)); assert.ok(!isGeminiBase('https://openrouter.ai/api/v1')); assert.ok(!isGeminiBase(''));
+  const gem = PROVIDER_PRESETS.find((p) => p.id === 'gemini');
+  assert.equal(gem.model, 'gemini-3.5-flash-lite');
+  assert.ok(isGeminiBase(gem.base));
   const settings = fs.readFileSync(new URL('../docs/settings.js', import.meta.url), 'utf8');
-  assert.match(settings, /id: 'gemini'[^\n]*model: 'gemini-3\.5-flash-lite'/);
+  assert.match(settings, /import \{ PROVIDER_PRESETS as PROVIDERS \} from '\.\/providers\.js'/, 'Ayarlar ve sohbet komutları aynı listeyi kullanır');
   const serve = fs.readFileSync(new URL('../scripts/server/serve.cjs', import.meta.url), 'utf8');
   assert.match(serve, /GEMINI_FALLBACK_CHAT_MODEL = "gemini-3\.8-flash"/);
   assert.match(serve, /GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3\.1-flash-image"/);

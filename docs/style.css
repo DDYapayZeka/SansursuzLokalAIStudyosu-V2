@@ -1837,3 +1837,20 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 #modelsDlg .msChips.drag{cursor:grabbing;user-select:none}
 #modelsDlg .msChip{flex:none;white-space:nowrap}
 #modelsDlg .msBody>*{flex:none}
+/* Sohbet eylem kartları: ajan onayı ve sohbetten ayarlar */
+.msg.ccMsg{max-width:min(88%,520px)}
+.ccCard{display:flex;flex-direction:column;gap:8px}
+.ccTitle{font-size:14.5px;font-weight:600;color:var(--tx)}
+.ccQuote{display:block;quotes:"“" "”";padding:6px 10px;border-left:3px solid var(--ac);background:var(--p);border-radius:0 10px 10px 0;color:var(--tx);font-size:13.5px;overflow-wrap:anywhere}
+.ccWho,.ccFiles,.ccTip{color:var(--mu);font-size:12.5px;line-height:1.45}
+.ccTip{opacity:.85}
+.ccWarn{color:var(--er);font-size:12.5px;line-height:1.45}
+.ccBtns{display:flex;flex-wrap:wrap;gap:6px}
+.ccBtns .btn{min-height:34px}
+.ccSeg{display:flex;flex-wrap:wrap;gap:6px}
+.ccOpt{border:1px solid var(--line);background:var(--p);color:var(--tx);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.ccOpt.on{background:var(--ac);color:var(--acfg);border-color:transparent}
+.ccOpt:focus-visible,.ccBtns .btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.ccChk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx);cursor:pointer}
+.ccChk input{accent-color:var(--ac);width:16px;height:16px}
+.ccKey .stIn{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
