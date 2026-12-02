@@ -65,7 +65,7 @@ async function restoreEngine() {
 /* API sağlayıcıları: OpenAI uyumlu adres, önerilen model ve (varsa) görsel / ses / yazıya dök modelleri.
    Model adları öneridir; "Modelleri getir" sağlayıcının güncel listesini gösterir. */
 const PROVIDERS = [
-  { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash-lite', key: 'aistudio.google.com/apikey', media: {} },
+  { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', key: 'aistudio.google.com/apikey', media: {} },
   { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', key: 'platform.openai.com/api-keys', media: { image: 'gpt-image-1', tts: 'tts-1', voice: 'nova', voice2: 'onyx', stt: 'whisper-1' } },
   { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'google/gemma-3-4b-it:free', key: 'openrouter.ai/keys', media: {} },
   { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant', key: 'console.groq.com/keys', media: { stt: 'whisper-large-v3-turbo' } },

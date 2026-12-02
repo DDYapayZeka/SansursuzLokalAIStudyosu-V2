@@ -63,7 +63,7 @@ try {
     else console.warn("[.env] bu Node sürümü .env okuyamıyor (Node 20.12+ gerekir); değişkenleri ortamda tanımla.");
   }
 } catch (e) { console.warn("[.env] okunamadı:", e.message); }
-const { ImageError, validateImageRequest, cloudConfigFromEnv, generateCloudImage, createImageGate } = require("./image-provider.cjs");
+const { ImageError, validateImageRequest, cloudConfigFromEnv, generateCloudImage, createImageGate, pickProviderImageModel } = require("./image-provider.cjs");
 const imageGate = createImageGate();
 // Arayuz: yeni Class (docs/ klasoru). Eski React stüdyosu (app/dist) artik sunulmaz.
 const DIST    = path.join(ROOT, "docs");
@@ -2676,9 +2676,11 @@ function getCloudLlmModels() {
     }
 
     if (keys.gemini && String(keys.gemini).trim()) {
-      addCloudModel("gemini", "gemini-2.5-flash-lite", "Google Gemini 2.5 Flash-Lite [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-2.5-flash", "Google Gemini 2.5 Flash [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-2.5-pro", "Google Gemini 2.5 Pro [Gemini API - Hazır]");
+      // Ana depo v2.0.3: Gemini 2.5 Flash/Pro yeni anahtarlara kapalı (HTTP 404); güncel modeller listelenir.
+      addCloudModel("gemini", "gemini-3.8-flash", "Google Gemini 3.8 Flash [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-3.6-flash", "Google Gemini 3.6 Flash [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-3.5-flash-lite", "Google Gemini 3.5 Flash-Lite [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-3.1-pro-preview", "Google Gemini 3.1 Pro Preview [Gemini API - Hazır]");
       const customGe = Array.isArray(customModels.gemini) ? customModels.gemini : [];
       for (const cm of customGe) {
         if (cm && String(cm).trim()) {
@@ -8334,8 +8336,9 @@ const PROVIDERS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "api-providers.json");
 
 // Gemini 2.5 Flash / Pro are deprecated (shutdown 2026-12-01) and only keys that used them before
 // can still call them; new keys get HTTP 404. Any Gemini model that 404s falls back to these.
-const GEMINI_FALLBACK_CHAT_MODEL = "gemini-2.5-flash";
-const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-2.5-flash-image";
+// Gemini 2.5 Flash / Pro yeni anahtarlara kapalı (HTTP 404; ana depo v2.0.3). 404 veren Gemini modeli bunlara düşer.
+const GEMINI_FALLBACK_CHAT_MODEL = "gemini-3.8-flash";
+const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3.1-flash-image";
 
 // Pulls the human-readable message out of a cloud provider error body. Google's OpenAI-compatible
 // endpoint wraps errors in an array ([{"error": {...}}]), the others return a plain object.
@@ -9907,7 +9910,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
 
   // POST /api/cloud-image - Cloud image generation
   //   openai:<model>      -> OpenAI Images API (gpt-image-2)
-  //   gemini:<model>      -> Google Gemini API image model ("Nano Banana", gemini-2.5-flash-image)
+  //   gemini:<model>      -> Google Gemini API image model ("Nano Banana 2", gemini-3.1-flash-image)
   //   openrouter:<model>  -> OpenRouter chat completions with image output
   //   minimax:image-01    -> MiniMax image_generation
   // The client saves the returned image into the gallery (no server-side save here).
@@ -11741,7 +11744,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           sampler_name: normalizeSdSampler(body.sampler || "euler_a"),
           batch_size: 1,
         };
-        const sdRes = await requestJson("POST", `http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, sdPayload, 600000);
+        const sdRes = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, sdPayload, 600000);
         const raw = String(sdRes.images?.[0] || sdRes.data?.[0]?.b64_json || "").replace(/^data:[^;]+;base64,/, "");
         if (!raw) throw new Error("Görsel motoru görsel döndürmedi.");
         const dataUrl = `data:image/png;base64,${raw}`;
@@ -11778,10 +11781,21 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         try { saveGeneratedOutput(out.image, { prompt, model: out.model, backend: "cloud" }); } catch (_) {}
         return json(res, 200, { ok: true, image: out.image, images: out.images, prompt, model: out.model, backend: "cloud" });
       }
+      /* Arayüzde ("Hibrit API & Bulut") kayıtlı sağlayıcı anahtarı varsa: mevcut /api/cloud-image (Gemini / OpenAI / OpenRouter / MiniMax) */
+      const providerModel = pickProviderImageModel(getProvidersConfig());
+      if (providerModel) {
+        let out;
+        try { out = await requestJson(`http://127.0.0.1:${PORT_FRONTEND}/api/cloud-image`, { prompt, width, height, model: providerModel }, 180000); }
+        catch (e) { throw new ImageError(502, `Bulut görsel sağlayıcısı (${providerModel.split(":")[0]}) görsel üretemedi: ${String(e.message || e).replace(/sk-[A-Za-z0-9_-]{6,}/g, "sk-***").slice(0, 240)}`); }
+        const raw = String(out.image || "").replace(/^data:[^;]+;base64,/, "");
+        if (!raw) throw new ImageError(502, "Bulut görsel sağlayıcısı görsel döndürmedi.");
+        try { saveGeneratedOutput(out.image, { prompt, model: providerModel, backend: "cloud" }); } catch (_) {}
+        return json(res, 200, { ok: true, image: out.image, images: [raw], prompt, model: providerModel, backend: "cloud" });
+      }
       return json(res, 503, {
         ok: false,
         code: "NO_IMAGE_PROVIDER",
-        error: "Görsel üretilemedi: yerel görsel modeli yok ve bulut görsel sağlayıcısı yapılandırılmamış. Stüdyo › Modeller'den SD-Turbo (1.6 GB) indir ya da sunucu .env dosyasına CLASS_IMAGE_API_KEY ve CLASS_IMAGE_MODEL ekleyip sunucuyu yeniden başlat.",
+        error: "Görsel üretilemedi: yerel görsel modeli yok ve bulut görsel anahtarı kayıtlı değil. Stüdyo › Modeller'den SD-Turbo (1.6 GB) indir, Ayarlar'da Gemini / OpenAI / OpenRouter / MiniMax anahtarı kaydet ya da sunucu .env dosyasına CLASS_IMAGE_API_KEY ve CLASS_IMAGE_MODEL ekle.",
       });
     }); } catch (err) {
       if (err instanceof ImageError) {

@@ -2,6 +2,7 @@
    Görsel (Stable Diffusion), Ses (Kokoro/EMA TTS), Yazıya dök (Whisper), Müzik, Video, Web (arama + adres), Modeller, Sistem.
    Her panel bir kez oluşturulur; hem "Stüdyolar" penceresinde hem çalışma alanında (dock) aynı öğe kullanılır. */
 import { pi } from './icons.js';
+import { isGeminiBase, isOpenRouterBase, geminiFallback, cloudErrorMessage, GEMINI_IMAGE_MODEL } from './providers.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -20,7 +21,7 @@ async function J(url, opt = {}) {
   const o = { ...opt }; if (o.body && typeof o.body !== 'string' && !(o.body instanceof Blob)) { o.body = JSON.stringify(o.body); o.headers = { 'Content-Type': 'application/json', ...(o.headers || {}) }; }
   const r = await fetch(url, o); const t = await r.text(); let j = {};
   try { j = JSON.parse(t || '{}'); } catch { throw new Error('Yerel sunucu yanıt vermedi ya da bu uç yok.'); }
-  if (!r.ok || j.ok === false) throw new Error(j.error || j.detail || `HTTP ${r.status}`); return j;
+  if (!r.ok || j.ok === false) throw Object.assign(new Error(j.error || j.detail || `HTTP ${r.status}`), { code: j.code || '', status: r.status }); return j;
 }
 let srvState = null, srvCheckedAt = 0;
 const OFF = 'Yerel sunucu bağlı değil';
@@ -83,7 +84,36 @@ const done = (st, msg = 'Hazır') => st.set(A()?.current?.() ? `${msg} · sonuç
 async function need(what, api) { const s = await server(); if (!s.ok) throw Object.assign(new Error(`Yerel sunucu bağlı değil — ${what} Class yerel sunucuyla (başlatıcı) açılınca${api ? ' ya da Ayarlar › Yapay zekâ’da API için bir model seçilince' : ''} çalışır.`), { off: true }); }
 /* ---------- API üzerinden stüdyolar (yerel sunucu yokken): OpenAI uyumlu /images, /audio uçları ---------- */
 const apiC = () => { const C = A()?.CFG || {}; return { base: String(C.api?.base || '').replace(/\/+$/, ''), key: C.api?.key || '', m: C.media || {} }; };
-export function apiCaps() { const a = apiC(); return { image: !!(a.base && a.m.image), tts: !!(a.base && a.m.tts), stt: !!(a.base && a.m.stt) }; }
+/* Görsel: seçili görsel modeli ya da (anahtar varsa) Gemini "Nano Banana" / OpenRouter görsel çıktısı */
+export function apiCaps() { const a = apiC(); return { image: !!(a.base && (a.m.image || (a.key && (isGeminiBase(a.base) || isOpenRouterBase(a.base))))), tts: !!(a.base && a.m.tts), stt: !!(a.base && a.m.stt) }; }
+/* Tarayıcıdan, Ayarlar'daki API anahtarıyla görsel üretir. Gemini: generateContent (responseModalities IMAGE);
+   OpenRouter: chat/completions (modalities image); diğerleri: OpenAI uyumlu /images/generations. */
+async function apiImage(prompt, signal) {
+  const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
+  const fail = async (r, who) => { let m = `HTTP ${r.status}`; try { m = cloudErrorMessage(await r.text(), r.status); } catch {} if (r.status === 429) m = 'Kota ya da hız sınırı doldu; biraz sonra yeniden dene.'; if (r.status === 401 || r.status === 403) m = 'API anahtarı reddedildi ya da bu model için yetki yok.'; throw new Error(`${who} görsel üretemedi: ${String(m).replace(/sk-[A-Za-z0-9_-]{6,}/g, 'sk-***').slice(0, 220)}`); };
+  /* Gemini: görsel modeli seçilmemişse ya da bir gemini-* görsel modeliyse generateContent; imagen-* ise aşağıdaki /images/generations */
+  if (isGeminiBase(a.base) && (!a.m.image || /^gemini-/i.test(a.m.image))) {
+    const root = a.base.replace(/\/openai\/?$/, '');
+    const call = (model) => fetch(`${root}/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': a.key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
+    const { res: r } = await geminiFallback(a.base, a.m.image || GEMINI_IMAGE_MODEL, call, GEMINI_IMAGE_MODEL); if (!r.ok) await fail(r, 'Gemini');
+    const j = await r.json(); const part = (j.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data || p.inline_data?.data); const inl = part?.inlineData || part?.inline_data;
+    if (!inl?.data) throw new Error('Gemini görsel döndürmedi (içerik filtresi ya da kota olabilir).');
+    return `data:${inl.mimeType || inl.mime_type || 'image/png'};base64,${inl.data}`;
+  }
+  if (!a.m.image && isOpenRouterBase(a.base)) {
+    const r = await fetch(a.base + '/chat/completions', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ model: 'google/gemini-2.5-flash-image', messages: [{ role: 'user', content: prompt }], modalities: ['image', 'text'] }) });
+    if (!r.ok) await fail(r, 'OpenRouter');
+    const img = (await r.json()).choices?.[0]?.message?.images?.[0]; const url = typeof img === 'string' ? img : img?.image_url?.url || img?.image_url || '';
+    if (!url) throw new Error('OpenRouter görsel döndürmedi.');
+    return url;
+  }
+  const m = a.m.image; const body = { model: m, prompt, n: 1 }; if (/^dall-e/i.test(m)) body.response_format = 'b64_json';
+  const r = await fetch(a.base + '/images/generations', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(body) });
+  if (!r.ok) await fail(r, 'API');
+  const it = (await r.json()).data?.[0] || {};
+  const img = it.b64_json ? 'data:image/png;base64,' + it.b64_json : it.url; if (!img) throw new Error('API görsel döndürmedi.');
+  return img;
+}
 async function apiFetch(path, body, form, signal) {
   const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
   const r = await fetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body), signal });
@@ -112,10 +142,8 @@ async function firstModel(url, what, ok = (m) => m.installed !== false, signal) 
 export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 0, cfg = 0, seed = -1 }, set = () => {}, signal) {
   if (!(await srvOk())) {
     if (!apiCaps().image) await need('Görsel stüdyosu', true);
-    set('API’de görsel üretiliyor…'); const m = apiC().m.image; const body = { model: m, prompt, n: 1 }; if (/^dall-e/i.test(m)) body.response_format = 'b64_json';
-    const it = (await (await apiFetch('/images/generations', body, null, signal)).json()).data?.[0] || {};
-    const img = it.b64_json ? 'data:image/png;base64,' + it.b64_json : it.url; if (!img) throw new Error('API görsel döndürmedi.');
-    return { img, text: prompt };
+    set('API’de görsel üretiliyor…');
+    return { img: await apiImage(prompt, signal), text: prompt };
   }
   await need('Görsel stüdyosu');
   set('Görsel modeli hazırlanıyor…', 2);
@@ -149,6 +177,10 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     if (!raw) throw new Error('Sunucu görsel döndürmedi.');
     const img = raw.startsWith('data:') ? raw : ('data:image/png;base64,' + raw);
     return { img, text: prompt };
+  } catch (e) {
+    /* sunucuda yerel model ve bulut anahtarı yok: Ayarlar'daki API anahtarıyla tarayıcıdan üret */
+    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted) { over = true; set('API’de görsel üretiliyor…'); return { img: await apiImage(prompt, signal), text: prompt }; }
+    throw e;
   } finally { over = true; clearInterval(poll); }
 }
 /* kaynaklardan ya da verilen metinden tek bir İngilizce görsel istemi */
