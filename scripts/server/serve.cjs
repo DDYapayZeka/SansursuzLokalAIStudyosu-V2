@@ -19,7 +19,8 @@ const { spawn, spawnSync, execSync, execFileSync, exec, execFile } = require("ch
 const { createHash } = require("crypto");
 const { comprehensiveWebSearch } = require("../search/core");
 const { fetchPageContent } = require("../search/content");
-const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit");
+const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit.cjs");
+const { createWorkspaceApi } = require("./workspace.cjs");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
 const llmHttpAgent = new http.Agent({
@@ -128,6 +129,8 @@ const LLM_BACKEND_PATHS = {
   macX64: path.join(ROOT, "app", "llm-backend", "mac", "x64", "llama-server"),
 };
 const LLM_CONFIG_DIR = path.join(ROOT, "app", "config");
+let workspaceApiInstance = null;
+const workspaceApi = () => (workspaceApiInstance ||= createWorkspaceApi({ stateDir: path.join(LLM_CONFIG_DIR, "workspace-snapshots") }));
 const LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
 const LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
 if (!fs.existsSync(LLM_CONFIG_DIR)) {
@@ -8418,6 +8421,19 @@ const server = http.createServer(async (req, res) => {
 
   if (req.url.startsWith("/api/perf/") && ["GET", "POST"].includes(req.method)) {
     return proxyPerfRequest(req, res);
+  }
+
+  /* Görevler: açılmış git deposunda oku / anlık görüntüyle yaz / geri al / kullanıcı onaylı test (scripts/server/workspace.cjs) */
+  if (req.url.startsWith("/api/ws/") && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const ctl = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) ctl.abort(); });
+    try {
+      return json(res, 200, await workspaceApi().handle(req.url.split("?")[0], body, { signal: ctl.signal }));
+    } catch (err) {
+      return json(res, err.status || 500, { ok: false, error: String(err?.message || err) });
+    }
   }
 
   if (req.url === "/api/nlm/status" && req.method === "GET") {
