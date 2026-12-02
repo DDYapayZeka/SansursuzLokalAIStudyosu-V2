@@ -59,7 +59,27 @@ function openThemeColors(anchor) {
   document.body.append(pop);
   document.addEventListener('pointerdown', outPop, true); document.addEventListener('keydown', keyPop, true); pop.tabIndex = -1; pop.focus({ preventScroll: true });
 }
-window.defterTheme = { open: openThemeColors, apply: applyAccent, colors: COLORS, current: curColor };
+/* ---------- Görünüm (Saved'deki .aprW 1:1): Aydınlık · Karanlık · Sistem · Tema → renk paleti ---------- */
+let apr = null;
+function closeApr() { if (!apr) return; apr.remove(); apr = null; document.querySelector('.aprScrim')?.remove(); document.removeEventListener('pointerdown', outApr, true); document.removeEventListener('keydown', keyApr, true); $('#themeBtn')?.classList.remove('on'); }
+const outApr = (e) => { if (apr && !apr.contains(e.target) && !e.target.closest?.('#themeBtn')) closeApr(); };
+const keyApr = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeApr(); $('#themeBtn')?.focus(); } };
+function openAppearance() {
+  if (apr) { closeApr(); return; }
+  closePop();
+  const cur = A().getTheme();
+  const row = (label, on, run, role = 'menuitemradio') => el('button', { type: 'button', className: 'aprO', role, ...(role === 'menuitemradio' ? { 'aria-checked': String(on) } : {}), onclick: run },
+    el('i', { className: 'aprTick', 'aria-hidden': 'true', innerHTML: role === 'menuitemradio' ? svg(P.check) : '' }), el('span', { textContent: label }));
+  const mode = (v, label) => row(label, cur === v, () => { A().setTheme(v); closeApr(); });
+  apr = el('div', { className: 'aprPop', role: 'menu', 'aria-label': 'Görünüm' }, el('h4', { textContent: 'Görünüm' }),
+    mode('light', 'Aydınlık'), mode('dark', 'Karanlık'), mode('system', 'Sistem'),
+    row('Tema', false, () => { closeApr(); openThemeColors(); }, 'menuitem'));
+  if (window.defterSheet?.sheetize) { window.defterSheet.sheetize(apr, { close: closeApr }); apr.querySelector('h4').dataset.drag = '1'; document.body.append(el('div', { className: 'menuScrim aprScrim', onclick: closeApr })); }
+  document.body.append(apr); $('#themeBtn')?.classList.add('on');
+  document.addEventListener('pointerdown', outApr, true); document.addEventListener('keydown', keyApr, true);
+  (apr.querySelector('.aprO[aria-checked="true"]') || apr.querySelector('.aprO'))?.focus({ preventScroll: true });
+}
+window.defterTheme = { open: openThemeColors, appearance: openAppearance, apply: applyAccent, colors: COLORS, current: curColor };
 const isDark = () => { const t = A().getTheme(); return t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme:dark)').matches); };
 const nbView = () => $('#cols') && !$('#cols').hidden;
 
@@ -167,10 +187,11 @@ function buildChips() {
 /* ---------- Üst çubuk: tema düğmesi ---------- */
 function buildThemeBtn() {
   const g = $('#gearBtn'); if (!g || $('#themeBtn')) return;
-  const b = el('button', { className: 'ib', id: 'themeBtn', type: 'button', 'aria-label': 'Tema', title: 'Açık / koyu mod' });
+  const b = el('button', { className: 'ib', id: 'themeBtn', type: 'button', 'aria-label': 'Görünüm ve Tema Modu', title: 'Görünüm ve Tema Ayarları', 'aria-haspopup': 'menu' });
   const upd = () => { b.innerHTML = svg(isDark() ? P.moon : P.sun); };
-  b.onclick = () => { A().setTheme(isDark() ? 'light' : 'dark'); upd(); };
+  b.onclick = () => openAppearance();
   g.before(b); upd(); new MutationObserver(upd).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', upd);
 }
 
 /* "Tümü" filtresi üst çubuktan çıkar, ana ekranda başlık satırına (sıralama düğmesinin yanına) taşınır */

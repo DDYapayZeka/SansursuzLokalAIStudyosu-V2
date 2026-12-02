@@ -77,3 +77,18 @@ test('onay cevapları ve ajan adları', () => {
   assert.equal(agentKind('Kaynak özeti ajanı'), 'text');
   assert.equal(findProvider('LM Studio'), 'lmstudio');
 });
+
+test('Ayarlar’daki API kutusu sohbete taşındı: sağlayıcı kartı, adres, model listesi, medya modelleri', () => {
+  for (const s of ['sağlayıcı seç', 'sağlayıcıyı değiştir', 'api bağla', 'yapay zekâ seç', 'motor seç', 'api ayarları', 'sağlayıcı']) assert.deepEqual(P(s), { op: 'pick' }, s);
+  for (const s of ['modelleri listele', 'modelleri göster', 'hangi modeller var', 'model listesi', 'bağlantıyı test et']) assert.deepEqual(P(s), { op: 'models' }, s);
+  assert.deepEqual(P('ollama adresini http://192.168.1.5:11434/v1 yap'), { op: 'base', provider: 'ollama', url: 'http://192.168.1.5:11434/v1' });
+  assert.deepEqual(P('api adresi: https://example.com/v1/'), { op: 'base', provider: '', url: 'https://example.com/v1' }, 'sondaki / atılır');
+  assert.equal(P('adresi ftp://x.y yap'), null, 'yalnız http(s)');
+  assert.deepEqual(P('ses modelini tts-1 yap'), { op: 'media', kind: 'tts', model: 'tts-1' });
+  assert.deepEqual(P('yazıya dök modelini whisper-1 yap'), { op: 'media', kind: 'stt', model: 'whisper-1' });
+  assert.deepEqual(P('sesi nova yap'), { op: 'media', kind: 'voice', model: 'nova' });
+  assert.deepEqual(P('ikinci sesi onyx yap'), { op: 'media', kind: 'voice2', model: 'onyx' });
+  assert.deepEqual(P('görsel modelini kapat'), { op: 'media', kind: 'image', model: '' });
+  assert.deepEqual(P('ses modelini kapat'), { op: 'media', kind: 'tts', model: '' });
+  for (const s of ['sesi kapat', 'sesi aç', 'sesli özet hazırla', 'ses kaydını yazıya dök', 'bu sesi dinle', 'sağlayıcılar arasındaki fark ne']) assert.equal(P(s), null, s);
+});

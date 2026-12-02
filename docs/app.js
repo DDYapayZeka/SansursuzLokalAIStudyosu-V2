@@ -1283,7 +1283,7 @@ function useProvider(id, key) {
   const p = presetOf(id); if (!p) throw new Error('Bilinmeyen sağlayıcı.');
   const same = CFG.api.provider === id;
   CFG.apiKeys = { ...(CFG.apiKeys || {}) }; if (key) CFG.apiKeys[id] = key;
-  CFG.api = { base: p.base, key: key || CFG.apiKeys[id] || (same ? CFG.api.key : '') || '', model: same && CFG.api.model ? CFG.api.model : p.model, provider: id };
+  CFG.api = { base: p.base || (same ? CFG.api.base : ''), key: key || CFG.apiKeys[id] || (same ? CFG.api.key : '') || '', model: same && CFG.api.model ? CFG.api.model : p.model, provider: id };
   if (!same) CFG.media = { ...CFG_DEF.media, ...p.media };
   CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
@@ -1316,8 +1316,9 @@ async function serverKey(id, key) {
 }
 const KEY_PROVIDERS = ['gemini', 'openai', 'openrouter', 'groq', 'hf'];
 function keyCard(provider = '', value = '', said = '') {
-  const supported = !provider || KEY_PROVIDERS.includes(provider);
-  let sel = supported ? (provider || curProvider() || 'gemini') : provider;
+  const opts = curProvider() === 'other' && CFG.api.base ? [...KEY_PROVIDERS, 'other'] : KEY_PROVIDERS;
+  const supported = !provider || opts.includes(provider);
+  let sel = supported ? (provider || (opts.includes(curProvider()) ? curProvider() : '') || 'gemini') : provider;
   if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: redactSecrets(said) });
   pushCard({ title: 'API anahtarı', via: 'Ayarlar', cls: 'ccKey' }, (node, m) => {
     const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: 'API anahtarı' });
@@ -1327,9 +1328,9 @@ function keyCard(provider = '', value = '', said = '') {
     const useRow = el('label', { className: 'ccChk' }, useChat, el('span', { textContent: ' Sohbet de bu sağlayıcıyla çalışsın' }));
     const segs = el('div', { className: 'ccSeg', role: 'radiogroup', ariaLabel: 'Sağlayıcı' });
     const paint = () => {
-      segs.replaceChildren(...KEY_PROVIDERS.map((id) => el('button', { type: 'button', className: 'ccOpt' + (id === sel ? ' on' : ''), textContent: provName(id), ariaPressed: String(id === sel), onclick: () => { sel = id; paint(); } })));
+      segs.replaceChildren(...opts.map((id) => el('button', { type: 'button', className: 'ccOpt' + (id === sel ? ' on' : ''), textContent: provName(id), ariaPressed: String(id === sel), onclick: () => { sel = id; paint(); } })));
       const p = presetOf(sel);
-      hint.textContent = sel === 'hf' ? 'Hugging Face anahtarı yalnız yerel sunucuda, model indirmek için kullanılır.' : `Anahtarı buradan al: ${p?.key || '—'} · bu tarayıcıda saklanır; yerel sunucu açıksa ona da kaydedilir.`;
+      hint.textContent = sel === 'hf' ? 'Hugging Face anahtarı yalnız yerel sunucuda, model indirmek için kullanılır.' : sel === 'other' ? 'Yazdığın adresin anahtarı · yalnız bu tarayıcıda saklanır.' : `Anahtarı buradan al: ${p?.key || '—'} · bu tarayıcıda saklanır; yerel sunucu açıksa ona da kaydedilir.`;
       useRow.hidden = sel === 'hf';
     };
     paint();
@@ -1344,7 +1345,7 @@ function keyCard(provider = '', value = '', said = '') {
         if (useChat.checked) { useProvider(sel, key); lines.push(`Sohbet artık **${provName(sel)} · ${CFG.api.model}** ile çalışıyor.`); }
         else { if (CFG.api.provider === sel) CFG.api.key = key; saveCfg(); lines.push(`Sohbet motoru değişmedi; “${provName(sel).toLocaleLowerCase('tr')}'ye geç” yazınca bu anahtar kullanılır.`); }
       }
-      const [v, s] = await Promise.all([sel === 'hf' ? '' : verifyKey(sel, key), serverKey(sel, key)]);
+      const [v, s] = await Promise.all([sel === 'hf' ? '' : verifyKey(sel, key), sel === 'other' ? '' : serverKey(sel, key)]);
       if (sel === 'hf' && !s) lines.push('Yerel sunucu bağlı değil; Hugging Face anahtarı kaydedilmedi.');
       settleCard(m, [`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v, s].filter(Boolean).join('\n\n'), { via: 'Ayarlar' });
     };
@@ -1364,6 +1365,58 @@ function forgetKey(id) {
   saveCfg();
   return serverKey(id, '').then((s) => [`**${provName(id)} anahtarı ${had ? 'bu tarayıcıdan silindi' : 'bu tarayıcıda zaten yoktu'}.**`, CFG.api.provider === id && CFG.engine === 'openai' ? 'Sohbet bu sağlayıcıyla anahtarsız çalışmaz; yeni anahtar için “anahtarımı kaydet” yaz.' : '', s].filter(Boolean).join('\n\n'));
 }
+/* Ollama / LM Studio tarayıcıdan ancak izin verilen kökenlere yanıt verir */
+const localNote = (id) => id === 'ollama' ? `\n\nOllama’yı tarayıcıdan kullanmak için \`OLLAMA_ORIGINS=${location.origin}\` ortam değişkeniyle başlat (sonra Ollama’yı yeniden aç). Başka bilgisayardaysa “ollama adresini http://IP:11434/v1 yap” yaz.`
+  : id === 'lmstudio' ? '\n\nLM Studio’da yerel sunucuyu başlat ve sunucu ayarlarından CORS’u aç. Model adını görmek için “modelleri listele” yaz.' : '';
+const providerDone = (id) => `Sohbet artık **${provName(id)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor. Modeli değiştirmek için “modelleri listele” yaz.${localNote(id)}`;
+/* Sağlayıcı seçme kartı (eskiden Ayarlar › Yapay zekâ motoru'ndaki API kutusu) */
+function providerCard(said) {
+  if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said });
+  pushCard({ title: 'Yapay zekâ sağlayıcısı', via: 'Ayarlar', cls: 'ccProv' }, (node, m) => {
+    const cur = curProvider();
+    const choose = (id) => {
+      if (id === 'other') { settleCard(m, 'OpenAI uyumlu bir sunucunun adresini yaz: “api adresi https://sunucu/v1 yap”. Anahtar gerekiyorsa sonra “api anahtarımı kaydet” yaz.', { via: 'Ayarlar' }); return; }
+      const p = presetOf(id); const key = CFG.apiKeys?.[id] || (CFG.api.provider === id ? CFG.api.key : '');
+      if (p.key && !key) { dropCard(m); keyCard(id); return; }
+      useProvider(id, key); settleCard(m, providerDone(id), { via: 'Ayarlar' });
+    };
+    node.append(el('b', { className: 'ccTitle', textContent: 'Sohbet hangi yapay zekâyla çalışsın?' }),
+      el('small', { className: 'ccWho', textContent: 'API’dekiler (Gemini, OpenAI, OpenRouter, Groq) anahtarla çalışır; anahtar yoksa sorulur. Ollama ve LM Studio bilgisayarında, internetsiz çalışır.' }),
+      el('div', { className: 'ccSeg', role: 'group', ariaLabel: 'Sağlayıcı' }, ...PROVIDER_PRESETS.map((p) => el('button', { type: 'button', className: 'ccOpt' + (p.id === cur ? ' on' : ''), textContent: p.name, ariaPressed: String(p.id === cur), onclick: () => choose(p.id) }))),
+      el('div', { className: 'ccBtns' }, cardBtn('Vazgeç', () => { dropCard(m); renderChat(); persistChat(); }, 'ghost')));
+  });
+}
+/* Sağlayıcının /models listesi: model seçme kartı (eskiden "Modelleri getir") */
+async function fetchModels() {
+  const r = await fetch(CFG.api.base.replace(/\/+$/, '') + '/models', { headers: CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {} });
+  if (!r.ok) throw new Error(`Sağlayıcı HTTP ${r.status} döndü${r.status === 401 || r.status === 403 ? ' (anahtarı denetle: “anahtarımı kaydet”)' : ''}.`);
+  const j = await r.json().catch(() => ({}));
+  const gem = isGeminiBase(CFG.api.base);
+  return [...new Set((j.data || j.models || []).map((x) => String(x.id || x.name || '')).filter(Boolean).map((x) => (gem ? x.replace(/^models\//, '') : x)))];
+}
+function modelsCard(said) {
+  if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said });
+  if (!CFG.api.base) { chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: 'Önce bir sağlayıcı seç: “sağlayıcı seç” yaz.' }); renderChat(); persistChat(); return; }
+  const prov = curProvider();
+  pushCard({ title: 'Modeller', via: 'Ayarlar', cls: 'ccModels' }, (node, m) => {
+    const list = el('div', { className: 'ccSeg ccList', role: 'group', ariaLabel: 'Modeller' });
+    const find = el('input', { className: 'stIn', type: 'search', placeholder: 'Modelde ara…', ariaLabel: 'Modelde ara', hidden: true });
+    const msg = el('small', { className: 'stMsg', role: 'status', textContent: `${provName(prov)} modelleri getiriliyor…` });
+    let ids = [];
+    const pick = (id) => { CFG.api.model = id; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); settleCard(m, `Sohbet modeli **${id}** oldu (${provName(prov)}).`, { via: 'Ayarlar' }); };
+    const paint = () => {
+      const f = find.value.trim().toLocaleLowerCase('tr'); const hit = ids.filter((x) => !f || x.toLocaleLowerCase('tr').includes(f));
+      list.replaceChildren(...hit.slice(0, 60).map((id) => el('button', { type: 'button', className: 'ccOpt' + (id === CFG.api.model ? ' on' : ''), textContent: id, ariaPressed: String(id === CFG.api.model), onclick: () => pick(id) })));
+      msg.textContent = hit.length > 60 ? `${hit.length} modelden ilk 60’ı gösteriliyor; ara kutusuyla daralt.` : `${hit.length} model${f ? ' eşleşti' : ' bulundu'}.`;
+    };
+    find.oninput = paint;
+    node.append(el('b', { className: 'ccTitle', textContent: `${provName(prov)} · sohbet modelini seç` }), find, list, msg,
+      el('div', { className: 'ccBtns' }, cardBtn('Kapat', () => { dropCard(m); renderChat(); persistChat(); }, 'ghost')));
+    fetchModels().then((x) => { ids = x; find.hidden = ids.length < 8; if (!ids.length) msg.textContent = 'Sağlayıcı boş liste döndürdü.'; else paint(); },
+      (e) => settleCard(m, `Modeller getirilemedi: ${e instanceof TypeError ? 'ağ ya da CORS engeli (adres doğru mu, sunucu açık mı?)' : e.message}${localNote(prov)}`, { via: 'Ayarlar', err: true }));
+  });
+}
+const MEDIA_LABEL = { image: 'Görsel modeli', tts: 'Ses modeli', stt: 'Yazıya dök modeli', voice: 'Birinci ses', voice2: 'İkinci ses' };
 async function settingsSummary() {
   const H = window.defterHub; let srv = { ok: false }; try { srv = (await H?.server?.()) || srv; } catch {}
   let persisted = null; try { persisted = await navigator.storage?.persisted?.(); } catch {}
@@ -1374,12 +1427,12 @@ async function settingsSummary() {
     `- Sohbet motoru: ${engine.kind === 'none' ? 'model seçilmedi' : engine.label}`,
     `- API sağlayıcısı: ${p ? provName(p) : '—'}${CFG.api.model ? ` · model ${CFG.api.model}` : ''}`,
     `- Kayıtlı anahtarlar (bu tarayıcıda): ${keyed.length ? keyed.map(provName).join(', ') : 'yok'} — anahtarlar gösterilmez`,
-    `- Görsel modeli: ${img} · ses: ${CFG.media.tts || 'kapalı'} · yazıya dök: ${CFG.media.stt || 'kapalı'}`,
+    `- Görsel modeli: ${img} · ses: ${CFG.media.tts || 'kapalı'}${CFG.media.tts ? ` (sesler ${CFG.media.voice || '—'} / ${CFG.media.voice2 || '—'})` : ''} · yazıya dök: ${CFG.media.stt || 'kapalı'}`,
     `- Sıcaklık ${CFG.temperature} · yanıt uzunluğu ${CFG.maxTokens} token`,
     '- Ajan onayı: her ajan çalışmadan önce sorulur (“tamam” yazman ya da demen yeter)',
     `- Yerel sunucu: ${srv.ok ? 'bağlı' : 'bağlı değil'}`,
     `- Kalıcı depolama: ${persisted === true ? 'verildi' : persisted === false ? 'verilmedi (tarayıcı yer açarken silebilir)' : 'bilinmiyor'}`,
-    '', 'Yazarak değiştir: “sağlayıcıyı openrouter yap”, “modeli … yap”, “görsel modelini … yap”, “gemini anahtarımı kaydet”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”.'].join('\n');
+    '', 'Yazarak değiştir: “sağlayıcı seç”, “sağlayıcıyı openrouter yap”, “modelleri listele”, “modeli … yap”, “ollama adresini http://… yap”, “görsel modelini … yap”, “ses modelini tts-1 yap”, “sesi nova yap”, “ikinci sesi onyx yap”, “yazıya dök modelini whisper-1 yap”, “gemini anahtarımı kaydet”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”.'].join('\n');
 }
 /** Ayar komutu mu? Öyleyse uygular, sonucu sohbete yazar (anahtar asla yazılmaz). */
 function settingsCmd(t) {
@@ -1387,6 +1440,8 @@ function settingsCmd(t) {
   clearQ();
   if (c.op === 'secret') { keyCard(c.provider, c.value, t); return true; }
   if (c.op === 'key') { keyCard(c.provider, '', t); return true; }
+  if (c.op === 'pick') { providerCard(t); return true; }
+  if (c.op === 'models') { modelsCard(t); return true; }
   const say = (fn) => {
     if (!nb) { toast('Ayarları sohbetten değiştirmek için önce bir not defteri aç.'); return true; }
     chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t });
@@ -1400,7 +1455,21 @@ function settingsCmd(t) {
     case 'provider': return say(() => {
       const p = presetOf(c.provider); const key = CFG.apiKeys?.[c.provider] || (CFG.api.provider === c.provider ? CFG.api.key : '');
       if (p.key && !key) { setTimeout(() => keyCard(c.provider), 0); return `${provName(c.provider)} için kayıtlı anahtar yok; aşağıdaki karta yapıştır.`; }
-      useProvider(c.provider, key); return `Sohbet artık **${provName(c.provider)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor.${p.key ? '' : ' (Bilgisayarındaki sunucu açık olmalı.)'}`;
+      useProvider(c.provider, key); return providerDone(c.provider);
+    });
+    case 'base': return say(() => {
+      const host = new URL(c.url).host;
+      const id = c.provider && presetOf(c.provider) ? c.provider : PROVIDER_PRESETS.find((p) => p.base && new URL(p.base).host === host)?.id || 'other';
+      const same = CFG.api.provider === id;
+      CFG.api = { base: c.url, key: CFG.apiKeys?.[id] || (same ? CFG.api.key : ''), model: same && CFG.api.model ? CFG.api.model : presetOf(id)?.model || '', provider: id };
+      CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
+      return `API adresi **${host}** oldu (${provName(id)}). ${CFG.api.model ? `Model: ${CFG.api.model}. ` : ''}Modelleri görmek ve bağlantıyı denemek için “modelleri listele” yaz.${localNote(id)}`;
+    });
+    case 'media': return say(() => {
+      CFG.media = { ...CFG.media, [c.kind]: c.model }; saveCfg();
+      const L = MEDIA_LABEL[c.kind];
+      if (c.model) return `${L} **${c.model}** oldu.${['tts', 'stt', 'voice', 'voice2'].includes(c.kind) ? ' Yerel sunucu yokken Ses ve Yazıya dök bu API modelleriyle çalışır.' : ''}`;
+      return c.kind === 'image' && isGeminiBase(CFG.api.base) ? `Görsel modeli boşaltıldı; Gemini’de varsayılan ${GEMINI_IMAGE_MODEL} kullanılır.` : `${L} kapatıldı.`;
     });
     case 'model': return say(() => {
       if (!CFG.api.base) return 'Sohbet modeli API sağlayıcısı için ayarlanır; önce “sağlayıcıyı gemini yap” gibi bir sağlayıcı seç. Yerel sunucu modeli için “… modelini kullan” yaz.';

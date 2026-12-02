@@ -46,7 +46,9 @@ test('Gemini tabanı tanınır; varsayılan modeller 2.5 değildir (yeni anahtar
   assert.equal(gem.model, 'gemini-3.5-flash-lite');
   assert.ok(isGeminiBase(gem.base));
   const settings = fs.readFileSync(new URL('../docs/settings.js', import.meta.url), 'utf8');
-  assert.match(settings, /import \{ PROVIDER_PRESETS as PROVIDERS \} from '\.\/providers\.js'/, 'Ayarlar ve sohbet komutları aynı listeyi kullanır');
+  assert.ok(!/PROVIDER_PRESETS|stApi|Modelleri getir/.test(settings), 'API kutusu Ayarlar’dan kalktı; sağlayıcı sohbetten seçilir');
+  const app = fs.readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
+  assert.match(app, /PROVIDER_PRESETS\.map\(\(p\) => el\('button'/, 'sohbetteki sağlayıcı kartı aynı listeyi kullanır');
   const serve = fs.readFileSync(new URL('../scripts/server/serve.cjs', import.meta.url), 'utf8');
   assert.match(serve, /GEMINI_FALLBACK_CHAT_MODEL = "gemini-3\.8-flash"/);
   assert.match(serve, /GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3\.1-flash-image"/);

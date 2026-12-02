@@ -39,6 +39,12 @@ export function findSecret(t) {
 export const redactSecrets = (t) => SECRET_RX.reduce((s, [, rx]) => s.replace(new RegExp(rx.source, 'g'), '[gizli anahtar]'), String(t || ''));
 
 const END = '\\s*[.!?]*$';
+const MEDIA_RX = [
+  ['stt', '(?:yazıya\\s+dök(?:me)?|transkript|ses\\s+tanıma)\\s+model(?:i|ini)?'],
+  ['tts', '(?:ses|seslendirme)\\s+model(?:i|ini)?'],
+  ['voice2', 'ikinci\\s+ses(?:i)?'],
+  ['voice', '(?:birinci\\s+)?ses(?:i)?'],
+];
 const num = (s) => Number(String(s).replace(',', '.'));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -46,7 +52,8 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * Sohbet cümlesini ayar komutuna çevirir; ayar değilse null.
  * Dönenler: {op:'secret', provider, value} | {op:'key', provider} | {op:'forget', provider} | {op:'provider', provider}
  *  | {op:'model', model} | {op:'imageModel', model} | {op:'show'} | {op:'temperature', value}
- *  | {op:'maxTokens', value} | {op:'persist'}
+ *  | {op:'maxTokens', value} | {op:'persist'} | {op:'media', kind, model} | {op:'base', provider, url}
+ *  | {op:'pick'} | {op:'models'}
  */
 export function parseSettingCommand(text) {
   const t = String(text || '').trim();
@@ -64,7 +71,21 @@ export function parseSettingCommand(text) {
     || t.match(new RegExp(`^(.+?)\\s+(?:sağlayıcısını|api['’]?sini)\\s+kullan${END}`, 'i'));
   if (m) { const p = findProvider(m[1]); if (p && p !== 'hf' && m[1].split(/\s+/).length <= 3) return { op: 'provider', provider: p }; }
   m = t.match(new RegExp(`^görsel\\s+model(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
-  if (m) return { op: 'imageModel', model: m[1] };
+  if (m) return /^kapat$/i.test(m[1]) ? { op: 'media', kind: 'image', model: '' } : { op: 'imageModel', model: m[1] };
+  /* ses / yazıya dök modelleri ve iki ses (eskiden Ayarlar'daki API kutusundaydı) */
+  for (const [kind, rx] of MEDIA_RX) {
+    m = t.match(new RegExp(`^${rx}\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
+    if (!m) continue;
+    if (kind.startsWith('voice') && /^(?:aç|kapat|kıs|yükselt|çal|durdur|dinle|artır|azalt)$/i.test(m[1])) return null; /* "sesi kapat" ses ayarı değil */
+    return { op: 'media', kind, model: /^kapat$/i.test(m[1]) ? '' : m[1] };
+  }
+  /* OpenAI uyumlu adres: "ollama adresini http://192.168.1.5:11434/v1 yap", "api adresi: https://…/v1" */
+  m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
+  if (m) return { op: 'base', provider: findProvider(m[1] || ''), url: m[2].replace(/\/+$/, '') };
+  /* sağlayıcı seçme kartı */
+  if (new RegExp(`^(?:(?:api\\s+)?sağlayıcı(?:(?:yı|mı)?\\s+(?:seç|değiştir|ayarla|göster))?|(?:api(?:['’]?(?:yi|yı))?|yapay\\s+zekâ(?:yı)?|yapay\\s+zeka(?:yı)?|motoru?)\\s+(?:seç|bağla|değiştir|ayarla)|api\\s+ayarları(?:nı)?(?:\\s+aç)?|api\\s+bağla(?:ntısı)?)${END}`, 'i').test(t)) return { op: 'pick' };
+  /* modelleri listele (sağlayıcının /models ucu) */
+  if (new RegExp(`^(?:(?:api\\s+)?modelleri(?:mi)?\\s+(?:listele|göster|getir|say)|hangi\\s+modeller\\s+var|model\\s+listesi|bağlantıyı\\s+(?:test\\s+et|dene|sına))${END}`, 'i').test(t)) return { op: 'models' };
   m = t.match(new RegExp(`^(?:sohbet\\s+)?model(?:i|imi)?\\s*(?:[:=]\\s*|\\s+)(\\S+)\\s+(?:yap|olsun|seç)${END}`, 'i'))
     || t.match(new RegExp(`^(?:sohbet\\s+)?model\\s*[:=]\\s*(\\S+)${END}`, 'i'));
   if (m) return { op: 'model', model: m[1] };

@@ -1833,3 +1833,43 @@ dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:n
 .ntfBar .ntfSl .ntfChat{display:inline-flex;align-items:center;gap:8px;font-size:1.05rem;font-weight:700;letter-spacing:-.01em;text-transform:none}
 .ntfChat svg{width:18px;height:18px;flex:none;color:var(--ac)}
 .ntfChat .punct{color:var(--ac)}
+
+/* Görünüm paneli (Saved .aprX.cSheet ile aynı): başlık, onay işaretli metin satırları */
+.aprPop{position:fixed;z-index:96;inset-inline-end:16px;top:58px;width:180px;padding:0 0 8px;border-radius:12px;background:var(--p);color:var(--tx);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.aprPop h4{margin:0;padding:14px 12px 6px;font-size:14px;font-weight:400;opacity:.72}
+.aprPop.cSheet{padding:0 10px calc(12px + env(safe-area-inset-bottom,0px))!important}
+.aprPop.cSheet h4{padding:0 10px 8px}
+.aprO{display:flex;align-items:center;width:100%;height:46px;padding:0 12px 0 7px;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;font-size:15px;text-align:start;cursor:pointer}
+.aprO span{opacity:.9}
+.aprO:hover,.aprO:focus-visible{background:rgba(255,255,255,.06);outline:none}
+:root[data-theme="light"] .aprO:hover,:root[data-theme="light"] .aprO:focus-visible{background:rgba(0,0,0,.05)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) .aprO:hover,:root:not([data-theme]) .aprO:focus-visible{background:rgba(0,0,0,.05)}}
+.aprTick{display:inline-flex;flex:none;width:20px;height:20px;margin-inline-end:10px;align-items:center;justify-content:center;opacity:0}
+.aprTick svg{width:14px;height:14px;stroke-width:2.2}
+.aprO[aria-checked="true"] .aprTick{opacity:.8}
+@media (max-width:640px){.aprO{height:48px}}
+#themeBtn.on{color:var(--ac)}
+/* Ayarlar › Veri ve yedek: Kaynaklar › Notlar listesiyle aynı satırlar + kullanım çubuğu */
+.stMeter{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;background:var(--btn)}
+.stMeterH{display:flex;align-items:center;gap:10px}
+.stMeterH .t,.stItem .t{display:flex;flex-direction:column;min-width:0;flex:1;text-align:start}
+.stMeterH .t b,.stItem .t b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stMeterH .t small,.stItem .t small{color:var(--mu);font-size:11px;line-height:1.35}
+.stPct{font-size:13px;font-weight:700;color:var(--ac);font-variant-numeric:tabular-nums}
+.stBar{height:6px;border-radius:99px;background:color-mix(in srgb,var(--tx) 10%,transparent);overflow:hidden}
+.stBar>i{display:block;height:100%;width:0;border-radius:inherit;background:var(--ac);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.stChips{display:flex;flex-wrap:wrap;gap:6px}
+.stChip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;font-size:11.5px;color:var(--mu);background:color-mix(in srgb,var(--tx) 7%,transparent)}
+.stChip.on{color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.stGroup{display:flex;flex-direction:column;gap:4px}
+.stGl{padding:4px 6px 0;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--mu)}
+.stList{display:flex;flex-direction:column}
+.stItem{display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:var(--rt,12px);background:transparent;color:var(--tx);font:inherit;cursor:pointer}
+.stItem:hover,.stItem:focus-visible{background:var(--btn);outline:none}
+.stItem[hidden]{display:none}
+.stMeter .tIc,.stItem .tIc{flex:none;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;margin:0;font-size:0;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.stChev{display:inline-flex;flex:none;color:var(--mu);opacity:.6}
+.stItem:hover .stChev,.stItem:focus-visible .stChev{opacity:1}
+.stItem.danger .t b,.stItem.danger .tIc{color:#e5534b}
+.stItem.danger .tIc{background:color-mix(in srgb,#e5534b 14%,transparent)}
+[dir=rtl] .stChev{transform:scaleX(-1)}
