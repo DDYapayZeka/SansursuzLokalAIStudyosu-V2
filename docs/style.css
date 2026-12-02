@@ -574,7 +574,8 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .ntfDots button{width:14px;height:6px;border:0;border-radius:6px;background:rgba(127,127,127,.4);padding:0;cursor:pointer;transition:width .25s,background .25s}.ntfDots button.on{width:28px;background:var(--tx);opacity:.85}
 .chipsRow{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
 .chipsRow span{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--rt,12px);background:var(--p);border:0!important;font-size:13.5px}.chipsRow svg{width:18px;height:18px;opacity:.85}.chipsRow b{font-weight:500}
-@media (max-width:900px){#themeBtn{display:none}body:has(#cols:not([hidden])) #themeBtn{display:none}}
+/* telefonda alt menüdeki Koyu/Açık yerine #Sohbet geldi (Saved gibi): tema düğmesi ana sayfanın üst çubuğunda kalır */
+@media (max-width:900px){body:has(#cols:not([hidden])) #themeBtn{display:none}}
 @media (prefers-reduced-motion:reduce){.qeL>*,.ntfSl,.fCls{transition:none}}
 
 /* ---- Çekmece: Blogger ile aynı görünüm (rozetler soluk, kayan şeritler çerçevesiz) ---- */
@@ -1819,3 +1820,15 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .ccChk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx);cursor:pointer}
 .ccChk input{accent-color:var(--ac);width:16px;height:16px}
 .ccKey .stIn{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+
+/* ---------- #Sohbet: Saved'deki SohbetModal ile aynı alt pencere (plus.js openSohbet) ---------- */
+dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:none;margin:0;padding:0!important;overflow:hidden}
+.sohbetFrame{position:absolute;left:0;top:0;width:100%;height:calc(100% + 66px);border:0;background:transparent}
+.sohbetNo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:24px;text-align:center;color:var(--mu)}
+.sohbetNo p{margin:0;max-width:340px;line-height:1.5}
+.fsBar .sohbetExt{margin-inline-start:auto;margin-inline-end:6px;width:32px;height:32px;display:inline-grid;place-items:center;border-radius:12px;color:inherit;opacity:.85}
+.fsBar .sohbetExt:hover,.fsBar .sohbetExt:focus-visible{opacity:1;color:var(--ac);background:var(--btn)}
+/* şeritteki #Sohbet slaytı (Saved .ntf-contact-text) */
+.ntfBar .ntfSl a.ntfChat{display:inline-flex;align-items:center;gap:8px;font-size:1.05rem;font-weight:700;letter-spacing:-.01em;text-transform:none}
+.ntfChat svg{width:18px;height:18px;flex:none;color:var(--ac)}
+.ntfChat .punct{color:var(--ac)}

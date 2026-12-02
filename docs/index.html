@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=93">
+<link rel="stylesheet" href="style.css?v=94">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -181,6 +181,11 @@
   </div>
 </dialog>
 
+<!-- #Sohbet: Saved'deki SohbetModal ile aynı topluluk sohbeti; alt pencere, sayfa yalnız açılınca yüklenir (plus.js) -->
+<dialog id="sohbetDlg" class="fs sohbet" data-title="#Sohbet" aria-label="#Sohbet">
+  <div class="dlg sohbetIn" id="sohbetIn"></div>
+</dialog>
+
 <!-- Kaynak ekle (yeni not defterinde açılır) -->
 <dialog id="srcDlg">
   <form method="dialog" class="dlg">
@@ -255,9 +260,9 @@
 <script type="module" src="models-ui.js?v=5"></script>
 <script type="module" src="voice-ui.js?v=1"></script>
 <script type="module" src="nav.js?v=73"></script>
-<script type="module" src="shell.js?v=86"></script>
+<script type="module" src="shell.js?v=87"></script>
 <script type="module" src="search.js?v=73"></script>
-<script type="module" src="plus.js?v=82"></script>
+<script type="module" src="plus.js?v=83"></script>
 <script type="module" src="authors.js?v=73"></script>
 <script type="module" src="translate.js?v=73"></script>
 <script type="module" src="hero.js?v=73"></script>

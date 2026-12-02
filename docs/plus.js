@@ -24,6 +24,9 @@ const P = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.6-1.9-.2-1 .5-2.1 1.6-2.1H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01"/>',
+  /* Saved ChatBloggerIcon (Blogger XML) — şeritteki ve alt menüdeki #Sohbet */
+  bchat: '<g transform="translate(2 2)"><path d="M17.07 17.07C14.02 20.13 9.49 20.79 5.79 19.07 5.24 18.85 1.7 19.83.93 19.07.17 18.3 1.15 14.76.93 14.21-.79 10.51-.13 5.98 2.93 2.93 6.83-.98 13.17-.98 17.07 2.93 20.98 6.84 20.97 13.17 17.07 17.07z"/></g>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
   smile: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/>',
 };
 /* ---------- Tema rengi (Saved'deki THEME_COLORS ile aynı renk adları) ---------- */
@@ -100,18 +103,43 @@ function buildFab() {
   fill(); document.body.append(fab);
 }
 
-/* ---------- Bildirim şeridi (Blogger .ntf: ALİ & NSONE + kapat + çizgi göstergeleri) ---------- */
+/* ---------- #Sohbet: Saved'deki SohbetModal ile aynı topluluk sohbeti (alt pencere, aşağı çekince kapanır) ----------
+   Sayfa çok çekirdekli mod için yalıtılmışsa (COEP, coi-sw.js) başka sitenin sayfası yalnız "credentialless" iframe ile
+   gömülebilir (Chromium). Bu iframe çerezsizdir: sohbette oturum açmak gerekirse çubuktaki ↗ ile yeni sekmede açılır.
+   Desteklemeyen tarayıcıda (ör. Firefox yalıtılmışken) gömmez, yeni sekme bağlantısı gösterir. */
+const SOHBET_URL = 'https://negronshow.blogspot.com/p/muhabbet.html#comments';
+function openSohbet() {
+  const d = $('#sohbetDlg'), box = $('#sohbetIn');
+  if (!d || !box) { open(SOHBET_URL, '_blank', 'noopener'); return; }
+  const bar = d.querySelector(':scope > .fsBar');
+  if (bar && !bar.querySelector('.sohbetExt')) bar.lastElementChild.before(el('a', { className: 'sohbetExt', href: SOHBET_URL, target: '_blank', rel: 'noopener noreferrer', title: 'Yeni sekmede aç', 'aria-label': 'Yeni sekmede aç', innerHTML: svg(P.ext) }));
+  if (!box.firstChild) {
+    const iso = window.crossOriginIsolated === true, cred = 'credentialless' in HTMLIFrameElement.prototype;
+    if (iso && !cred) box.append(el('div', { className: 'sohbetNo' }, el('p', { textContent: 'Bu tarayıcıda #Sohbet Class içinde açılamıyor: sayfa çok çekirdekli mod için yalıtılmış.' }), el('a', { className: 'btn primary', href: SOHBET_URL, target: '_blank', rel: 'noopener noreferrer', textContent: '#Sohbet’i yeni sekmede aç' })));
+    else { const f = document.createElement('iframe'); if (iso) f.setAttribute('credentialless', ''); f.title = '#Sohbet'; f.className = 'sohbetFrame'; f.allow = 'clipboard-write'; f.src = SOHBET_URL; box.append(f); }
+  }
+  if (!d.open) d.showModal();
+}
+window.defterSohbet = { open: openSohbet, url: SOHBET_URL };
+/* #Sohbet / #comments bağlantıları (Saved gibi) pencereyi açar */
+document.addEventListener('click', (e) => { const a = e.target.closest?.('a[href]'); if (a && /^#(sohbet|comments)$/i.test(a.getAttribute('href'))) { e.preventDefault(); openSohbet(); } });
+
+/* ---------- Bildirim şeridi (Blogger .ntf: CLASS & SAVED, ALİ & NSONE, #Sohbet + kapat + çizgi göstergeleri) ---------- */
 function buildNtf() {
   const home = $('#home'); if (!home || $('#ntf') || lsGet('class-ntf-x', 0) > Date.now() - 864e5) return;
   const slides = [['CLASS', 'https://github.com/Aleyulala/Class', 'SAVED', 'https://aleyulala.github.io/saved/'], ['ALİ', 'https://aleyulala.blogspot.com/', 'NSONE', 'https://negronshow.blogspot.com/']];
   const wrap = el('div', { className: 'ntfS' });
   slides.forEach((s, i) => wrap.append(el('div', { className: 'ntfSl' + (i ? '' : ' on') },
     el('a', { href: s[1], target: '_blank', rel: 'noopener noreferrer', textContent: s[0] }), el('span', { className: 'ntfAmp', textContent: '&' }), el('a', { href: s[3], target: '_blank', rel: 'noopener noreferrer', textContent: s[2] }))));
-  const dots = el('div', { className: 'ntfDots' }, ...slides.map((_, i) => el('button', { type: 'button', className: i ? '' : 'on', 'aria-label': `Şerit ${i + 1}` })));
+  /* Saved'deki şeridin #Sohbet slaytı: topluluk sohbetini alt pencerede açar */
+  const chat = el('a', { href: '#Sohbet', className: 'ntfChat', title: '#Sohbet — sohbet penceresini açar', innerHTML: svg(P.bchat) }, el('span', {}, el('span', { className: 'punct', textContent: '#' }), 'Sohbet'));
+  wrap.append(el('div', { className: 'ntfSl' }, chat));
+  const n = wrap.childElementCount;
+  const dots = el('div', { className: 'ntfDots' }, ...Array.from({ length: n }, (_, i) => el('button', { type: 'button', className: i ? '' : 'on', 'aria-label': `Şerit ${i + 1}` })));
   const bar = el('div', { className: 'ntfBar', id: 'ntf' }, el('button', { type: 'button', className: 'ntfX', 'aria-label': 'Kapat', innerHTML: svg(P.x), onclick: () => { lsSet('class-ntf-x', Date.now()); bar.remove(); } }), wrap, dots);
   let cur = 0; const go = (n) => { cur = n; [...wrap.children].forEach((c, i) => c.classList.toggle('on', i === cur)); [...dots.children].forEach((c, i) => c.classList.toggle('on', i === cur)); };
   [...dots.children].forEach((d, i) => (d.onclick = () => go(i)));
-  const t = setInterval(() => { if (!bar.isConnected) clearInterval(t); else if (!matchMedia('(prefers-reduced-motion:reduce)').matches) go((cur + 1) % slides.length); }, 5000);
+  const t = setInterval(() => { if (!bar.isConnected) clearInterval(t); else if (!matchMedia('(prefers-reduced-motion:reduce)').matches) go((cur + 1) % n); }, 5000);
   ($('.homeIn') || home).prepend(bar);
 }
 
