@@ -1,8 +1,8 @@
 import { clone } from './util.js';
 
 export const DB_NAME = 'class-agents';
-export const DB_VERSION = 1;
-export const STORES = ['jobs', 'events', 'plugins', 'approvals', 'meta'];
+export const DB_VERSION = 2;
+export const STORES = ['jobs', 'events', 'plugins', 'approvals', 'meta', 'tasks'];
 
 function memoryTable() {
   const rows = new Map();
