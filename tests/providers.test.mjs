@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { cloudErrorMessage, geminiFallback, isGeminiBase, GEMINI_CHAT_FALLBACK, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from '../docs/providers.js';
+import { cloudErrorMessage, geminiFallback, isGeminiBase, isLocalBase, engineSide, SIDE_NAME, GEMINI_CHAT_FALLBACK, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from '../docs/providers.js';
 
 const GEM = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const resp = (status) => ({ status, ok: status >= 200 && status < 300, body: { cancel: async () => {} } });
@@ -53,4 +53,21 @@ test('Gemini tabanı tanınır; varsayılan modeller 2.5 değildir (yeni anahtar
   assert.match(serve, /GEMINI_FALLBACK_CHAT_MODEL = "gemini-3\.8-flash"/);
   assert.match(serve, /GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3\.1-flash-image"/);
   assert.ok(!/addCloudModel\("gemini", "gemini-2\.5/.test(serve), 'Gemini API listesinde 2.5 kalmamalı');
+});
+
+test('ajan / yapay zekâ: GGUF, yerel sunucu, Ollama / LM Studio ajan; çevrimiçi API yapay zekâ', () => {
+  assert.equal(engineSide('wllama', ''), 'local', 'tarayıcıdaki GGUF');
+  assert.equal(engineSide('server', ''), 'local', 'yerel sunucu (llama-server)');
+  const base = (id) => PROVIDER_PRESETS.find((p) => p.id === id).base;
+  for (const id of ['ollama', 'lmstudio']) { assert.ok(isLocalBase(base(id)), id); assert.equal(engineSide('openai', base(id)), 'local', id); }
+  for (const id of ['gemini', 'openai', 'openrouter', 'groq']) { assert.ok(!isLocalBase(base(id)), id); assert.equal(engineSide('openai', base(id)), 'ai', id); }
+  assert.equal(engineSide('openai', 'http://192.168.1.20:11434/v1'), 'local', 'aynı ağdaki bilgisayar');
+  assert.equal(engineSide('demo', ''), ''); assert.equal(engineSide('none', ''), '');
+  assert.deepEqual(SIDE_NAME, { local: 'Ajan', ai: 'Yapay zekâ' });
+  const hub = fs.readFileSync(new URL('../docs/hub.js', import.meta.url), 'utf8');
+  assert.match(hub, /export async function route\(kind\)/, 'stüdyolar seçilen tarafa (CFG.route) göre çalışır');
+  for (const fn of ['genImage', 'genSpeech']) assert.match(hub, new RegExp(`function ${fn}[\\s\\S]{0,200}await route\\(`), fn);
+  const app = fs.readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
+  assert.match(app, /işini kim yapsın: ajan mı, yapay zekâ mı\?/);
+  assert.match(app, /w\.modelManager\.getModels\(\)/, 'son model yalnız önbellekteyse açılır (kendiliğinden indirmez)');
 });

@@ -2,12 +2,20 @@
    Ana depo (DDYapayZeka/SansursuzLokalAIStudyosu-V2) v2.0.3 notuna ve Google'ın model sayfalarına göre:
    Gemini 2.5 Flash/Pro yeni API anahtarlarına kapalı, yeni projelerde HTTP 404 döner. Bir Gemini modeli 404
    verirse istek bir kez yedek modelle yinelenir; kullanıcıya hangi modelle devam edildiği söylenir. */
+import { isLocalBase } from './roles.js';
+
 export const GEMINI_CHAT_FALLBACK = 'gemini-3.8-flash';
 export const GEMINI_DEFAULT_CHAT = 'gemini-3.5-flash-lite';
 export const GEMINI_IMAGE_MODEL = 'gemini-3.1-flash-image';
 
 export const isGeminiBase = (b) => /generativelanguage\.googleapis\.com/i.test(String(b || ''));
 export const isOpenRouterBase = (b) => /openrouter\.ai/i.test(String(b || ''));
+/* Kim yapıyor: yerel model (tarayıcıdaki GGUF, yerel sunucu, Ollama / LM Studio, aynı ağdaki bilgisayar) "ajan";
+   çevrimiçi API (Gemini, OpenAI, OpenRouter, Groq…) "yapay zekâ". Görsel, yazı ya da ses fark etmez. */
+export { isLocalBase }; /* tek tanım roles.js'te */
+/** Motorun tarafı: 'local' (ajan) ya da 'ai' (yapay zekâ); model yoksa ya da demo kipindeyse ''. */
+export const engineSide = (kind, base) => (kind === 'wllama' || kind === 'server' ? 'local' : kind === 'openai' && base ? (isLocalBase(base) ? 'local' : 'ai') : '');
+export const SIDE_NAME = { local: 'Ajan', ai: 'Yapay zekâ' };
 
 /** Sağlayıcı hata gövdesinden okunur mesaj. Google'ın OpenAI uyumlu ucu hatayı diziye sarar: [{"error":{…}}]. */
 export function cloudErrorMessage(text, status) {

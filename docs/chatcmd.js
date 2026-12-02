@@ -101,6 +101,12 @@ export function parseSettingCommand(text) {
 /* Onay kartına yazıyla cevap: "tamam", "evet", "çağır" → onay; "hayır", "gerek yok" → sohbet et */
 export const YES_RX = /^(?:tamam|tamamdır|evet|olur|ok(?:ey)?|çağır|başlat|devam|yap|onaylıyorum|tabi(?:i)?|elbette)\s*[.!]*$/i;
 export const NO_RX = /^(?:hayır|yok|gerek\s+yok|istemiyorum|vazgeç|iptal|sohbet\s+et)\s*[.!]*$/i;
+/* İşi kim yapsın: "ajan" = yerel model (tarayıcıdaki GGUF, yerel sunucu, Ollama / LM Studio);
+   "yapay zekâ" = çevrimiçi API (Gemini, OpenAI, OpenRouter, Groq…). Kartta yazıyla ya da sesle seçilir. */
+export const AGENT_RX = /^(?:ajan(?:a|la|ı)?|yerel(?:de)?|cihazda|çevrimdışı|gguf)(?:\s+(?:yapsın|olsun|yap|ile|kullan|çalışsın))?\s*[.!]*$/i;
+export const AI_RX = /^(?:yapay\s*zek[aâ](?:ya|yla|ile)?|yz|ai|online|çevrimiçi|internetten|bulut(?:ta|tan)?)(?:\s+(?:yapsın|olsun|yap|ile|kullan|çalışsın))?\s*[.!]*$/i;
+/** "Görsel ajanı" → "Görsel" (kartta "Görsel işini kim yapsın?" için) */
+export const jobName = (label) => String(label || '').replace(/\s*ajanı?$/i, '').trim() || 'Bu';
 
 /** Ajan adı ve türü: onay kartında "X ajanını çağırayım mı?" için. */
 export function agentLabel(name) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseSettingCommand as P, findSecret, redactSecrets, findProvider, YES_RX, NO_RX, agentLabel, accusative, agentKind } from '../docs/chatcmd.js';
+import { parseSettingCommand as P, findSecret, redactSecrets, findProvider, YES_RX, NO_RX, AGENT_RX, AI_RX, jobName, agentLabel, accusative, agentKind } from '../docs/chatcmd.js';
 
 const FAKE_GEMINI = 'AIza' + 'Sy' + 'X'.repeat(33);
 const FAKE_OR = 'sk-or-v1-' + 'a1'.repeat(32);
@@ -91,4 +91,15 @@ test('Ayarlar’daki API kutusu sohbete taşındı: sağlayıcı kartı, adres, 
   assert.deepEqual(P('görsel modelini kapat'), { op: 'media', kind: 'image', model: '' });
   assert.deepEqual(P('ses modelini kapat'), { op: 'media', kind: 'tts', model: '' });
   for (const s of ['sesi kapat', 'sesi aç', 'sesli özet hazırla', 'ses kaydını yazıya dök', 'bu sesi dinle', 'sağlayıcılar arasındaki fark ne']) assert.equal(P(s), null, s);
+});
+
+test('işi kim yapsın: "ajan" yerel model, "yapay zekâ" çevrimiçi API; cümle içinde geçerse cevap sayılmaz', () => {
+  for (const s of ['ajan', 'Ajan', 'ajana', 'ajan yapsın', 'yerel', 'yerelde', 'cihazda', 'çevrimdışı', 'gguf', 'ajan olsun!']) assert.ok(AGENT_RX.test(s), s);
+  for (const s of ['yapay zekâ', 'yapay zeka', 'Yapay Zekâ yapsın', 'yapayzeka', 'yz', 'AI', 'online', 'çevrimiçi', 'bulutta', 'internetten']) assert.ok(AI_RX.test(s), s);
+  for (const s of ['ajan nedir', 'yapay zekâ nedir?', 'yapay zekâ seç', 'yerel sunucuyu aç', 'tamam']) { assert.ok(!AGENT_RX.test(s), s); assert.ok(!AI_RX.test(s), s); }
+  assert.ok(!YES_RX.test('ajan') && !NO_RX.test('yapay zekâ'), 'onay / ret kalıplarına karışmaz');
+  assert.deepEqual(P('yapay zekâ seç'), { op: 'pick' }, 'kart yokken "yapay zekâ seç" yine sağlayıcı kartını açar');
+  assert.equal(jobName('Görsel ajanı'), 'Görsel');
+  assert.equal(jobName('Kaynak özeti ajanı'), 'Kaynak özeti');
+  assert.equal(jobName(''), 'Bu');
 });
