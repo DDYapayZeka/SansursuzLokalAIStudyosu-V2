@@ -196,7 +196,6 @@ const MI = {
   top: SVG('<g transform="translate(2.5 3)"><path d="M9.5,18 C3.00557739,18 0.456662548,17.5386801 0.0435259337,15.2033146 C-0.36961068,12.8679491 2.27382642,8.47741935 3.08841712,7.02846996 C5.81256986,2.18407813 7.66371927,0 9.5,0 C11.3362807,0 13.1874301,2.18407813 15.9115829,7.02846996 C16.7261736,8.47741935 19.3696107,12.8679491 18.9564741,15.2033146 C18.5443995,17.5386801 15.9944226,18 9.5,18 Z"/></g>'),
   src: SVG('<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h5"/>'),
   chat: SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
-  studio: SVG('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
   sun: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   moon: SVG('<path d="M21 13a8 8 0 1 1-10-10 7 7 0 0 0 10 10z"/>'),
   back: SVG('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
@@ -215,8 +214,7 @@ function buildMobileMenu() {
     ? [{ k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
        { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press('sources') },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
-       /* Stüdyo: telefonda Görsel, Ses, Yazıya dök… alttan açılan sayfada; Araçlar (Sesli özet…) sohbetin üstündeki satırda */
-       { k: 'tools', i: 'studio', t: 'Stüdyo', on: window.defterSlide?.active() ? !['', 'studio', 'sources'].includes(hs()) : tab() === 'studio', run: () => window.defterSlide?.active() ? window.defterSlide.toggleTools() : press('studio') },
+       /* Stüdyo düğmesi kaldırıldı (stüdyolar sohbete yazarak çalışır): Sohbet en sağda, sohbet süzgecindeki baloncuk simgesiyle */
        { k: 'chat', i: 'chat', t: 'Sohbet', on: tab() === 'chat' && !hs(), run: () => press('chat') }]
     : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
        { k: 'search', i: 'search', t: 'Ara', run: () => $('#searchBtn').click() },

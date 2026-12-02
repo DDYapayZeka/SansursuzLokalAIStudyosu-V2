@@ -501,54 +501,11 @@ export function openHub(id) {
   let t = id; if (!t) { try { t = localStorage.getItem('class-hub-tab'); } catch {} } if (!PANELS.some((p) => p.id === t)) t = 'image';
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
   if (innerWidth <= 900 && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
-  /* PC'de not defteri açıksa mobil Stüdyo ile aynı şekilde doğrudan Stüdyo paneli içinde açılır */
-  const cols = $('#cols');
-  if (innerWidth > 900 && cols && !cols.hidden && openInlineStudio(t)) return;
+  /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }
-function openInlineStudio(id) {
-  const strip = $('#hbStrip'), inline = $('#studioInline'), back = $('#studioBack'), head = $('#studioHeading'), cnt = $('#hbCount'), notes = $('#panelNotes');
-  if (!strip || !inline) return false;
-  const p = PANELS.find((x) => x.id === id); if (!p) return false;
-  const pe = panelEl(id);
-  const dlg = $('#hubDlg'); if (dlg?.open && dlg.contains(pe)) dlg.close();
-  inline.replaceChildren(pe);
-  inline.hidden = false;
-  strip.hidden = true;
-  $('#panelStudio')?.classList.add('stInlineOn');
-  if (notes) notes.hidden = true;
-  if (back) back.hidden = false;
-  if (head) head.textContent = p.title;
-  if (cnt) cnt.hidden = true;
-  try { localStorage.setItem('class-hub-tab', id); } catch {}
-  return true;
-}
-function closeInlineStudio() {
-  const strip = $('#hbStrip'), inline = $('#studioInline'), back = $('#studioBack'), head = $('#studioHeading'), cnt = $('#hbCount'), notes = $('#panelNotes');
-  if (!strip || !inline) return;
-  inline.hidden = true;
-  strip.hidden = false;
-  $('#panelStudio')?.classList.remove('stInlineOn');
-  if (notes) notes.hidden = false;
-  if (back) back.hidden = true;
-  if (head) head.textContent = 'Stüdyo';
-  if (cnt) cnt.hidden = false;
-}
-window.defterHub = { open: openHub, closeInline: closeInlineStudio, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
+window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
 
-/* Stüdyo paneli: PC'de de mobildeki gibi temiz ikon + başlık + açıklama listesi (.tlList / .tlItem) */
-const PANEL_DESC = {
-  image: 'Edge SD-Turbo / metinden görsel üret',
-  tts: 'Antalia Mini / metni seslendir',
-  stt: 'Whisper Tiny / ses ve videoyu metne dök',
-  music: 'MusicGen Small / müzik ve efekt',
-  video: 'AnimateDiff / metinden kısa video',
-  convert: 'Görsel, PDF, ses, video dönüştür',
-  web: 'Web araması, adresten kaynak ekle',
-  models: 'Google Edge Gallery GGUF modelleri',
-  system: 'Güncelleme, temizlik, anahtarlar',
-};
-const CHEV = sv('<path d="m9 6 6 6-6 6"/>', 16);
 /* Stüdyolar düğme olarak görünmez: sohbete ne yazılırsa ilgili ajan/üretici çalışır ve sonucu sohbete gönderir.
    Bir stüdyonun ayar paneli gerekirse "ses stüdyosunu aç" gibi yazarak açılır. */
 const BY_TEXT = ['image', 'tts', 'stt', 'music', 'video', 'web', 'convert', 'models', 'system'];
@@ -626,17 +583,6 @@ async function chatSystemInfo(set, signal) {
 }
 Object.assign(window.defterHub, { byText: BY_TEXT, chat: { models: chatModels, hf: chatHfSearch, download: chatDownload, use: chatUse, updateCheck: chatUpdateCheck, updateApply: chatUpdateApply, cleanup: chatCleanup, sysInfo: chatSystemInfo } });
 function wire() {
-  const strip = $('#hbStrip');
-  if (strip && !strip.childElementCount) {
-    strip.append(...PANELS.filter((p) => !BY_TEXT.includes(p.id)).map((p) => el('button', { type: 'button', className: 'tlItem', title: p.title, onclick: () => openHub(p.id) },
-      el('span', { className: 'tlIc', innerHTML: p.icon }),
-      el('span', { className: 'tlTx' }, el('b', { textContent: p.title }), el('small', { textContent: PANEL_DESC[p.id] || '' })),
-      el('span', { className: 'tlChev', innerHTML: CHEV }))));
-  }
-  const left = PANELS.length - BY_TEXT.length;
-  const cnt = $('#hbCount'); if (cnt) cnt.textContent = `${left} stüdyo`;
-  $('#panelStudio')?.classList.toggle('stNoTiles', !left);
-  $('#studioBack')?.addEventListener('click', closeInlineStudio);
   $('#addWeb')?.addEventListener('click', () => openHub('web'));
   $('#dlgWeb')?.addEventListener('click', () => { $('#srcDlg')?.close(); openHub('web'); });
 }

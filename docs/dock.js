@@ -1,5 +1,5 @@
 /* Class: Krita tarzı pencere çatısı.
-   Geniş ekranda (masaüstü, el konsolu, yatay tablet) Kaynaklar, Sohbet, Stüdyo ve tüm stüdyo panelleri
+   Geniş ekranda (masaüstü, el konsolu, yatay tablet) Kaynaklar (Notlar içinde), Sohbet ve tüm stüdyo panelleri
    sekmeli, sürükle-bırak ile yerleştirilebilen, yüzen pencere olabilen bölmelere dönüşür.
    Kitaplık: Dockview 8.8.3 (MIT, vendor/dockview) — yalnızca bu mod açılınca yüklenir.
    Düzen her yön (yatay / dikey) için ayrı saklanır. Telefonda klasik sekmeler kalır. */
@@ -36,23 +36,24 @@ const old = lsGet('defter-wm', null);
 const S = lsGet(KEY, { on: !!old?.on, ws: 'arastirma' });
 const save = () => lsSet(KEY, S);
 
-const CORE = { sources: ['panelSources', 'Kaynaklar', 'note'], chat: ['panelChat', 'Sohbet', 'chat'], studio: ['panelStudio', 'Stüdyo', 'sparkle'] };
+/* Stüdyo sütunu kaldırıldı: Notlar Kaynaklar'ın içinde, stüdyolar sohbete yazarak (ayar panelleri "hub:" pencereleri) */
+const CORE = { sources: ['panelSources', 'Kaynaklar', 'note'], chat: ['panelChat', 'Sohbet', 'chat'] };
 const hubP = () => window.defterHub?.PANELS || [];
 const title = (k) => (CORE[k] ? CORE[k][1] : hubP().find((p) => 'hub:' + p.id === k)?.title || k);
 const minW = (k) => (k === 'chat' ? 340 : 250);
 
 /* ---------- çalışma alanları ---------- */
 const WS = {
-  arastirma: { t: 'Araştırma', i: 'layout', d: 'Kaynaklar · Sohbet · Stüdyo yan yana',
-    build: (a) => { a('chat'); a('sources', { direction: 'left', ref: 'chat', w: 300 }); a('studio', { direction: 'right', ref: 'chat', w: 340 }); },
-    dikey: (a) => { a('chat'); a('sources', { direction: 'below', ref: 'chat', h: Math.round(innerHeight * 0.36) }); a('studio', { direction: 'right', ref: 'sources' }); } },
-  odak: { t: 'Odak', i: 'focus', d: 'Geniş sohbet, yanda sekmeli kaynak ve stüdyo',
-    build: (a) => { a('chat'); a('sources', { direction: 'right', ref: 'chat', w: 330 }); a('studio', { direction: 'within', ref: 'sources', inactive: true }); },
-    dikey: (a) => { a('chat'); a('sources', { direction: 'below', ref: 'chat', h: Math.round(innerHeight * 0.3) }); a('studio', { direction: 'within', ref: 'sources', inactive: true }); } },
+  arastirma: { t: 'Araştırma', i: 'layout', d: 'Kaynaklar (ve Notlar) · Sohbet yan yana',
+    build: (a) => { a('chat'); a('sources', { direction: 'left', ref: 'chat', w: 300 }); },
+    dikey: (a) => { a('chat'); a('sources', { direction: 'below', ref: 'chat', h: Math.round(innerHeight * 0.36) }); } },
+  odak: { t: 'Odak', i: 'focus', d: 'Geniş sohbet, yanda kaynaklar ve notlar',
+    build: (a) => { a('chat'); a('sources', { direction: 'right', ref: 'chat', w: 330 }); },
+    dikey: (a) => { a('chat'); a('sources', { direction: 'below', ref: 'chat', h: Math.round(innerHeight * 0.3) }); } },
   medya: { t: 'Medya', i: 'image', d: 'Görsel, ses, müzik, video stüdyoları ve Dönüştürücü açık',
-    build: (a) => { a('chat'); a('sources', { direction: 'left', ref: 'chat', w: 270 }); a('hub:image', { direction: 'right', ref: 'chat', w: 430 }); ['hub:tts', 'hub:music', 'hub:video', 'hub:stt', 'hub:convert'].forEach((k) => a(k, { direction: 'within', ref: 'hub:image', inactive: true })); a('studio', { direction: 'below', ref: 'sources', h: 280 }); } },
+    build: (a) => { a('chat'); a('sources', { direction: 'left', ref: 'chat', w: 270 }); a('hub:image', { direction: 'right', ref: 'chat', w: 430 }); ['hub:tts', 'hub:music', 'hub:video', 'hub:stt', 'hub:convert'].forEach((k) => a(k, { direction: 'within', ref: 'hub:image', inactive: true })); } },
   lab: { t: 'Laboratuvar', i: 'cpu', d: 'Modeller, sistem ve web araştırması',
-    build: (a) => { a('chat'); a('sources', { direction: 'left', ref: 'chat', w: 280 }); a('studio', { direction: 'within', ref: 'sources', inactive: true }); a('hub:models', { direction: 'right', ref: 'chat', w: 460 }); ['hub:web', 'hub:system'].forEach((k) => a(k, { direction: 'within', ref: 'hub:models', inactive: true })); } },
+    build: (a) => { a('chat'); a('sources', { direction: 'left', ref: 'chat', w: 280 }); a('hub:models', { direction: 'right', ref: 'chat', w: 460 }); ['hub:web', 'hub:system'].forEach((k) => a(k, { direction: 'within', ref: 'hub:models', inactive: true })); } },
 };
 
 /* ---------- kitaplığı yükle ---------- */
@@ -126,9 +127,11 @@ function build(ws) {
   api.getPanel('chat')?.api.setActive();
 }
 function store() { clearTimeout(saveT); saveT = setTimeout(() => { if (api) try { lsSet(LKEY(), api.toJSON()); } catch {} }, 250); }
+/* eski kayıtlı düzende kalan, artık olmayan pencereler (kaldırılan Stüdyo sütunu) atılır */
+function prune() { const p = api?.getPanel('studio'); if (p) { try { api.removePanel(p); } catch {} store(); } }
 function restore() {
   const j = lsGet(LKEY(), null);
-  if (j) { try { api.fromJSON(j); if (Object.keys(CORE).every((k) => api.getPanel(k))) return; } catch {} }
+  if (j) { try { api.fromJSON(j); prune(); if (Object.keys(CORE).every((k) => api.getPanel(k))) return; } catch {} }
   build(S.ws);
 }
 function setWs(ws) { if (!WS[ws]) return; S.ws = ws; save(); if (!api) { setOn(true); return; } build(ws); store(); renderBar(); window.defterApp?.toast?.(`Çalışma alanı: ${WS[ws].t}`); }
@@ -151,7 +154,7 @@ export function openPanel(k, float) {
   if (!api) return false;
   if (api.getPanel(k)) { api.getPanel(k).api.setActive(); return true; }
   const r = wrap.getBoundingClientRect();
-  const side = k.startsWith('hub:') ? api.panels.find((p) => p.id.startsWith('hub:') && p.api.location?.type === 'grid') || api.getPanel('studio') : api.activePanel;
+  const side = k.startsWith('hub:') ? api.panels.find((p) => p.id.startsWith('hub:') && p.api.location?.type === 'grid') || api.getPanel('sources') : api.activePanel;
   if (float || !side) addK(k, { float: { x: Math.max(20, r.width / 2 - 230), y: 56, width: 460, height: Math.min(600, r.height - 80) } });
   else if (side.id === 'chat' && k.startsWith('hub:')) addK(k, { ref: 'chat', direction: 'right', w: 420 });
   else addK(k, { ref: side.id, direction: 'within' });
@@ -202,7 +205,7 @@ addEventListener('resize', () => {
   if (!S.on) return;
   if (!wide()) { leave(); return; }
   if (!api) { enter(); return; }
-  if (orient() !== lastO) { store(); lastO = orient(); const j = lsGet(LKEY(), null); if (j) try { api.fromJSON(j); } catch { build(S.ws); } }
+  if (orient() !== lastO) { store(); lastO = orient(); const j = lsGet(LKEY(), null); if (j) try { api.fromJSON(j); prune(); } catch { build(S.ws); } }
   lastO = orient();
 });
 

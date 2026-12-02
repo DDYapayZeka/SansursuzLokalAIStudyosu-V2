@@ -1430,9 +1430,7 @@ $('#expChat').onclick = () => download('defter-sohbet.md', '# Class sohbeti\n\n'
 $('#expNotes').onclick = () => download('defter-notlar.md', '# Class notları\n\n' + notes.slice().sort((a, b) => a.addedAt - b.addedAt).map((n) => `## ${n.title}\n\n${n.text}`).join('\n\n---\n\n') + '\n');
 function setTab(t) { if (window.defterSlide?.take(t)) return; $('#cols').dataset.tab = t; document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); }
 document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
-Object.entries(TYPES).forEach(([k, T]) => { const b = el('button', { className: 'btn tile' }, el('span', { className: 'tIc', innerHTML: SIC[k] || '' }), el('b', { textContent: T.label })); b.title = T.sub; b.onclick = () => makeRich(k); $('#studioBtns').append(b); });
-STUDIO.forEach((t) => { const b = el('button', { className: 'btn tile' }, el('span', { className: 'tIc', innerHTML: SIC[t.id] || '' }), el('b', { textContent: t.label })); b.title = t.sub; b.onclick = () => studio(t); $('#studioBtns').append(b); });
-/* Araçlar çip şeridi kaldırıldı: hepsi artık sohbete yazarak/söyleyerek çalışır (toolCmd), düğmeleri Stüdyo'da durur */
+/* Stüdyo paneli kaldırıldı: araçlar ve stüdyolar sohbete yazarak/söyleyerek çalışır (toolCmd, studioCmd); notlar ve çıktılar Kaynaklar'ın altında */
 
 /* ---------------- Not defterleri (ana ekran) ---------------- */
 const ICONS = ['📘', '🔬', '📚', '🧪', '🌍', '💡', '📊', '🎓'];
@@ -1555,7 +1553,7 @@ function renderHomeSide(counts = {}) {
             el('span', { className: 'npNum', textContent: `#${idx + 1}` }),
             el('div', { className: 'npBody' },
               el('b', { textContent: n.title || 'Adsız not defteri' }),
-              ...(idx === 0 ? [el('p', { className: 'npEx', textContent: sc ? `${sc} kaynak yüklü · sohbet, özet ve stüdyo için aç` : 'Kaynak ekle, sohbet et ve stüdyo çıktıları üret' })] : []))));
+              ...(idx === 0 ? [el('p', { className: 'npEx', textContent: sc ? `${sc} kaynak yüklü · sohbet, özet ve notlar için aç` : 'Kaynak ekle, sohbet et, not ve çıktı üret' })] : []))));
         li.onclick = () => openNb(n.id);
         li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNb(n.id); } };
         return li;
@@ -1637,7 +1635,6 @@ async function openNb(id) {
   if (token !== nbOpenToken || busy) return;
   releaseBlobUrls(); nb = n; [sources, notes, outputs, chat] = rows;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
-  window.defterHub?.closeInline?.();
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
@@ -1646,7 +1643,6 @@ function goHome(force = false) {
   if (busy && !force) return;
   nbOpenToken++; releaseBlobUrls();
   nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
-  window.defterHub?.closeInline?.();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
   renderHome();
