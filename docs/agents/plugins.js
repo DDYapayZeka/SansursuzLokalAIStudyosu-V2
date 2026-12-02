@@ -49,6 +49,40 @@ export const BUILTIN_PLUGINS = [
     },
   },
   {
+    id: 'video.generate',
+    name: 'Video ajanı',
+    description: 'Sohbette "… videosu oluştur" dendiğinde istemi hazırlar ve Video stüdyosunu (yerel sunucudaki video modeli) çalıştırır; video sohbette oynatıcıyla görünür.',
+    icon: 'VD',
+    tags: ['video', 'animasyon'],
+    triggers: { any: ['video oluştur', 'video üret', 'video yap', 'video çek', 'videosu oluştur', 'videosunu oluştur', 'videosu yap', 'animasyon yap', 'animasyon oluştur'], rx: [/(?:^|\s)(?:video|animasyon|klip)\s+(?:oluştur|üret|yap|çek|hazırla)/i, /(.{2,}?)\s+(?:videosu(?:nu)?|animasyonu(?:nu)?|klibi(?:ni)?)\s+(?:oluştur|üret|yap|çek|hazırla)/i] },
+    offline: false,
+    harness: 'auto',
+    workflow: {
+      output: 'video',
+      nodes: [
+        node('brief', 'text.write', { system: 'Kullanıcının isteğini video üretimi için kısa, net bir İngilizce prompt’a çevir (sahne, hareket, ışık). Sadece prompt yaz.', fallbackFrom: 'text', filename: 'class-video-brief.txt' }, { agent: 'briefwriter' }),
+        node('video', 'video.gen', { prompt: '{{nodes.brief.output.content}}' }, { agent: 'director', dependsOn: ['brief'] }),
+      ],
+    },
+  },
+  {
+    id: 'music.generate',
+    name: 'Müzik ajanı',
+    description: 'Sohbette "… müziği yap" dendiğinde istemi hazırlar ve Müzik stüdyosunu (yerel sunucu) çalıştırır; ses sohbette oynatıcıyla görünür.',
+    icon: 'MZ',
+    tags: ['müzik', 'ses efekti'],
+    triggers: { any: ['müzik yap', 'müzik oluştur', 'müzik üret', 'şarkı yap', 'şarkı oluştur', 'melodi yap', 'beste yap', 'müziği oluştur', 'ses efekti yap'], rx: [/(?:^|\s)(?:müzik|şarkı|melodi|beste)\s+(?:oluştur|üret|yap|bestele|hazırla)/i, /(.{2,}?)\s+(?:müziği(?:ni)?|şarkısı(?:nı)?|melodisi(?:ni)?|bestesi(?:ni)?)\s+(?:oluştur|üret|yap|bestele|hazırla)/i] },
+    offline: false,
+    harness: 'auto',
+    workflow: {
+      output: 'music',
+      nodes: [
+        node('brief', 'text.write', { system: 'Kullanıcının isteğini müzik üretimi için kısa bir İngilizce prompt’a çevir (tür, tempo, enstrüman, hava). Sadece prompt yaz.', fallbackFrom: 'text', filename: 'class-muzik-brief.txt' }, { agent: 'briefwriter' }),
+        node('music', 'music.gen', { prompt: '{{nodes.brief.output.content}}' }, { agent: 'composer', dependsOn: ['brief'] }),
+      ],
+    },
+  },
+  {
     id: 'file.convert',
     name: 'Dosya dönüştürme ajanı',
     description: 'Eklenen dosyayı tarayıcıda dönüştürür: CSV↔JSON, JSON→Markdown, HTML→metin, metin→HTML, görsel biçimleri. Ses/video için yerel sunucuyu kullanır.',

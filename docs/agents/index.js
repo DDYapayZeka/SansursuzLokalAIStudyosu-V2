@@ -38,7 +38,8 @@ const contentText = (artifact) => {
 const progress = (job) => {
   const done = (job.steps || []).filter((s) => s.status === 'done').length;
   const total = (job.steps || []).length;
-  return `${job.title} · ${LABELS[job.status] || job.status} · ${done}/${total} adım`;
+  const phase = (job.steps || []).find((s) => s.status === 'running' && s.phase)?.phase;
+  return `${job.title} · ${LABELS[job.status] || job.status} · ${done}/${total} adım${phase ? ` · ${String(phase).slice(0, 80)}` : ''}`;
 };
 
 async function boot() {
@@ -57,6 +58,7 @@ async function boot() {
     const artifact = job.artifacts?.[0];
     if (!artifact) return { text: `**${job.title}**\n\n${job.error || 'Ajan bir çıktı üretemedi.'}`, err: true };
     if (artifact.type === 'web') return { text: artifact.text || 'Web araması tamamlandı.', kind: 'web', web: artifact.content || [] };
+    if (artifact.type === 'media') return artifact.kind === 'video' ? { video: artifact.url, text: artifact.prompt || `${job.title} · video hazır` } : { audio: artifact.url, text: artifact.prompt || `${job.title} · ses hazır` };
     if (artifact.type === 'blob') {
       await bridge.chatFiles(`${job.title} · dosya hazır`, [{ name: artifact.filename, blob: artifact.blob, size: artifact.size }], 'Ajan');
       return { text: `**${job.title}**\n\nDosya hazır: ${artifact.filename} (${Math.round((artifact.size || 0) / 1024)} KB)` };
@@ -96,9 +98,10 @@ async function boot() {
     running = true;
     try {
       return await bridge.chatTask({
-        cmd: options.text ? `${match.name}: ${options.text.slice(0, 120)}` : '',
-        via: 'Ajan',
-        label: `${match.name} çalışıyor…`,
+        /* SoduWork gibi devir: kullanıcının cümlesi komut balonu, sohbet ajanı işi uzman ajana verir */
+        cmd: options.text ? options.text.slice(0, 160) : '',
+        via: match.name || 'Ajan',
+        label: `Sohbet ajanı → ${match.name}: iş devredildi…`,
         signal: ctl.signal,
         run: async (set) => {
           let job = await agents.run(match, { ...options, signal: ctl.signal, onJob: (j) => set(progress(j)) });

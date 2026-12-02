@@ -384,6 +384,27 @@ export function registerCoreTools(tools) {
     return { type: 'url', mime: '', filename: result.name || 'output', url: result.url, size: result.size || 0 };
   });
 
+  /* Video ve Müzik ajanları: Stüdyo'daki üreticileri (yerel sunucu) çalıştırır; sonuç sohbette oynatıcı kartıyla görünür */
+  const cleanMediaPrompt = (raw) => String(raw || '')
+    .replace(/^\s*(?:bana\s+|bir\s+)?(?:video|animasyon|klip|müzik|şarkı|melodi|beste|ses efekti)\s+(?:üret|oluştur|yap|çek|bestele|hazırla)\s*[:,-]?\s*/i, '')
+    .replace(/\s+(?:videosu(?:nu)?|animasyonu(?:nu)?|klibi(?:ni)?|müziği(?:ni)?|şarkısı(?:nı)?|melodisi(?:ni)?|bestesi(?:ni)?)\s+(?:üret|oluştur|yap|çek|bestele|hazırla)\s*[.!]*$/i, '')
+    .replace(/\s+(?:video|animasyon|müzik|şarkı|melodi)\s+(?:üret|oluştur|yap|çek|bestele|hazırla)\s*[.!]*$/i, '')
+    .trim();
+  tools.register('video.gen', async (input, ctx) => {
+    const gen = globalThis.defterHub?.gen; if (!gen?.video) throw new Error('Video stüdyosu yüklenemedi.');
+    const prompt = cleanMediaPrompt(input.prompt || input.text) || 'a short cinematic scene, smooth camera motion';
+    const r = await gen.video({ prompt, duration: Number(input.duration) || 3 }, (t) => ctx.onPhase?.(t), ctx.signal);
+    if (!r?.video) throw new Error('Video modeli video döndürmedi.');
+    return { type: 'media', kind: 'video', url: r.video, filename: r.name || 'class-video.mp4', prompt };
+  });
+  tools.register('music.gen', async (input, ctx) => {
+    const gen = globalThis.defterHub?.gen; if (!gen?.music) throw new Error('Müzik stüdyosu yüklenemedi.');
+    const prompt = cleanMediaPrompt(input.prompt || input.text) || 'calm lo-fi piano';
+    const r = await gen.music({ prompt, duration: Number(input.duration) || 10 }, (t) => ctx.onPhase?.(t), ctx.signal);
+    if (!r?.audio) throw new Error('Müzik modeli ses döndürmedi.');
+    return { type: 'media', kind: 'audio', url: r.audio, filename: r.name || 'class-muzik.wav', prompt };
+  });
+
   tools.register('audio.speak', async (input) => {
     const text = String(input.text || '').slice(0, 4000);
     if (typeof speechSynthesis === 'undefined') throw new Error('Bu tarayıcı sesli okumayı desteklemiyor.');
