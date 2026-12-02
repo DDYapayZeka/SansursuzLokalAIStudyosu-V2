@@ -58,7 +58,7 @@ async function boot() {
     const artifact = job.artifacts?.[0];
     if (!artifact) return { text: `**${job.title}**\n\n${job.error || 'Ajan bir çıktı üretemedi.'}`, err: true };
     if (artifact.type === 'web') return { text: artifact.text || 'Web araması tamamlandı.', kind: 'web', web: artifact.content || [] };
-    if (artifact.type === 'media') return artifact.kind === 'video' ? { video: artifact.url, text: artifact.prompt || `${job.title} · video hazır` } : { audio: artifact.url, text: artifact.prompt || `${job.title} · ses hazır` };
+    if (artifact.type === 'media') { const text = artifact.prompt || `${job.title} · ${artifact.kind === 'video' ? 'video' : 'ses'} hazır`; if (artifact.blob) return { blob: artifact.blob, text }; return artifact.kind === 'video' ? { video: artifact.url, text } : { audio: artifact.url, text }; }
     if (artifact.type === 'blob') {
       await bridge.chatFiles(`${job.title} · dosya hazır`, [{ name: artifact.filename, blob: artifact.blob, size: artifact.size }], 'Ajan');
       return { text: `**${job.title}**\n\nDosya hazır: ${artifact.filename} (${Math.round((artifact.size || 0) / 1024)} KB)` };

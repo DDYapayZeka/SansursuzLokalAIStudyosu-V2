@@ -1069,6 +1069,31 @@ function toolCmd(t) {
   }
   return false;
 }
+/* Stüdyolar yazıyla: "ses stüdyosunu aç", dosyasız "yazıya dök" (dosya seçtirir), "<adres> kaynak ekle" */
+const STUDIO_NAMES = [[/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
+const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
+const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)\s*[.!]*$/i;
+const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
+const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
+function studioText(t) {
+  const o = t.match(STUDIO_OPEN);
+  if (o) { const id = STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1]; if (id && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(id); return true; } }
+  if (!pending.length && STT_BARE.test(t)) { q.value = ''; q.style.height = 'auto'; studioCmd('stt', '', t); return true; }
+  const u = t.match(URL_ADD);
+  if (u && URL_VERB.test(t) && !/youtu\.?be/i.test(u[1])) {
+    if (!nb) { toast('Kaynak eklemek için önce bir not defteri aç.'); return true; }
+    const G = window.defterHub?.gen; if (!G?.page) { toast('Web stüdyosu yüklenemedi.'); return true; }
+    const url = u[1].replace(/[.,;:!?)\]]+$/, '');
+    q.value = ''; q.style.height = 'auto';
+    chatTask({ cmd: t, via: 'Web', label: 'Sayfa okunuyor', run: async (set) => {
+      set?.('Sayfa okunuyor…'); const pg = await G.page(url);
+      await addSource(pg.title, pg.text);
+      return { text: `**Kaynak eklendi · ${pg.title}**\n\n${url}\n\n${pg.text.slice(0, 360).trim()}${pg.text.length > 360 ? '…' : ''}` };
+    } }).catch(() => {});
+    return true;
+  }
+  return false;
+}
 const MIN_AGENT_SCORE = 8;
 function runAgent(route, t) {
   const files = pending; pending = []; renderPending();
@@ -1083,6 +1108,7 @@ function naturalCmd(t) {
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
   if (!pending.length && toolCmd(t)) return true;
+  if (studioText(t)) return true;
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
   for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) { q.value = ''; q.style.height = 'auto'; studioCmd(kind, fixed ?? m[1].trim(), t); return true; } }

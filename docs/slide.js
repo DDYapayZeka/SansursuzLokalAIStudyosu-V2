@@ -40,9 +40,15 @@ const DESC = {
 let TL = null;
 function toolsList() {
   if (TL) return TL;
-  const P = window.defterHub?.PANELS || []; if (!P.length) return null;
+  const Hb = window.defterHub; const all = Hb?.PANELS || []; if (!all.length) return null;
+  /* sohbette yazıyla çalışan stüdyolar listede düğme olmaz; yerine dokununca sohbete yazılan örnek cümleler */
+  const byText = Hb.byText || [], P = all.filter((t) => !byText.includes(t.id));
+  const ask = (Hb.askExamples || []).length ? el('div', { className: 'hbAsk' },
+    el('p', { className: 'hbAskT', textContent: 'Görsel, ses, yazıya dökme, müzik, video ve web artık sohbette: yazman yeterli.' }),
+    el('div', { className: 'hbAskL', role: 'list', 'aria-label': 'Örnek komutlar' }, ...Hb.askExamples.map((t) => el('button', { type: 'button', className: 'hbAskB', textContent: t, onclick: () => { H?.hide?.(); Hb.askChat?.(t); } })))) : null;
   TL = el('section', { className: 'tlPanel', id: 'panelTools', 'aria-label': 'Stüdyo' },
-    el('div', { className: 'ph' }, el('h2', { textContent: 'Stüdyo' }), el('span', { className: 'muted', textContent: `${P.length} stüdyo` })),
+    el('div', { className: 'ph' }, el('h2', { textContent: 'Stüdyo' }), el('span', { className: 'muted', textContent: `${P.length} stüdyo · ${all.length - P.length} tanesi sohbette` })),
+    ...(ask ? [ask] : []),
     el('ul', { className: 'tlList' }, ...P.map((t) => el('li', {}, el('button', { type: 'button', className: 'tlItem', 'data-id': t.id, onclick: () => H?.show(t.id) },
       el('span', { className: 'tlIc', innerHTML: t.icon }), el('span', { className: 'tlTx' }, el('b', { textContent: t.title }), el('small', { textContent: DESC[t.id] || '' })))))));
   return TL;
