@@ -19,7 +19,7 @@ const { spawn, spawnSync, execSync, execFileSync, exec, execFile } = require("ch
 const { createHash } = require("crypto");
 const { comprehensiveWebSearch } = require("../search/core");
 const { fetchPageContent } = require("../search/content");
-const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit");
+const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit.cjs");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
 const llmHttpAgent = new http.Agent({
