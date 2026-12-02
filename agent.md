@@ -62,3 +62,37 @@
 - **Sol Çekmece (PC & Mobil):** Mobil sol çekmece ile PC sol kenar rayı birebir aynı klasör/bağlantı yapısını paylaşır.
 - **Bağlam Menüleri (Context Menus):** `Class`, `Saved`, `neg.xml` ve `ali.xml`'in tamamında hem **PC hem Mobil** cihazlarda aşağı sürüklenerek kapanan alt pencere (`.cSheet` + tutamaç + arka plan scrim) kullanılır; **aydınlık ve karanlık modda** sorunsuz çalışır.
 - **İstenmeyen özellik kuralı:** Kullanıcının talep etmediği dolgu frontend widget'ları eklenmez; değişiklikler canlı tarayıcıda doğrulandıktan sonra GitHub'a PR (`pull request`) olarak gönderilir.
+
+---
+
+## 3. Kuzey Yıldızı — ASLA UNUTMA
+
+> `bunun gelişmiş halini yapıyoruz bro asla unutma https://github.com/google-ai-edge/gallery`
+
+**Class = Google AI Edge Gallery'nin gelişmiş hâli** (Apache-2.0; kod kopyalanmaz, fikir ve deneyim örnek alınır). Edge Gallery'nin her özelliğinin Class'ta (web + yerel sunucu + API) daha gelişmiş bir karşılığı olmalı:
+
+| Edge Gallery | Class karşılığı (hedef) |
+|---|---|
+| Agent Skills (Wikipedia, harita, özet kartları, kendi becerini yükle) | Tek sohbet asistanı + araçlar (`agent.js`), stüdyolar, web, kaynaklar, notlar; beceriler genişletilebilir |
+| AI Chat + ASR & TTS (mikrofon, sesli okuma, otomatik okuma) | Sohbet + Canlı mod (dinle → düşün → konuş, söz kesme), Yazıya dök, Ses stüdyosu |
+| XR Language Teacher (kamera + ses + metin) | Canlı mod kamerası (Astra gibi): kameradan sor, sesli cevap |
+| Instant Media Search / Video Moment Finder | Kaynaklarda anlamsal arama, videoda an bulma (Yazıya dök + zaman damgası) |
+| Ask Image | Görsel kaynak / ekle + çok kipli model |
+| Audio Scribe | Yazıya dök stüdyosu (çeviri dahil) |
+| Prompt Lab | Model ve sıcaklık / top-k ayarlarıyla tek seferlik istem alanı |
+| Mobile Actions / Tiny Garden (FunctionGemma 270M) | Küçük yerel modelle araç çağırma (metin protokolü) |
+| Model Management & Benchmark | Model Merkezi + hız/bellek ölçümü |
+| %100 cihaz üstü gizlilik | Çevrimdışı öncelikli: tarayıcı GGUF, yerel sunucu, Ollama, LM Studio |
+
+## 4. Bekleyen İstekler (2 Ara 2026)
+
+- **Ana sayfa Plus UI / Saved gibi "pürüzsüz" olacak:** Sabitlenmiş Gönderi büyük kartı + En Son Yayınlar kartları (Saved `LinkCard` / `BrandLogoCard` görünümü).
+- **Aydınlık / karanlık tema** Saved ile aynı yüzeylerde olacak (aydınlıkta alt menü beyaz, başlık altında çizgi yok).
+- **Canlı mod (Gemini Live / Astra gibi), yerel:** konuşmadan konuşmaya, söz kesmeye duyarlı, istenirse kamera.
+  - Türkçe için modüler yerel boru hattı: Faster-Whisper (STT) → Gemma 3 / Qwen 3 GGUF (LLM) → Kokoro / Piper (TTS).
+  - Açık çok kipli alternatifler: MiniCPM-o, Gemma 3n, LFM-Audio.
+  - "Standart chat modelleri yerine bu tip şeyler yapacağız."
+- **OpenChamber'daki modeller / sağlayıcılar da desteklenecek:** OpenCode Zen ücretsiz modeller, DeepSeek, xAI, Kimi, z.ai, MiniMax, NanoGPT, DeepInfra, ZenMux, Ollama Cloud…
+- **Kaggle Code ve SoduWork'ten yararlanılacak:**
+  - Kaggle: kod defteri (Python hücreleri, tarayıcıda).
+  - SoduWork: işe göre doğru model (akıllı yönlendirme), işi yapan + kontrol eden.

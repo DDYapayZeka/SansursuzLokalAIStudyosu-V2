@@ -1083,35 +1083,81 @@ function visibleNotebooks() {
   const by = { recent: (a, b) => b.updatedAt - a.updatedAt, name: (a, b) => a.title.localeCompare(b.title, 'tr'), created: (a, b) => b.createdAt - a.createdAt }[home.sort];
   return list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || by(a, b));
 }
+/* ---- Plus UI / Saved "pürüzsüz" yazı kartları (Saved LinkCard + BrandLogoCard + Sabitlenmiş Gönderi, 1:1) ----
+   Kapak: deftere özgü renk tonu, nokta ızgara, cam simge kutusu ve hap; solda Sabitle, sağda mesaj sayısı.
+   Altında kutusuz akış: meta, başlık, açıklama, zaman ve "Daha" (seçenekler). */
+const PX = {
+  add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.8 2H7.2C5.1 2 3.4 3.7 3.4 5.8v14.1c0 1.8 1.3 2.6 2.9 1.7l4.9-2.7c.5-.3 1.4-.3 1.9 0l4.9 2.7c1.6.9 2.9.1 2.9-1.7V5.8C20.6 3.7 18.9 2 16.8 2Z"/><path d="M12 7.5v6M9 10.5h6"/></svg>',
+  tick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.8 2H7.2C5.1 2 3.4 3.7 3.4 5.8v14.1c0 1.8 1.3 2.6 2.9 1.7l4.9-2.7c.5-.3 1.4-.3 1.9 0l4.9 2.7c1.6.9 2.9.1 2.9-1.7V5.8C20.6 3.7 18.9 2 16.8 2Z"/><path d="m9.2 10.4 1.8 1.8 3.8-3.8"/></svg>',
+  msg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v3c0 4-2 6-6 6h-.5c-.3 0-.6.2-.8.4l-1.5 2c-.7.9-1.7.9-2.4 0l-1.5-2c-.2-.2-.5-.4-.8-.4H8c-4 0-6-1-6-6V8c0-4 2-6 6-6h6"/><circle cx="19.5" cy="4.5" r="2.5"/></svg>',
+  rank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4.5M12 2v5M16 2v4.5"/><circle cx="12" cy="15" r="7"/><path d="m12 11.6 1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v10c0 3-1.5 5-5 5H8c-3.5 0-5-2-5-5V7c0-3 1.5-5 5-5h8c3.5 0 5 2 5 5Z"/><path d="M14.5 4.5v2c0 1.1.9 2 2 2h2M8 13h4M8 17h8"/></svg>',
+  nb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H18"/></svg>',
+};
+const pxHue = (t) => { let h = 0; for (const ch of String(t || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
+function pxAgo(t) {
+  const d = (Date.now() - (t || 0)) / 60000;
+  if (d < 1) return 'Az önce'; if (d < 60) return `${Math.floor(d)} dk önce`; if (d < 1440) return `${Math.floor(d / 60)} sa önce`; if (d < 2880) return 'Dün';
+  return fmtDate(t);
+}
+function nbMenu(anchor, n) {
+  showMenu(anchor, [
+    { icon: 'expand', label: 'Aç', run: () => openNb(n.id) },
+    { icon: 'edit', label: 'Başlığı düzenle', run: () => renameNb(n) },
+    { icon: 'pin', label: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: async () => { n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); } },
+    '-', { icon: 'trash', label: 'Sil', danger: true, run: () => deleteNb(n) }]);
+}
+function pxCover(n, info) {
+  const h = pxHue(n.title + (n.icon || ''));
+  const cov = el('div', { className: 'pxCov' }); cov.style.setProperty('--h', h);
+  cov.append(el('span', { className: 'pxSpot', 'aria-hidden': 'true' }), el('span', { className: 'pxDots', 'aria-hidden': 'true' }),
+    el('span', { className: 'pxTile', textContent: n.icon || '📘' }),
+    el('span', { className: 'pxPill' }, el('i'), el('b', { textContent: info.src ? `${info.src} kaynak` : 'boş defter' })));
+  const pin = el('button', { type: 'button', className: 'pxBm' + (n.pinned ? ' added' : ''), title: n.pinned ? 'Sabitlendi' : 'Sabitle', ariaLabel: n.pinned ? `${n.title}: sabitlemeyi kaldır` : `${n.title}: sabitle`, innerHTML: n.pinned ? PX.tick : PX.add },
+    el('span', { className: 'pxBmT', textContent: n.pinned ? 'Sabitlendi' : 'Sabitle' }));
+  pin.onclick = async (e) => { e.stopPropagation(); n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); };
+  const cm = el('span', { className: 'pxCm', title: `${info.msg} mesaj`, innerHTML: PX.msg }, el('b', { textContent: String(info.msg) }));
+  cov.append(el('div', { className: 'pxTop' }, pin, cm));
+  return cov;
+}
+function pxCard(n, info, { pinned = false } = {}) {
+  const more = el('button', { type: 'button', className: 'pxMore', textContent: 'Daha', ariaLabel: `${n.title}: seçenekler`, ariaHaspopup: 'menu' });
+  more.onclick = (e) => { e.stopPropagation(); nbMenu(more, n); };
+  const label = n.pinned ? 'sabit' : 'defter';
+  const desc = info.titles.length ? info.titles.slice(0, 3).join(' · ') + (info.titles.length > 3 ? ` +${info.titles.length - 3}` : '') : 'Henüz kaynak yok — PDF, metin ya da web adresi ekleyip sohbete başla.';
+  const card = el('article', { className: 'pxCard' + (pinned ? ' pxPin' : ''), role: 'button', tabIndex: 0, ariaLabel: `${n.title} not defterini aç` },
+    pxCover(n, info),
+    el('div', { className: 'pxTxt' },
+      el('div', { className: 'pxHd' },
+        pinned ? el('div', { className: 'pxLbl', textContent: label }) : el('div', { className: 'pxMeta', innerHTML: PX.nb }, el('span', { textContent: `${info.src} kaynak` }), el('em', { textContent: '·' }), el('span', { className: 'pxLbl', textContent: label })),
+        el('h3', { className: 'pxTtl', textContent: n.title || 'Adsız not defteri' }),
+        el('p', { className: 'pxDesc', textContent: desc })),
+      el('div', { className: 'pxFt' },
+        pinned ? el('span', { className: 'pxUpd' }, el('b', { textContent: 'Güncellendi' }), el('time', { textContent: fmtDate(n.updatedAt || n.createdAt) }))
+          : el('time', { textContent: pxAgo(n.updatedAt || n.createdAt), title: fmtDate(n.updatedAt || n.createdAt) }),
+        more)));
+  card.onclick = () => openNb(n.id);
+  card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNb(n.id); } };
+  card.oncontextmenu = (e) => { e.preventDefault(); nbMenu(more, n); };
+  return card;
+}
 async function renderHome() {
   const grid = $('#nbGrid'); grid.replaceChildren();
-  $('#homeTitle').textContent = home.filter === 'pinned' ? 'Sabitlenen not defterleri' : home.query ? `“${home.query}” için sonuçlar` : 'Son kullanılan not defterleri';
+  $('#homeTitle').textContent = home.filter === 'pinned' ? 'Sabitlenen not defterleri' : home.query ? `“${home.query}” için sonuçlar` : 'Son not defterleri';
   $('#filterLabel').textContent = FILTERS[home.filter];
-  const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'Yeni not defteri oluştur' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'Yeni not defteri' }));
-  add.onclick = createNb; grid.append(add);
-  const counts = {}; (await DB.all('sources')).forEach((x) => (counts[x.nbId] = (counts[x.nbId] || 0) + 1));
-  const list = visibleNotebooks(); const BATCH = 8; if (!home.shown) home.shown = BATCH;
-  const mkCard = (n) => {
-    const more = el('button', { className: 'nbMore', type: 'button', title: 'Seçenekler', ariaLabel: `${n.title} seçenekleri`, ariaHaspopup: 'menu', innerHTML: IC.more });
-    more.onclick = (e) => { e.stopPropagation(); showMenu(more, [
-      { icon: 'edit', label: 'Başlığı düzenle', run: () => renameNb(n) },
-      { icon: 'pin', label: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: async () => { n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); } },
-      '-', { icon: 'trash', label: 'Sil', danger: true, run: () => deleteNb(n) }]); };
-    const sc = counts[n.id] || 0;
-    const cat = n.pinned ? 'sabit' : 'defter';
-    const card = el('article', { className: 'nbCard nbPost', role: 'button', tabIndex: 0, ariaLabel: `${n.title} not defterini aç` },
-      el('div', { className: 'nbThumb' },
-        el('span', { className: 'nbIco', textContent: n.icon || '📘' }),
-        ...(n.pinned ? [el('span', { className: 'nbPinTag', textContent: 'Sabit' })] : []),
-        more),
-      el('div', { className: 'nbCnt' },
-        el('div', { className: 'nbMeta' }, el('span', { className: 'nbCat', textContent: cat }), el('em', { textContent: '·' }), el('span', { textContent: `${sc} kaynak` })),
-        el('h3', { className: 'nbTitleTxt', textContent: n.title }),
-        el('div', { className: 'nbFoot' }, el('span', { textContent: fmtDate(n.updatedAt) }), el('span', { className: 'nbMoreTxt', textContent: 'Daha' }))));
-    card.onclick = () => openNb(n.id);
-    card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNb(n.id); } };
-    return card;
-  };
+  const hr = $('.homeMain .hRow'); if (hr && !hr.querySelector('.pxSecIc')) hr.prepend(el('span', { className: 'pxSecIc', innerHTML: PX.doc }));
+  const counts = {}, titles = {}; (await DB.all('sources')).forEach((x) => { counts[x.nbId] = (counts[x.nbId] || 0) + 1; (titles[x.nbId] ||= []).push(x.title); });
+  const msgN = {}; await Promise.all(notebooks.map(async (n) => { try { const c = await DB.get('chat:' + n.id); msgN[n.id] = Array.isArray(c) ? c.length : 0; } catch { msgN[n.id] = 0; } }));
+  const info = (n) => ({ src: counts[n.id] || 0, titles: titles[n.id] || [], msg: msgN[n.id] || 0 });
+  /* Sabitlenmiş Gönderi: ilk sabit defter (yoksa en son açılan) büyük kartla, listenin üstünde */
+  let sec = $('#pxPinSec');
+  if (!sec) { sec = el('section', { className: 'pxSec', id: 'pxPinSec', 'aria-label': 'Sabitlenmiş not defteri' }); hr?.before(sec); }
+  const feat = !home.query && home.filter === 'all' ? [...notebooks].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))[0] : null;
+  sec.hidden = !feat;
+  if (feat) sec.replaceChildren(el('h2', { className: 'pxSecH', innerHTML: PX.rank }, el('span', { textContent: feat.pinned ? 'Sabitlenmiş Gönderi' : 'Son Açılan' })), pxCard(feat, info(feat), { pinned: true }));
+  if (!notebooks.length) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'Yeni not defteri oluştur' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'Yeni not defteri' })); add.onclick = createNb; grid.append(add); }
+  const list = visibleNotebooks().filter((n) => n !== feat); const BATCH = 8; if (!home.shown) home.shown = BATCH;
+  const mkCard = (n) => pxCard(n, info(n));
   let at = 0;
   const loadMore = () => { const next = list.slice(at, Math.min(list.length, at + (at ? BATCH : home.shown))); next.forEach((n) => grid.insertBefore(mkCard(n), sent || null)); at += next.length; home.shown = Math.max(home.shown, at); if (at >= list.length && sent) { sent.remove(); sent = null; } };
   let sent = null;
@@ -1127,7 +1173,7 @@ async function renderHome() {
     on();
   }
   $('#nbEmpty').hidden = list.length > 0 || notebooks.length === 0 ? true : false;
-  if (!list.length && notebooks.length) { $('#nbEmpty').textContent = home.query ? 'Eşleşen not defteri bulunamadı.' : 'Sabitlenmiş not defteri yok.'; $('#nbEmpty').hidden = false; }
+  if (!list.length && notebooks.length && !feat) { $('#nbEmpty').textContent = home.query ? 'Eşleşen not defteri bulunamadı.' : 'Sabitlenmiş not defteri yok.'; $('#nbEmpty').hidden = false; }
   else if (!notebooks.length) { $('#nbEmpty').textContent = 'Henüz not defterin yok. “Yeni not defteri” ile başla.'; $('#nbEmpty').hidden = false; }
   renderHomeSide(counts);
 }
