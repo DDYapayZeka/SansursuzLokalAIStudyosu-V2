@@ -6,6 +6,8 @@
      Sağlayıcı araçları desteklemezse kendiliğinden metin protokolüne geçer.
    - Çevrimdışı (yerel sunucu, tarayıcıdaki model): metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
+import { cloudErrorMessage, geminiFallback } from './providers.js';
+
 const MAX_STEPS = 6;
 const H = () => window.defterHub;
 
@@ -124,8 +126,9 @@ export function createAgent(d) {
   async function callNative(messages, tools, { signal, onToken }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: Math.max(C.maxTokens, 900), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
-    const res = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(body), signal });
-    if (!res.ok) { let m = `HTTP ${res.status}`; try { const j = await res.json(); m = j.error?.message || j.error || j.message || m; if (typeof m !== 'string') m = JSON.stringify(m); } catch {} throw Object.assign(new Error(m), { status: res.status }); }
+    const send = (model) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify({ ...body, model }), signal });
+    const { res } = await geminiFallback(base, body.model, send);
+    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
     let text = ''; const calls = [];
     const eat = (c) => {
       const x = c?.delta || c?.message || {};

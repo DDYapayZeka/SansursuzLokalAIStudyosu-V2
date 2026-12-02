@@ -101,7 +101,7 @@ function createImageGate() {
 
 /* Arayüzdeki "Hibrit API & Bulut" ayarlarında (app/config/api-providers.json) kayıtlı anahtarlardan görsel modeli seçer.
    Dönen ad /api/cloud-image'ın beklediği "sağlayıcı:model" biçimindedir. Anahtar yoksa null. */
-const PROVIDER_IMAGE_DEFAULTS = [['gemini', 'gemini:gemini-2.5-flash-image'], ['openai', 'openai:gpt-image-1'], ['openrouter', 'openrouter:google/gemini-2.5-flash-image'], ['minimax', 'minimax:image-01']];
+const PROVIDER_IMAGE_DEFAULTS = [['gemini', 'gemini:gemini-3.1-flash-image'], ['openai', 'openai:gpt-image-1'], ['openrouter', 'openrouter:google/gemini-2.5-flash-image'], ['minimax', 'minimax:image-01']];
 function pickProviderImageModel(cfg) {
   const keys = (cfg && cfg.keys) || {};
   const has = (p) => typeof keys[p] === 'string' && keys[p].trim().length > 0;

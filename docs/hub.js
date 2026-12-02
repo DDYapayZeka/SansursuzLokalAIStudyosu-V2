@@ -2,6 +2,7 @@
    Görsel (Stable Diffusion), Ses (Kokoro/EMA TTS), Yazıya dök (Whisper), Müzik, Video, Web (arama + adres), Modeller, Sistem.
    Her panel bir kez oluşturulur; hem "Stüdyolar" penceresinde hem çalışma alanında (dock) aynı öğe kullanılır. */
 import { pi } from './icons.js';
+import { isGeminiBase, isOpenRouterBase, geminiFallback, cloudErrorMessage, GEMINI_IMAGE_MODEL } from './providers.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -83,19 +84,18 @@ const done = (st, msg = 'Hazır') => st.set(A()?.current?.() ? `${msg} · sonuç
 async function need(what, api) { const s = await server(); if (!s.ok) throw Object.assign(new Error(`Yerel sunucu bağlı değil — ${what} Class yerel sunucuyla (başlatıcı) açılınca${api ? ' ya da Ayarlar › Yapay zekâ’da API için bir model seçilince' : ''} çalışır.`), { off: true }); }
 /* ---------- API üzerinden stüdyolar (yerel sunucu yokken): OpenAI uyumlu /images, /audio uçları ---------- */
 const apiC = () => { const C = A()?.CFG || {}; return { base: String(C.api?.base || '').replace(/\/+$/, ''), key: C.api?.key || '', m: C.media || {} }; };
-const isGeminiBase = (b) => /generativelanguage\.googleapis\.com/i.test(b || '');
-const isOpenRouterBase = (b) => /openrouter\.ai/i.test(b || '');
 /* Görsel: seçili görsel modeli ya da (anahtar varsa) Gemini "Nano Banana" / OpenRouter görsel çıktısı */
 export function apiCaps() { const a = apiC(); return { image: !!(a.base && (a.m.image || (a.key && (isGeminiBase(a.base) || isOpenRouterBase(a.base))))), tts: !!(a.base && a.m.tts), stt: !!(a.base && a.m.stt) }; }
 /* Tarayıcıdan, Ayarlar'daki API anahtarıyla görsel üretir. Gemini: generateContent (responseModalities IMAGE);
    OpenRouter: chat/completions (modalities image); diğerleri: OpenAI uyumlu /images/generations. */
 async function apiImage(prompt, signal) {
   const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
-  const fail = async (r, who) => { let m = `HTTP ${r.status}`; try { const j = await r.json(); m = j.error?.message || j.error || m; if (typeof m !== 'string') m = JSON.stringify(m); } catch {} if (r.status === 429) m = 'Kota ya da hız sınırı doldu; biraz sonra yeniden dene.'; if (r.status === 401 || r.status === 403) m = 'API anahtarı reddedildi ya da bu model için yetki yok.'; throw new Error(`${who} görsel üretemedi: ${String(m).replace(/sk-[A-Za-z0-9_-]{6,}/g, 'sk-***').slice(0, 220)}`); };
-  if (!a.m.image && isGeminiBase(a.base)) {
+  const fail = async (r, who) => { let m = `HTTP ${r.status}`; try { m = cloudErrorMessage(await r.text(), r.status); } catch {} if (r.status === 429) m = 'Kota ya da hız sınırı doldu; biraz sonra yeniden dene.'; if (r.status === 401 || r.status === 403) m = 'API anahtarı reddedildi ya da bu model için yetki yok.'; throw new Error(`${who} görsel üretemedi: ${String(m).replace(/sk-[A-Za-z0-9_-]{6,}/g, 'sk-***').slice(0, 220)}`); };
+  /* Gemini: görsel modeli seçilmemişse ya da bir gemini-* görsel modeliyse generateContent; imagen-* ise aşağıdaki /images/generations */
+  if (isGeminiBase(a.base) && (!a.m.image || /^gemini-/i.test(a.m.image))) {
     const root = a.base.replace(/\/openai\/?$/, '');
     const call = (model) => fetch(`${root}/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': a.key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
-    const r = await call('gemini-2.5-flash-image'); if (!r.ok) await fail(r, 'Gemini');
+    const { res: r } = await geminiFallback(a.base, a.m.image || GEMINI_IMAGE_MODEL, call, GEMINI_IMAGE_MODEL); if (!r.ok) await fail(r, 'Gemini');
     const j = await r.json(); const part = (j.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data || p.inline_data?.data); const inl = part?.inlineData || part?.inline_data;
     if (!inl?.data) throw new Error('Gemini görsel döndürmedi (içerik filtresi ya da kota olabilir).');
     return `data:${inl.mimeType || inl.mime_type || 'image/png'};base64,${inl.data}`;

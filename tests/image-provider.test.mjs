@@ -94,12 +94,12 @@ import fs from 'node:fs';
 test('kayıtlı sağlayıcı anahtarlarından görsel modeli seçilir (Gemini → OpenAI → OpenRouter → MiniMax)', () => {
   assert.equal(pickProviderImageModel({ keys: {} }), null);
   assert.equal(pickProviderImageModel(null), null);
-  assert.equal(pickProviderImageModel({ keys: { gemini: 'g' } }), 'gemini:gemini-2.5-flash-image');
+  assert.equal(pickProviderImageModel({ keys: { gemini: 'g' } }), 'gemini:gemini-3.1-flash-image');
   assert.equal(pickProviderImageModel({ keys: { openai: 'o', minimax: 'm' } }), 'openai:gpt-image-1');
   assert.equal(pickProviderImageModel({ keys: { openrouter: 'r' } }), 'openrouter:google/gemini-2.5-flash-image');
   assert.equal(pickProviderImageModel({ keys: { minimax: 'm' } }), 'minimax:image-01');
   assert.equal(pickProviderImageModel({ keys: { gemini: 'g', openai: 'o' }, imageModel: 'openai:gpt-image-1' }), 'openai:gpt-image-1');
-  assert.equal(pickProviderImageModel({ keys: { gemini: 'g' }, imageModel: 'openai:gpt-image-1' }), 'gemini:gemini-2.5-flash-image', 'anahtarı olmayan tercih atlanır');
+  assert.equal(pickProviderImageModel({ keys: { gemini: 'g' }, imageModel: 'openai:gpt-image-1' }), 'gemini:gemini-3.1-flash-image', 'anahtarı olmayan tercih atlanır');
 });
 
 test('serve.cjs: requestJson(url, gövde, süre) imzasıyla çağrılır (yöntem adı adres yerine geçmez)', () => {

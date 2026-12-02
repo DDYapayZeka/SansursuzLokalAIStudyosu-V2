@@ -2676,9 +2676,11 @@ function getCloudLlmModels() {
     }
 
     if (keys.gemini && String(keys.gemini).trim()) {
-      addCloudModel("gemini", "gemini-2.5-flash-lite", "Google Gemini 2.5 Flash-Lite [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-2.5-flash", "Google Gemini 2.5 Flash [Gemini API - Hazır]");
-      addCloudModel("gemini", "gemini-2.5-pro", "Google Gemini 2.5 Pro [Gemini API - Hazır]");
+      // Ana depo v2.0.3: Gemini 2.5 Flash/Pro yeni anahtarlara kapalı (HTTP 404); güncel modeller listelenir.
+      addCloudModel("gemini", "gemini-3.8-flash", "Google Gemini 3.8 Flash [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-3.6-flash", "Google Gemini 3.6 Flash [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-3.5-flash-lite", "Google Gemini 3.5 Flash-Lite [Gemini API - Hazır]");
+      addCloudModel("gemini", "gemini-3.1-pro-preview", "Google Gemini 3.1 Pro Preview [Gemini API - Hazır]");
       const customGe = Array.isArray(customModels.gemini) ? customModels.gemini : [];
       for (const cm of customGe) {
         if (cm && String(cm).trim()) {
@@ -8334,8 +8336,9 @@ const PROVIDERS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "api-providers.json");
 
 // Gemini 2.5 Flash / Pro are deprecated (shutdown 2026-12-01) and only keys that used them before
 // can still call them; new keys get HTTP 404. Any Gemini model that 404s falls back to these.
-const GEMINI_FALLBACK_CHAT_MODEL = "gemini-2.5-flash";
-const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-2.5-flash-image";
+// Gemini 2.5 Flash / Pro yeni anahtarlara kapalı (HTTP 404; ana depo v2.0.3). 404 veren Gemini modeli bunlara düşer.
+const GEMINI_FALLBACK_CHAT_MODEL = "gemini-3.8-flash";
+const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3.1-flash-image";
 
 // Pulls the human-readable message out of a cloud provider error body. Google's OpenAI-compatible
 // endpoint wraps errors in an array ([{"error": {...}}]), the others return a plain object.
@@ -9907,7 +9910,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
 
   // POST /api/cloud-image - Cloud image generation
   //   openai:<model>      -> OpenAI Images API (gpt-image-2)
-  //   gemini:<model>      -> Google Gemini API image model ("Nano Banana", gemini-2.5-flash-image)
+  //   gemini:<model>      -> Google Gemini API image model ("Nano Banana 2", gemini-3.1-flash-image)
   //   openrouter:<model>  -> OpenRouter chat completions with image output
   //   minimax:image-01    -> MiniMax image_generation
   // The client saves the returned image into the gallery (no server-side save here).
