@@ -20,7 +20,6 @@ const { createHash } = require("crypto");
 const { comprehensiveWebSearch } = require("../search/core");
 const { fetchPageContent } = require("../search/content");
 const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit.cjs");
-const { createWorkspaceApi } = require("./workspace.cjs");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
 const llmHttpAgent = new http.Agent({
@@ -129,6 +128,7 @@ const LLM_BACKEND_PATHS = {
   macX64: path.join(ROOT, "app", "llm-backend", "mac", "x64", "llama-server"),
 };
 const LLM_CONFIG_DIR = path.join(ROOT, "app", "config");
+const { createWorkspaceApi } = require("./workspace.cjs");
 let workspaceApiInstance = null;
 const workspaceApi = () => (workspaceApiInstance ||= createWorkspaceApi({ stateDir: path.join(LLM_CONFIG_DIR, "workspace-snapshots") }));
 const LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");

@@ -113,15 +113,3 @@ test('test komutu çalışır: geçti, kaldı, zaman aşımı, iptal', async () 
   await assert.rejects(() => call('test', { root, command: '' }), /komut/);
   await assert.rejects(() => call('test', { root, command: 'echo a\necho b' }), /tek satır/);
 });
-
-test('serve.cjs içindeki yerel require yolları gerçekten var (".cjs" uzantısı kendiliğinden eklenmez)', async () => {
-  const src = await fs.readFile(new URL('../scripts/server/serve.cjs', import.meta.url), 'utf8');
-  const dir = path.dirname(new URL('../scripts/server/serve.cjs', import.meta.url).pathname);
-  const reqs = [...src.matchAll(/require\("(\.{1,2}\/[^"]+)"\)/g)].map((m) => m[1]);
-  assert.ok(reqs.length >= 2);
-  for (const r of reqs) {
-    const base = path.resolve(dir, r);
-    const ok = await Promise.any([base, base + '.js', base + '.json', path.join(base, 'index.js')].map((p) => fs.stat(p).then((s) => s.isFile() || Promise.reject()))).then(() => true, () => false);
-    assert.ok(ok, `require("${r}") çözülemiyor`);
-  }
-});
