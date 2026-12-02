@@ -1229,6 +1229,16 @@ function renderHomeSide(counts = {}) {
     tagsBox.replaceChildren(...pills.map((p) => el('button', { type: 'button', className: 'lbPill', onclick: p.run },
       el('span', { textContent: p.label }),
       ...(p.count != null ? [el('small', { textContent: `(${p.count})` })] : []))));
+    /* Saved .car-nav: sola/sağa kaydırılabiliyorsa ilgili çizgi etkin; tıklayınca 180 px kayar */
+    const head = tagsBox.parentElement?.querySelector('.nsWTitle');
+    if (head && !head.querySelector('.carNav')) {
+      const mk = (dir, label) => el('button', { type: 'button', className: 'carB', ariaLabel: label, title: label, onclick: () => tagsBox.scrollBy({ left: dir * 180, behavior: 'smooth' }) });
+      const prev = mk(-1, 'Önceki etiketler'), next = mk(1, 'Sonraki etiketler');
+      head.classList.add('hasCar'); head.append(el('div', { className: 'carNav' }, prev, next));
+      const sync = () => { const { scrollLeft: x, scrollWidth: w, clientWidth: c } = tagsBox; prev.classList.toggle('on', x > 4); next.classList.toggle('on', x < w - c - 4); };
+      tagsBox.addEventListener('scroll', sync, { passive: true }); addEventListener('resize', sync); tagsBox._carSync = sync;
+    }
+    requestAnimationFrame(() => tagsBox._carSync?.());
   }
 }
 async function createNb() {

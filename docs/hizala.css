@@ -1,0 +1,56 @@
+/* Hizalama: Class ana ekranı Negron (nsone.xml) ve Saved ile aynı ızgarada.
+   Ölçüler 1858 px genişlikte Saved'den alındı; değerler Saved'deki Tailwind sınıflarıyla birebir. */
+
+/* Arama kutusu: ekranın değil, soldaki rayın sağında kalan içerik alanının ortasında (Saved: left calc(50% + 42px)) */
+@media (min-width:896px){
+  body:not(.in-nb) .headSearchWrap{left:calc(50% + 42px)}
+}
+
+/* Üst çubuk: sol boşluk 20 px, 30 px menü düğmesi + 16 px simge, logo 5 px sonra; sağda 30 px düğmeler, 4 px aralık, 15 px boşluk */
+@media (min-width:896px){
+  .top{padding-left:20px!important;padding-right:15px!important}
+  .top .tl{gap:0}
+  .top #menuBtn,.top #backBtn{width:30px;height:30px;min-width:30px;border-radius:999px}
+  .top #menuBtn svg,.top #backBtn svg{width:16px;height:16px}
+  .top .tr{gap:4px}
+  .top .tr>.ib,.top .tr>button.ib{width:30px;height:30px;min-width:30px;border-radius:999px}
+  .top .tr .ib svg{width:18px;height:18px}
+}
+
+/* Ana ekran sütunları: Saved'de içerik üst çubuktan 30 px aşağıda başlar */
+@media (min-width:901px){
+  body:not(.in-nb) .homeLayout{padding-top:6px}
+}
+
+/* Bildirim şeridi (Saved .ntfBar): 48 px, 16 px iç boşluk, 12 px köşe, kapat düğmesi 32 px ve 14 px içeride */
+/* üst kapsayıcı .homeMain zaten 10 px gap veriyor: 12 + 10 = Saved'deki 22 px */
+.homeMain>.ntfBar{margin-bottom:12px!important}
+.ntfBar{height:48px;min-height:48px;box-sizing:border-box;padding:0 14px!important;margin:0 0 22px!important;border-radius:12px!important;background:#282828;border:1px solid rgba(255,255,255,.06);box-shadow:none}
+.ntfBar .ntfX{width:32px;height:32px;border-radius:12px;background:rgba(255,255,255,.08);color:#c4c7c5}
+.ntfBar .ntfX:hover{background:rgba(255,255,255,.18);color:#fff}
+.ntfBar .ntfX svg{width:13px!important;height:13px!important}
+.ntfBar .ntfS{height:100%}
+.ntfBar .ntfSl a{font-size:15px;font-weight:800;letter-spacing:5px}
+.ntfBar .ntfAmp{font-size:15px;font-weight:700;opacity:1;color:var(--ac);padding:2px 7px;margin:0 4px}
+.ntfBar .ntfDots{padding-right:2px}
+:root[data-theme="light"] .ntfBar{background:#fff;border-color:rgba(0,0,0,.06);box-shadow:0 2px 6px rgba(0,0,0,.04)}
+:root[data-theme="light"] .ntfBar .ntfX{background:rgba(0,0,0,.05);color:#444746}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme]) .ntfBar{background:#fff;border-color:rgba(0,0,0,.06);box-shadow:0 2px 6px rgba(0,0,0,.04)}
+  :root:not([data-theme]) .ntfBar .ntfX{background:rgba(0,0,0,.05);color:#444746}
+}
+
+/* Etiketler: tek satır yatay kaydırma + başlıkta çizgi göstergeler (Saved .lbL + .car-nav) */
+#homeTags.lbL{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:4px;cursor:grab}
+#homeTags.lbL::-webkit-scrollbar{display:none}
+#homeTags .lbPill{flex:none;height:38px;align-items:center;padding:0 10px;border-radius:12px;border:0;background:#252526;color:#d4d4d4;font-size:13px;font-weight:500}
+#homeTags .lbPill small{font-size:11px;opacity:.8;color:#9ca3af}
+#homeTags .lbPill:hover,#homeTags .lbPill:focus-visible{background:#2d2d30;color:var(--ac);border-color:transparent}
+:root[data-theme="light"] #homeTags .lbPill{background:#f1f3f4;color:#3c4043}
+@media (prefers-color-scheme:light){:root:not([data-theme]) #homeTags .lbPill{background:#f1f3f4;color:#3c4043}}
+.nsWTitle.hasCar{display:flex;align-items:center}
+.nsWTitle .carNav{margin-left:auto;display:flex;align-items:center;gap:8px;height:14px}
+.carNav .carB{appearance:none;width:14px;height:5px;min-width:14px;padding:0;border-radius:99px;border:1px solid transparent;background:rgba(127,127,127,.35);cursor:pointer;transition:width .2s,background .2s}
+.carNav .carB.on{width:24px;background:var(--mu);box-shadow:0 0 6px rgba(127,127,127,.4)}
+.carNav .carB:not(.on){cursor:default}
+.carNav .carB:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
