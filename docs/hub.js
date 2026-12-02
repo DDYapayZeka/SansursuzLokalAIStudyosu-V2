@@ -479,7 +479,7 @@ function openInlineStudio(id) {
   inline.replaceChildren(pe);
   inline.hidden = false;
   strip.hidden = true;
-  const ask = $('.hbAsk'); if (ask) ask.hidden = true;
+  $('#panelStudio')?.classList.add('stInlineOn');
   if (notes) notes.hidden = true;
   if (back) back.hidden = false;
   if (head) head.textContent = p.title;
@@ -492,7 +492,7 @@ function closeInlineStudio() {
   if (!strip || !inline) return;
   inline.hidden = true;
   strip.hidden = false;
-  const ask = $('.hbAsk'); if (ask) ask.hidden = false;
+  $('#panelStudio')?.classList.remove('stInlineOn');
   if (notes) notes.hidden = false;
   if (back) back.hidden = true;
   if (head) head.textContent = 'Stüdyo';
@@ -513,31 +513,93 @@ const PANEL_DESC = {
   system: 'Güncelleme, temizlik, anahtarlar',
 };
 const CHEV = sv('<path d="m9 6 6 6-6 6"/>', 16);
-/* Sohbetten yazıyla tam çalıştığı uçtan uca doğrulanan stüdyolar listede düğme olarak durmaz;
-   ayarlarına "ses stüdyosunu aç" gibi yazarak ulaşılır. Dönüştür, Modeller, Sistem henüz sohbetle tam karşılanmıyor. */
-const BY_TEXT = ['image', 'tts', 'stt', 'music', 'video', 'web'];
-const ASK = ['bir kedi resmi çiz', 'seslendir: Merhaba, bugün nasılsın?', 'yazıya dök', 'sakin piyano müziği yap', 'deniz kenarında gün batımı videosu oluştur', "web'de yapay zeka haberleri ara", 'https://tr.wikipedia.org/wiki/Fotosentez kaynak ekle', 'ses stüdyosunu aç'];
-function askChat(text) {
-  const q = $('#q'); if (!q) return;
-  window.defterHub?.closeInline?.();
-  q.value = text; q.dispatchEvent(new Event('input'));
-  window.defterApp?.setTab?.('chat');
-  setTimeout(() => { q.focus(); const n = q.value.length; try { q.setSelectionRange(n, n); } catch {} }, 60);
+/* Stüdyolar düğme olarak görünmez: sohbete ne yazılırsa ilgili ajan/üretici çalışır ve sonucu sohbete gönderir.
+   Bir stüdyonun ayar paneli gerekirse "ses stüdyosunu aç" gibi yazarak açılır. */
+const BY_TEXT = ['image', 'tts', 'stt', 'music', 'video', 'web', 'convert', 'models', 'system'];
+/* ---------- Sohbetten Modeller ve Sistem: yazılan iş burada çalışır, sonuç sohbete düşer (düğme yok) ---------- */
+let modelPool = [];
+const mSize = (m) => m.size || m.approxSize || (m.sizeBytes > 1e9 ? (m.sizeBytes / 1e9).toFixed(1) + ' GB' : m.sizeBytes > 1e6 ? Math.round(m.sizeBytes / 1e6) + ' MB' : '');
+const mNorm = (x) => String(x || '').toLocaleLowerCase('tr').replace(/\.gguf$/, '').replace(/[^a-z0-9ğüşıöç.]+/g, ' ').trim();
+const pickModel = (q, list) => { const w = mNorm(q).split(' ').filter(Boolean); if (!w.length) return null; return list.find((m) => { const h = mNorm(`${m.name} ${m.filename || ''} ${m.key || ''}`); return w.every((x) => h.includes(x)); }) || null; };
+const mLine = (m) => `- **${m.name}**${m.size ? ` · ${m.size}` : ''}`;
+const installedModels = async (signal) => ((await J('/api/llm/models', { signal })).models || []).map((m) => (typeof m === 'string' ? { name: m, filename: m } : { name: m.displayName || m.filename || m.name, filename: m.filename || m.name, size: mSize(m) }));
+async function chatModels(set, signal) {
+  await need('Model Merkezi'); set('Modeller listeleniyor…');
+  const [inst, rec, comp] = await Promise.all([installedModels(signal).catch(() => []), J('/api/llm/recommend?useCase=chat&limit=8', { signal }).catch(() => ({})), J('/api/compatible-models', { signal }).catch(() => ({}))]);
+  const recs = (rec.recommendations || []).map((m) => ({ name: m.name || m.displayName || m.filename, filename: m.filename, url: m.url, size: mSize(m) }));
+  const edge = (comp.models || []).filter((m) => !m.installed).map((m) => ({ name: `${m.domainLabel || m.kind}: ${m.name}`, key: m.filename || m.kind, size: m.approxSize || '', edge: true }));
+  modelPool = [...recs, ...edge];
+  return { text: [`**Yüklü modeller (${inst.length})**`, inst.length ? inst.map(mLine).join('\n') : '_Henüz yok._', '', `**İndirilebilir (${modelPool.length})**`, modelPool.length ? modelPool.map(mLine).join('\n') : '_Liste alınamadı._', '', 'İndirmek için “<ad> modelini indir”, kullanmak için “<ad> modelini kullan”, aramak için “hugging face’te … ara” yaz.'].join('\n') };
 }
-Object.assign(window.defterHub, { byText: BY_TEXT, askExamples: ASK, askChat });
+async function chatHfSearch(q, set, signal) {
+  await need('Model Merkezi'); set(`Hugging Face’te “${q}” aranıyor…`);
+  const ms = ((await J('/api/huggingface/models?query=' + encodeURIComponent(q) + '&page=1', { signal })).models || []).slice(0, 10).map((m) => ({ name: m.name || m.id || m.filename, filename: m.filename, url: m.url, size: mSize(m) }));
+  modelPool = [...ms, ...modelPool.filter((x) => !ms.some((y) => y.filename === x.filename))];
+  return { text: ms.length ? `**“${q}” için ${ms.length} GGUF**\n${ms.map(mLine).join('\n')}\n\nİndirmek için “<ad> modelini indir” yaz.` : `“${q}” için GGUF bulunamadı.` };
+}
+async function chatDownload(q, set, signal) {
+  await need('Model Merkezi');
+  if (!modelPool.length) await chatModels(() => {}, signal);
+  const m = pickModel(q, modelPool); if (!m) throw new Error(`“${q}” indirilebilir listede yok. Önce “modelleri listele” ya da “hugging face’te ${q} ara” yaz.`);
+  const r = m.edge ? await J('/api/download-default-models', { method: 'POST', body: { models: [m.key] }, signal }) : await J('/api/llm/download-model', { method: 'POST', body: { url: m.url, filename: m.filename }, signal });
+  set(r.message || `${m.name} indiriliyor…`);
+  for (let i = 0; i < 20000; i++) {
+    await sleep(1500, signal);
+    const p = await J('/api/download-progress', { signal });
+    if (!p.active && !(p.queue || []).length) { if (p.error) throw new Error('İndirme hatası: ' + p.error); break; }
+    set(`${p.displayName || m.name} indiriliyor… %${Math.round(p.percent ?? p.progress ?? 0)}${p.speed_mb_s ? ` · ${p.speed_mb_s} MB/sn` : ''}`);
+  }
+  return { text: `**${m.name} indirildi.** Kullanmak için “${String(m.name).split(':').pop().trim()} modelini kullan” yaz.` };
+}
+async function chatUse(q, set, signal) {
+  await need('Model Merkezi');
+  const m = pickModel(q, await installedModels(signal)); if (!m) throw new Error(`“${q}” yüklü değil. Yüklü modeller için “modelleri listele” yaz.`);
+  set(`${m.name} başlatılıyor…`);
+  await J('/api/llm/start', { method: 'POST', body: { model: m.filename, contextSize: A().CFG.ctx }, signal });
+  for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status', { signal }); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200, signal); }
+  A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + (m.name || m.filename), A().CFG.ctx);
+  return { text: `**${m.name} hazır.** Sohbet artık bu modelle (yerel sunucu) çalışıyor.` };
+}
+async function chatUpdateCheck(set, signal) {
+  await need('Sistem'); set('Güncelleme denetleniyor…');
+  const j = await J('/api/updater/check', { signal });
+  return { text: j.updateAvailable ? `**Yeni sürüm var:** ${j.latestVersion || j.latest || ''}\n\n${j.message || ''}\n\nUygulamak için “güncellemeyi uygula” yaz.` : `**Class güncel.** ${j.message && j.message !== 'Güncel.' ? j.message : ''}`.trim() };
+}
+async function chatUpdateApply(set, signal) {
+  await need('Sistem');
+  if (!confirm('Class güncellemesi indirilip uygulanacak; yerel sunucu yeniden başlayabilir. Devam edilsin mi?')) return { text: 'Güncelleme uygulanmadı (onay verilmedi).' };
+  set('Güncelleme uygulanıyor…');
+  const j = await J('/api/updater/apply', { method: 'POST', body: {}, signal });
+  return { text: j.message || 'Güncelleme başlatıldı.' };
+}
+async function chatCleanup(set, signal) {
+  await need('Sistem'); set('Temizlenebilecekler aranıyor…');
+  const c = (await J('/api/cleanup-candidates', { signal })).candidates || [];
+  if (!c.length) return { text: 'Temizlenecek bir şey yok.' };
+  const list = c.map((x) => `${x.label || x.name || x.id}${x.size ? ` (${x.size})` : ''}`);
+  if (!confirm(`Şunlar silinecek:\n\n${list.join('\n')}\n\nOnaylıyor musun?`)) return { text: `**Temizlenebilecekler:**\n${list.map((l) => '- ' + l).join('\n')}\n\nSilinmedi (onay verilmedi).` };
+  const j = await J('/api/cleanup', { method: 'POST', body: { ids: c.map((x) => x.id) }, signal });
+  return { text: `**Temizlendi:**\n${list.map((l) => '- ' + l).join('\n')}${j.message ? `\n\n${j.message}` : ''}` };
+}
+async function chatSystemInfo(set, signal) {
+  await need('Sistem'); set('Sistem bilgisi alınıyor…');
+  const [h, d] = await Promise.all([J('/api/hardware-specs', { signal }).catch(() => ({})), J('/api/diagnostics', { signal }).catch(() => ({}))]);
+  const T = { low: 'Giriş', mid: 'Orta', high: 'Yüksek' };
+  const rows = [['İşlemci', h.cpu_name], ['Çekirdek', h.cpu_cores_physical && `${h.cpu_cores_physical} fiziksel / ${h.cpu_cores_logical || '?'} mantıksal`], ['RAM', h.ram_total_gb && `${h.ram_total_gb} GB`], ['Ekran kartı', h.gpu_name], ['VRAM', h.gpu_vram_gb && `${h.gpu_vram_gb} GB`], ['NPU', h.npu ? (h.npu.available ? 'var' : 'yok') : ''], ['Donanım sınıfı', T[h.tier] || h.tier], ['Node', d.node], ['Platform', d.platform]].filter(([, v]) => v);
+  return { text: rows.length ? `**Sistem**\n${rows.map(([k, v]) => `- ${k}: ${v}`).join('\n')}` : 'Sistem bilgisi alınamadı.' };
+}
+Object.assign(window.defterHub, { byText: BY_TEXT, chat: { models: chatModels, hf: chatHfSearch, download: chatDownload, use: chatUse, updateCheck: chatUpdateCheck, updateApply: chatUpdateApply, cleanup: chatCleanup, sysInfo: chatSystemInfo } });
 function wire() {
   const strip = $('#hbStrip');
   if (strip && !strip.childElementCount) {
-    const ask = el('div', { className: 'hbAsk' },
-      el('p', { className: 'hbAskT', textContent: 'Görsel, ses, yazıya dökme, müzik, video ve web artık sohbette: yazman yeterli.' }),
-      el('div', { className: 'hbAskL', role: 'list', 'aria-label': 'Örnek komutlar' }, ...ASK.map((t) => el('button', { type: 'button', className: 'hbAskB', textContent: t, onclick: () => askChat(t) }))));
-    strip.before(ask);
     strip.append(...PANELS.filter((p) => !BY_TEXT.includes(p.id)).map((p) => el('button', { type: 'button', className: 'tlItem', title: p.title, onclick: () => openHub(p.id) },
       el('span', { className: 'tlIc', innerHTML: p.icon }),
       el('span', { className: 'tlTx' }, el('b', { textContent: p.title }), el('small', { textContent: PANEL_DESC[p.id] || '' })),
       el('span', { className: 'tlChev', innerHTML: CHEV }))));
   }
-  const cnt = $('#hbCount'); if (cnt) cnt.textContent = `${PANELS.length - BY_TEXT.length} stüdyo · ${BY_TEXT.length} tanesi sohbette`;
+  const left = PANELS.length - BY_TEXT.length;
+  const cnt = $('#hbCount'); if (cnt) cnt.textContent = `${left} stüdyo`;
+  $('#panelStudio')?.classList.toggle('stNoTiles', !left);
   $('#studioBack')?.addEventListener('click', closeInlineStudio);
   $('#addWeb')?.addEventListener('click', () => openHub('web'));
   $('#dlgWeb')?.addEventListener('click', () => { $('#srcDlg')?.close(); openHub('web'); });

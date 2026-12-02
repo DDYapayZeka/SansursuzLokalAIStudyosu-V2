@@ -692,3 +692,53 @@ export function pConvert() {
   return el('div', { className: 'hbP cvP' }, nav, body);
 }
 if (typeof window !== 'undefined') window.ClassConvert = { zip, processAudio, subParse, subWrite, exifInfo, stripMeta, sfntToWoff, woffToSfnt, pages, lzw, gifBlob, medianCut };
+
+/* ---------- Sohbetten dönüştürme: dosyayı ekle + "png'ye çevir", "pdf'e dönüştür", "metne çevir", "wav'a çevir" ----------
+   Dönüşüm tarayıcıda yapılır; sonuç sohbete dosya olarak düşer. Desteklenmeyen hedef açık hata verir. */
+export const CHAT_TARGETS = ['png', 'jpg', 'webp', 'pdf', 'txt', 'md', 'wav'];
+const isImgF = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg|ico)$/i.test(f.name || '');
+const isAudF = (f) => /^(audio|video)\//.test(f.type || '') || /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba|mp4|webm|mov|mkv)$/i.test(f.name || '');
+const baseName = (f) => String(f.name || 'dosya').replace(/\.[^.]+$/, '') || 'dosya';
+export async function convertFile(files, target) {
+  const to = String(target || '').toLowerCase().replace(/^jpeg$/, 'jpg').replace(/^metin$/, 'txt').replace(/^markdown$/, 'md');
+  if (!files?.length) throw new Error('Dönüştürülecek dosya yok: önce dosyayı ekle (📎), sonra “png’ye çevir” gibi yaz.');
+  if (['png', 'jpg', 'webp'].includes(to)) {
+    const out = [];
+    for (const f of files) {
+      if (!isImgF(f)) throw new Error(`${f.name}: görsel değil; ${to.toUpperCase()} yalnız görsellerden yapılır.`);
+      const im = await loadImg(f); const [w, h] = dims(im);
+      out.push({ name: `${baseName(f)}.${to}`, blob: await toBlob(drawTo(im, w, h, to === 'jpg' ? '#ffffff' : null), to === 'jpg' ? 'image/jpeg' : `image/${to}`, 0.92) });
+    }
+    return out;
+  }
+  if (to === 'pdf') {
+    if (!files.every(isImgF)) throw new Error('Sohbetten PDF yalnız görsellerden yapılır (her görsel bir sayfa). Belgeleri PDF’e çevirmek için “dönüştür stüdyosunu aç” yaz.');
+    const { PDFDocument } = await pdfLib(); const doc = await PDFDocument.create();
+    for (const f of files) {
+      const im = await loadImg(f); const [w, h] = dims(im);
+      const jpg = await toBlob(drawTo(im, w, h, '#ffffff'), 'image/jpeg', 0.9);
+      const emb = await doc.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+      doc.addPage([w, h]).drawImage(emb, { x: 0, y: 0, width: w, height: h });
+    }
+    return [await pdfOut(doc, `${baseName(files[0])}${files.length > 1 ? `-${files.length}-sayfa` : ''}.pdf`)];
+  }
+  if (to === 'txt' || to === 'md') {
+    const out = [];
+    for (const f of files) {
+      const t = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await pdfText(f, to === 'md') : await docText(f);
+      if (!String(t).trim()) throw new Error(`${f.name}: okunabilir metin bulunamadı.`);
+      out.push({ name: `${baseName(f)}.${to}`, blob: new Blob([t], { type: to === 'md' ? 'text/markdown' : 'text/plain' }) });
+    }
+    return out;
+  }
+  if (to === 'wav') {
+    const out = [];
+    for (const f of files) {
+      if (!isAudF(f)) throw new Error(`${f.name}: ses ya da video dosyası değil.`);
+      const b = await processAudio(await decodeAudio(f), {});
+      out.push({ name: `${baseName(f)}.wav`, blob: b instanceof Blob ? b : new Blob([b], { type: 'audio/wav' }) });
+    }
+    return out;
+  }
+  throw new Error(`“${target}” dönüştürmesi sohbetten henüz yapılamıyor (png, jpg, webp, pdf, txt, md, wav). Diğerleri için “dönüştür stüdyosunu aç” yaz.`);
+}

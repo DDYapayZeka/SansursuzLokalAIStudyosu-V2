@@ -588,10 +588,22 @@ function cancelReply() { replyTo = null; $('#replyBar').hidden = true; $('#reply
 /* Sohbete dosya ekleme: önizle, gönderince kaynak olarak ekle */
 let pending = [];
 function renderPending() { const box = $('#attList'); box.replaceChildren(...pending.map((f, i) => attCard(f, () => { if (f.url) URL.revokeObjectURL(f.url); pending.splice(i, 1); renderPending(); }))); box.hidden = !pending.length; }
+/* Sohbet ekleri Kaynaklar paneliyle aynı dosyaları okur (belge, kod, PDF, ses/video → Whisper).
+   Görseller ancak görüntü girişi doğrulanmış bir API modelinde modele gider; yoksa bu açıkça yazılır. */
+const visionKey = () => (engine.kind === 'openai' ? `openai:${CFG.api.model || 'API modeli'}` : '');
+const visionOk = () => { try { const k = visionKey(); return !!(k && JSON.parse(localStorage.getItem('class-model-verified') || '{}')[k]?.image); } catch { return false; } };
+const isImageFile = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name || '');
+function readableAttachment(f) {
+  if (isImageFile(f)) return false;
+  return /\.(pdf|txt|md|markdown|csv|html?|json|xml|ya?ml|toml|ini|log|srt|vtt)$/i.test(f.name) || /^text\//.test(f.type) || DOC_RX.test(f.name) || MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type) || !!detectLanguage(f.name, '');
+}
 function addPending(files) {
   for (const f of files) {
-    const ok = /\.(pdf|txt|md|markdown|csv|html?|json)$/i.test(f.name) || /^text\//.test(f.type);
-    pending.push({ file: f, name: f.name, size: f.size, sub: ok ? fmtSize(f.size) + ' · kaynak olarak eklenecek' : fmtSize(f.size) + ' · okunamaz, yalnızca ad gider', ok, url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' });
+    const ok = readableAttachment(f), img = isImageFile(f);
+    const media = MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type);
+    const sub = img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
+      : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
+    pending.push({ file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, url: img ? URL.createObjectURL(f) : '' });
   }
   renderPending(); setTab('chat'); $('#q').focus();
 }
@@ -934,7 +946,7 @@ $('#selAll').onchange = async (e) => { for (const s of sources) { s.enabled = e.
 /* ---------------- Model penceresi ---------------- */
 const presetBox = $('#presets');
 PRESETS.forEach((p, i) => presetBox.append(el('label', { className: 'preset' }, el('input', { type: 'radio', name: 'preset', value: p.id, checked: i === (MOBILE ? 0 : 1) }), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.note })))));
-$('#tuneBtn').onclick = () => $('#modelDlg').showModal();
+$('#tuneBtn').onclick = () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal());
 $('#dlgCancel').onclick = (e) => { e.preventDefault(); $('#modelDlg').close(); };
 $('#demoBtn').onclick = () => { engine.kind = 'demo'; engine.label = 'Demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); $('#modelDlg').close(); };
 $('#loadBtn').onclick = async () => {
@@ -1075,7 +1087,54 @@ const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whispe
 const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)\s*[.!]*$/i;
 const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
 const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
+/* Modeller, Sistem ve Dönüştür sohbetten: iş burada çalışır, sonuç sohbete düşer */
+const MODELISH = /gemma|qwen|llama|phi|mistral|deepseek|smol|granite|minicpm|lfm|\.gguf|\b\d+(?:\.\d+)?b\b/i;
+const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
+function hubChat(t, via, fn) {
+  q.value = ''; q.style.height = 'auto';
+  chatTask({ cmd: t, via, label: via, run: (set, signal) => fn(set, signal) }).catch(() => {});
+  return true;
+}
+function toolChat(t) {
+  const C = window.defterHub?.chat;
+  if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t)) {
+    const imgs = pending.filter((p) => p.img).map((p) => p.file); pending = pending.filter((p) => !p.img); renderPending();
+    return hubChat(t, 'Görsel soru', async (set, signal) => {
+      set(`${imgs.length} görsel modele gönderiliyor…`);
+      const parts = [{ type: 'text', text: t }];
+      for (const f of imgs) parts.push({ type: 'image_url', image_url: { url: await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(f); }) } });
+      const out = await complete([{ role: 'user', content: parts }], { signal, maxTokens: CFG.maxTokens });
+      return { text: out || 'Model boş yanıt verdi.' };
+    });
+  }
+  const cv = pending.length && t.match(CONV_RX);
+  if (cv) {
+    const files = pending.map((p) => p.file || p); pending = []; renderPending();
+    return hubChat(t, 'Dönüştür', async (set) => {
+      set(`${files.length} dosya ${cv[1].toUpperCase()} biçimine dönüştürülüyor…`);
+      const { convertFile } = await import('./convert.js');
+      const out = await convertFile(files, cv[1].replace(/^metne$/i, 'metin'));
+      if (out.length === 1 && /^(image|audio|video)\//.test(out[0].blob?.type || '')) return { blob: out[0].blob, text: `Dönüştürüldü · ${out[0].name}` };
+      return { kind: 'files', text: `**Dönüştürüldü** · ${out.length} dosya`, files: out.map((x) => ({ name: x.name, blob: x.blob, size: x.blob?.size })) };
+    });
+  }
+  if (!C) return false;
+  if (/^(?:modelleri?\s+(?:listele|göster|getir)|yüklü\s+modeller(?:i\s+göster)?|model\s+listesi|hangi\s+modeller\s+var)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Modeller', C.models);
+  let m = t.match(/^(?:hugging\s*face['’]?(?:te|de|ta|da)?|hf['’]?(?:de|te)?|gguf)\s+(.+?)\s+(?:ara|bul)\s*[.!]*$/i);
+  if (m) return hubChat(t, 'Modeller', (set, sg) => C.hf(m[1], set, sg));
+  m = t.match(/^(.+?)\s+modelini\s+indir\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+indir\s*[.!]*$/i));
+  if (m) return hubChat(t, 'Modeller', (set, sg) => C.download(m[1], set, sg));
+  m = t.match(/^(.+?)\s+modelini\s+(?:kullan|yükle|başlat|seç)\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+(?:kullan|yükle|başlat)\s*[.!]*$/i));
+  if (m) return hubChat(t, 'Modeller', (set, sg) => C.use(m[1], set, sg));
+  if (/^(?:güncelleme\s+var\s+mı|güncellemeleri?\s+(?:denetle|kontrol\s+et)|sürüm\s+güncel\s+mi)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateCheck);
+  if (/^(?:güncellemeyi\s+uygula|class['’]?ı\s+güncelle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateApply);
+  if (/^(?:diski\s+temizle|önbelleği\s+temizle|temizlik\s+yap|gereksiz\s+dosyaları\s+temizle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.cleanup);
+  if (/^(?:sistem\s+(?:durumu|bilgisi)|tanılama|donanım(?:ım)?(?:\s+ne)?|bilgisayarım(?:ın)?\s+özellikleri)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.sysInfo);
+  if (/(?:hugging\s*face|\bhf)\s+(?:anahtar|token)/i.test(t)) { q.value = ''; q.style.height = 'auto'; toast('Anahtarı sohbete yazma: açılan Sistem panelinde gir, yalnız bu bilgisayarda saklanır.'); window.defterHub?.open('system'); return true; }
+  return false;
+}
 function studioText(t) {
+  if (toolChat(t)) return true;
   const o = t.match(STUDIO_OPEN);
   if (o) { const id = STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1]; if (id && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(id); return true; } }
   if (!pending.length && STT_BARE.test(t)) { q.value = ''; q.style.height = 'auto'; studioCmd('stt', '', t); return true; }
@@ -1614,6 +1673,26 @@ async function importAll(o) {
   notebooks = await DB.all('notebooks'); goHome(true); return n;
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
+/* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
+async function submitText(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  if (busy) throw new Error('Başka bir işlem sürüyor.');
+  const before = chat.length;
+  if (naturalCmd(t)) {
+    await new Promise((r) => setTimeout(r, 300));
+    for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200));
+  } else {
+    if (needModel()) throw new Error('Önce bir model seç.');
+    await ask(t);
+  }
+  const m = chat.slice(before).reverse().find((x) => x.role !== 'user' && !x.live);
+  return m?.err ? '' : (m?.text || '');
+}
+/* Model seçimi ekranından tarayıcı modeli yükleme: mevcut model penceresinin ilerleme göstergesiyle */
+function loadPreset(id) {
+  const r = document.querySelector(`input[name=preset][value="${id}"]`); if (!r) throw new Error('Model bulunamadı.');
+  r.checked = true; $('#modelDlg').showModal(); $('#loadBtn').click();
+}
 /* Görevler (çevrimdışı çalışma alanı): defterin kaynakları dosya gibi okunur; onaylanan değişiklik kaynağa yazılır */
 const nbSourceFiles = () => (nb ? sources.map((s) => ({ title: s.title, text: s.text })) : []);
 async function upsertSource(title, text) {
@@ -1626,5 +1705,5 @@ async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error(
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+window.defterApp = { chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

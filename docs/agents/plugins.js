@@ -175,7 +175,7 @@ export const BUILTIN_PLUGINS = [
     description: 'Eklenen ses/video dosyasını yerel Whisper sunucusuyla metne çevirir.',
     icon: 'YD',
     tags: ['ses', 'transkripsiyon'],
-    triggers: { any: ['yazıya dök', 'transkripsiyon', 'sesi yaz'], rx: [/(?:yazıya\s+dök|transkripsiyon)\s*[.!]*$/i] },
+    triggers: { any: ['transkripsiyon', 'sesi yaz'], rx: [/(?:^|\s)(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)\s*[.!]*$/i] },
     offline: false,
     harness: 'server',
     workflow: {

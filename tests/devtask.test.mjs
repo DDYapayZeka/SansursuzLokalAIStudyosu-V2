@@ -256,3 +256,48 @@ test('görev: kriter olmadan başlatılamaz, iptal sinyali turu durdurur', async
   const out = await runner.round(task.id, { signal: ctl.signal });
   assert.equal(out.status, STATUS.cancelled);
 });
+
+/* ---------- iptal sonrası geri alma ve çoklu model karşılaştırma ---------- */
+test('görev: test sırasında iptal edilse de yazılan değişiklik reddedilince geri alınır', async () => {
+  const ws = createMemoryWorkspace({ 'src/math.js': 'export const add = (a, b) => a - b;\n' });
+  const ctl = new AbortController();
+  ws.canTest = true; ws.test = async () => { ctl.abort(); throw new DOMException('İptal edildi', 'AbortError'); };
+  const store = createMemoryStore(['tasks']);
+  const runner = createTaskRunner({ workspace: ws, store, audit: null, implement: async () => implGood, review: async () => passReview, models: { implementer: 'A' } });
+  let task = await runner.create({ title: 'x', description: 'add düzelt', criteria: 'add toplar', files: ['src/math.js'], testCommand: 'npm test' });
+  task = await runner.round(task.id, { signal: ctl.signal });
+  assert.equal(task.status, STATUS.cancelled);
+  assert.match((await ws.read(['src/math.js']))['src/math.js'], /a \+ b/);
+  assert.ok(task.token, 'geri alma jetonu kaybolmamalı');
+  task = await runner.decide(task.id, 'reject');
+  assert.equal((await ws.read(['src/math.js']))['src/math.js'], 'export const add = (a, b) => a - b;\n');
+});
+
+test('görev: iki model karşılaştırılır, hangisinin ne ürettiği görünür, seçilen uygulanır', async () => {
+  const { ws, runner, audit, calls } = setup([], [passReview]);
+  const byModel = { 'model-A': implWrong, 'model-C': implGood };
+  const cmp = createTaskRunner({ workspace: ws, store: createMemoryStore([...STORES, 'tasks']), audit, review: async () => passReview, models: { implementer: 'model-A', reviewer: 'model-B' },
+    implement: async (messages, { model }) => { calls.implement.push(model); return byModel[model]; } });
+  let task = await cmp.create({ title: 'add', description: 'add düzelt', criteria: 'add iki sayıyı toplar\nTestler geçer\nAPI imzası değişmez', files: ['src/math.js'], testCommand: 'npm test' });
+  task = await cmp.round(task.id, { candidates: ['model-A', 'model-C'] });
+  assert.equal(task.status, STATUS.choosing);
+  const r = task.rounds[0];
+  assert.deepEqual(r.candidates.map((c) => c.model), ['model-A', 'model-C']);
+  assert.match(r.candidates[0].diff, /a \* b/);
+  assert.match(r.candidates[1].diff, /a \+ b/);
+  assert.deepEqual(r.candidates[1].stats, { add: 1, del: 1 });
+  /* seçim yapılmadan dosya değişmez */
+  assert.match((await ws.read(['src/math.js']))['src/math.js'], /a - b/);
+  await assert.rejects(() => cmp.choose(task.id, 5), /aday/i);
+  task = await cmp.choose(task.id, 1);
+  assert.equal(task.status, STATUS.awaiting);
+  assert.equal(task.rounds.length, 1);
+  assert.equal(task.rounds[0].chosen, 1);
+  assert.equal(task.rounds[0].implementer, 'model-C');
+  assert.equal(task.rounds[0].tests.status, 'passed');
+  assert.match((await ws.read(['src/math.js']))['src/math.js'], /a \+ b/);
+  await assert.rejects(() => cmp.choose(task.id, 0), /seçimi? beklemiyor/i);
+  const types = (await audit.list(task.id)).map((e) => e.type);
+  assert.ok(types.includes('round.candidates') && types.includes('round.chosen'));
+  assert.equal((await audit.verify()).ok, true);
+});

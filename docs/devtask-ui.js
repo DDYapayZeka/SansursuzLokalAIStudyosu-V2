@@ -22,7 +22,7 @@ const isLocalHost = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(locati
 const CFGK = 'class-task-cfg', VERK = 'class-model-verified';
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const cfg = () => ({ root: '', testCommand: '', reviewer: '', autoFix: true, ...lsGet(CFGK, {}) });
+const cfg = () => ({ root: '', testCommand: '', reviewer: '', compare: '', autoFix: true, ...lsGet(CFGK, {}) });
 const setCfg = (patch) => lsSet(CFGK, { ...cfg(), ...patch });
 const toast = (t) => A()?.toast?.(t);
 const fmtTime = (t) => (t ? new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
@@ -118,7 +118,7 @@ function runner() {
     /* görev kayıtları kendi veritabanında; denetim olayları ajanlarla aynı hash zincirinde */
     store: taskStore, audit: AG?.audit || null,
     models: () => { const m = modelInfo(); return { implementer: m.implementer, reviewer: m.reviewer }; },
-    implement: (messages, { signal }) => A().complete(messages, { signal, maxTokens: Math.max(A().CFG.maxTokens || 0, 3000), temperature: 0.2 }),
+    implement: (messages, { signal, model }) => A().complete(messages, { signal, ...(model ? { model } : {}), maxTokens: Math.max(A().CFG.maxTokens || 0, 3000), temperature: 0.2 }),
     review: (messages, { signal }) => A().complete(messages, { signal, maxTokens: 1500, temperature: 0, model: modelInfo().reviewerModel || undefined }),
     maxRounds: MAX_ROUNDS,
   });
@@ -231,12 +231,15 @@ function form() {
   search.oninput = drawList; drawList(); drawChips();
   const test = el('input', { className: 'stIn', name: 'test', placeholder: ws?.kind === 'server' ? 'Test komutu (ör. npm test)' : 'Bu çalışma alanında test çalıştırılamaz', value: c.testCommand, disabled: ws?.kind !== 'server', 'aria-label': 'Test komutu' });
   const auto = el('input', { type: 'checkbox', name: 'auto', checked: c.autoFix !== false });
+  const mi = modelInfo();
+  const cmp = el('input', { className: 'stIn', name: 'compare', placeholder: mi.kind === 'openai' ? 'İkinci model adı (boş = karşılaştırma yok)' : 'Bu motorda tek model var; karşılaştırma için API motoru gerekir', value: mi.kind === 'openai' ? c.compare : '', disabled: mi.kind !== 'openai', 'aria-label': 'Karşılaştırma modeli' });
   f.append(
     el('label', { className: 'tkL' }, el('span', { text: 'Başlık' }), el('input', { className: 'stIn', name: 'title', maxlength: '120', placeholder: 'Kısa başlık (isteğe bağlı)' })),
     el('label', { className: 'tkL' }, el('span', { text: 'Görev' }), el('textarea', { className: 'stIn', name: 'desc', rows: '4', required: true, placeholder: 'Ne yapılacak? Bağlam, beklenen davranış, sınırlar…' })),
     el('label', { className: 'tkL' }, el('span', { text: 'Kabul kriterleri (her satıra bir tane)' }), el('textarea', { className: 'stIn', name: 'crit', rows: '4', required: true, placeholder: 'add() iki sayıyı toplar\nTestler geçer\nAPI imzası değişmez' })),
     el('div', { className: 'tkL' }, el('span', { text: 'Dosyalar (uygulayıcı bunları okur; en fazla 12)' }), chips, search, list),
     el('label', { className: 'tkL' }, el('span', { text: 'Test komutu' }), test, el('small', { className: 'stMsg', text: 'Komutu model değil sen belirlersin; çalışmadan önce onay istenir.' })),
+    el('label', { className: 'tkL' }, el('span', { text: 'Karşılaştır: aynı görevi ikinci bir modele de yaptır' }), cmp, el('small', { className: 'stMsg', text: 'İki modelin diff’i yan yana gösterilir; hangisini seçersen o uygulanır, test edilir ve incelenir.' })),
     el('label', { className: 'tkSw' }, auto, el('span', { text: `İnceleme geçmezse gerekçelerle otomatik düzeltme turu (en fazla ${MAX_ROUNDS} tur)` })),
     el('div', { className: 'stBtns' }, el('button', { type: 'submit', className: 'btn primary' }, 'Görevi başlat')));
   f.onsubmit = async (e) => {
@@ -245,16 +248,18 @@ function form() {
     if (!parseCriteria(f.crit.value).length) { toast('En az bir kabul kriteri yaz.'); f.crit.focus(); return; }
     const cmd = test.disabled ? '' : test.value.trim();
     if (cmd && !confirm(`Bu görevde her turdan sonra şu test komutu depo klasöründe çalıştırılacak:\n\n${cmd}\n\nOnaylıyor musun?`)) return;
-    setCfg({ testCommand: cmd || cfg().testCommand, autoFix: auto.checked });
+    setCfg({ testCommand: cmd || cfg().testCommand, autoFix: auto.checked, ...(cmp.disabled ? {} : { compare: cmp.value.trim() }) });
     try {
       const t = await runner().create({ title: f.title.value, description: f.desc.value, criteria: f.crit.value, files: [...S.picked], testCommand: cmd });
-      S.picked.clear(); openTask(t.id); runRounds(t.id);
+      S.picked.clear(); openTask(t.id);
+      const second = cmp.disabled ? '' : cmp.value.trim();
+      runRounds(t.id, second && second !== mi.implementer ? { candidates: [mi.implementer, second] } : {});
     } catch (err) { toast(err.message || String(err)); }
   };
   return f;
 }
 
-async function runRounds(id) {
+async function runRounds(id, first = {}, chooseIndex = null) {
   const app = A(); const m = modelInfo();
   if (!m.usable) { toast('Görevler gerçek bir model ister: önce Ayarlar’dan model seç.'); return; }
   /* çevrimdışı alan: önceki turların içeriği (sayfa yenilendiyse) yeniden uygulanır */
@@ -262,7 +267,8 @@ async function runRounds(id) {
   const ctl = app.beginTask?.('görev'); if (!ctl) { toast('Başka bir işlem sürüyor; bitmesini bekle ya da Durdur.'); return; }
   S.active = { id, ctl }; S.step = 'Başlıyor…'; render();
   try {
-    let t = await runner().round(id, { signal: ctl.signal, onStep: (s) => { S.step = s; const st = S.body?.querySelector('.tkStep b'); if (st) st.textContent = s; } });
+    const onStep = (s) => { S.step = s; const st = S.body?.querySelector('.tkStep b'); if (st) st.textContent = s; };
+    let t = chooseIndex != null ? await runner().choose(id, chooseIndex, { signal: ctl.signal, onStep }) : await runner().round(id, { signal: ctl.signal, onStep, ...first });
     while (t.status === STATUS.needsFix && cfg().autoFix && t.rounds.length < MAX_ROUNDS && !ctl.signal.aborted) {
       S.step = `Düzeltme turu ${t.rounds.length + 1}`; render();
       t = await runner().round(id, { signal: ctl.signal, onStep: (s) => { S.step = s; const st = S.body?.querySelector('.tkStep b'); if (st) st.textContent = s; } });
@@ -309,11 +315,17 @@ async function taskView(id) {
       ![STATUS.approved, STATUS.rejected].includes(t.status) && !t.token ? btn('Görevi kapat', () => decide(t, 'reject')) : null,
       t.diff ? btn('Yama indir (.patch)', () => download(`class-gorev-${t.id}.patch`, t.diff)) : null) : null,
     t.decision ? el('p', { className: 'stMsg', text: `Karar: ${t.decision.decision === 'approve' ? 'onaylandı' : 'reddedildi'}${t.decision.forced ? ' (inceleme geçmeden)' : ''} · ${fmtTime(t.decision.at)}${t.decision.note ? ' · ' + t.decision.note : ''}` }) : null,
+    t.status === STATUS.choosing && last?.candidates ? el('h4', { text: 'Modeller ne üretti? Birini seç' }) : null,
+    t.status === STATUS.choosing && last?.candidates ? el('div', { className: 'tkCands' }, last.candidates.map((c, i) => el('section', { className: 'tkCand' },
+      el('div', { className: 'tkRowH' }, el('b', { text: c.model }), el('span', { className: 'tkStat' }, el('i', { className: 'a', text: '+' + c.stats.add }), el('i', { className: 'd', text: '−' + c.stats.del })), c.errors.length ? el('span', { className: 'tkPill tk-needs_fix', text: `${c.errors.length} blok uygulanamadı` }) : null),
+      c.plan ? el('pre', { className: 'tkCandPlan', text: c.plan }) : null,
+      c.diff ? filesDiff(c.diff) : el('p', { className: 'stMsg', text: 'Bu model uygulanabilir bir değişiklik üretmedi.' }),
+      el('div', { className: 'stBtns' }, btn(`${c.model} çıktısını seç`, () => runRounds(t.id, {}, i), 'primary', { disabled: !c.changed.length || running }))))) : null,
     t.diff ? el('h4', { text: 'Toplam değişiklik (görev başından beri)' }) : null,
     t.diff ? filesDiff(t.diff) : null,
     t.rounds.length ? el('h4', { text: 'Turlar' }) : null,
     t.rounds.slice().reverse().map((r) => el('details', { className: 'tkRound', open: r === last },
-      el('summary', {}, el('b', { text: `Tur ${r.n}` }), el('small', { text: ` · uygulayıcı ${r.implementer} · ${fmtTime(r.startedAt)}` }), r.review ? el('span', { className: 'tkPill ' + (r.review.pass ? 'tk-approved' : 'tk-needs_fix'), text: r.review.pass ? 'geçti' : 'geçmedi' }) : null),
+      el('summary', {}, el('b', { text: `Tur ${r.n}` }), el('small', { text: ` · uygulayıcı ${r.implementer}${r.candidates ? ` (adaylar: ${r.candidates.map((c) => c.model).join(', ')}${r.chosen != null ? `; seçilen: ${r.candidates[r.chosen].model}` : ''})` : ''} · ${fmtTime(r.startedAt)}` }), r.review ? el('span', { className: 'tkPill ' + (r.review.pass ? 'tk-approved' : 'tk-needs_fix'), text: r.review.pass ? 'geçti' : 'geçmedi' }) : null),
       r.plan ? el('div', { className: 'tkPlan' }, el('b', { text: 'Plan' }), el('pre', { text: r.plan })) : null,
       (r.problems || []).length ? el('ul', { className: 'tkProb' }, r.problems.map((p) => el('li', { text: p }))) : null,
       r.diff ? el('details', {}, el('summary', { text: `Bu turun diff'i (${r.changed.length} dosya)` }), filesDiff(r.diff)) : null,

@@ -8,11 +8,11 @@
 import { uid } from './agents/util.js';
 
 export const STATUS = Object.freeze({
-  draft: 'draft', running: 'running', needsFix: 'needs_fix', awaiting: 'awaiting_approval',
+  draft: 'draft', running: 'running', choosing: 'choosing', needsFix: 'needs_fix', awaiting: 'awaiting_approval',
   approved: 'approved', rejected: 'rejected', failed: 'failed', cancelled: 'cancelled',
 });
 export const STATUS_LABEL = {
-  draft: 'Taslak', running: 'Çalışıyor', needs_fix: 'Düzeltme gerekli', awaiting_approval: 'Onay bekliyor',
+  draft: 'Taslak', running: 'Çalışıyor', choosing: 'Model seçimi bekliyor', needs_fix: 'Düzeltme gerekli', awaiting_approval: 'Onay bekliyor',
   approved: 'Onaylandı', rejected: 'Reddedildi', failed: 'Hata', cancelled: 'İptal edildi',
 };
 
@@ -316,32 +316,25 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
     return task;
   };
 
-  const round = async (id, { signal, onStep = () => {} } = {}) => {
-    let task = await get(id);
-    if ([STATUS.approved, STATUS.rejected].includes(task.status)) throw new Error('Bu görev kapandı.');
-    const w = ws(); const m = mdl();
-    const r = { n: task.rounds.length + 1, implementer: m.implementer || '?', reviewer: m.reviewer || m.implementer || '?', startedAt: now(), plan: '', edits: [], changed: [], errors: [], diff: '', tests: null, review: null, problems: [] };
-    const finish = async (status, extra = {}) => { r.endedAt = now(); task.rounds.push(r); Object.assign(task, { status, ...extra }); return save(task); };
+  const extractPlan = (text) => (text.match(/Plan\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:FILE|DOSYA)\s*:|\n\s*<{5,9}\s*SEARCH|$)/i)?.[1] || '').trim().slice(0, 1500);
+  const editsOf = (task, edits) => [...new Set([...task.files, ...edits.map((e) => safePath(e.path)).filter(Boolean)])];
+
+  /* Tur gövdesi: düzenlemeleri uygula → test → bağımsız inceleme. Hata/iptalde görev bellekteki hâliyle kaydedilir
+     (diske yazılmış değişikliğin geri alma jetonu kaybolmasın). */
+  const runRound = async (task, r, { text, edits }, { signal, onStep, pushed = false }) => {
+    const w = ws();
+    const finish = async (status, extra = {}) => { r.endedAt = now(); if (!pushed && !task.rounds.includes(r)) task.rounds.push(r); Object.assign(task, { status, ...extra }); return save(task); };
     try {
       if (signal?.aborted) throw abortErr();
-      task.status = STATUS.running; await save(task);
-      onStep('Dosyalar okunuyor');
-      const tree = (await w.list().catch(() => [])).slice(0, 2000);
-      const current = await w.read(task.files);
-      const previous = task.rounds[task.rounds.length - 1] || null;
-      onStep(`Uygulayıcı (${r.implementer}) çalışıyor`);
-      const text = String(await implement(buildImplementMessages({ task, criteria: task.criteria, files: current, tree, previous }), { signal, role: 'implementer' }) || '');
-      if (signal?.aborted) throw abortErr();
-      r.output = text.slice(0, 16000);
-      r.plan = (text.match(/Plan\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:FILE|DOSYA)\s*:|\n\s*<{5,9}\s*SEARCH|$)/i)?.[1] || '').trim().slice(0, 1500);
-      const edits = parseEditBlocks(text);
+      r.output = String(text || '').slice(0, 16000);
+      r.plan = extractPlan(String(text || ''));
       r.edits = edits.map((e) => ({ path: e.path, search: e.search.split('\n').length, replace: e.replace.split('\n').length }));
       if (!edits.length) {
         r.problems.push('Model düzenleme bloğu üretmedi (FILE: … <<<<<<< SEARCH … ======= … >>>>>>> REPLACE).');
         await log('round.implemented', { round: r.n, model: r.implementer, edits: 0, problems: r.problems }, task.id);
         return finish(STATUS.needsFix);
       }
-      const paths = [...new Set([...task.files, ...edits.map((e) => safePath(e.path)).filter(Boolean)])];
+      const paths = editsOf(task, edits);
       const before = await w.read(paths);
       const { files: next, errors } = applyEdits(before, edits);
       r.errors = errors; r.problems.push(...errors.map((e) => `${e.path || '?'}: ${e.reason}`));
@@ -354,19 +347,20 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
       }
       for (const p of r.changed) if (!(p in task.baseline)) task.baseline[p] = before[p];
       task.token = await w.stage(changes, task.token);
+      await save(task); /* jeton hemen kalıcı: sonraki adımlar patlasa da "Reddet" geri alabilir */
       r.diff = r.changed.map((p) => unifiedDiff(p, before[p], next[p])).join('');
       const finals = await w.read(Object.keys(task.baseline));
       /* çevrimdışı (bellek/kaynak) çalışma alanı sayfa yenilense de sürsün diye son içerikler görevde tutulur (küçükse) */
       const size = Object.values(finals).reduce((n, c) => n + String(c ?? '').length, 0);
       task.finals = size <= 400000 ? finals : null;
       task.diff = Object.keys(task.baseline).map((p) => unifiedDiff(p, task.baseline[p], finals[p])).join('');
-      task.stats = Object.keys(task.baseline).reduce((s, p) => { const d = diffStats(task.baseline[p], finals[p]); return { add: s.add + d.add, del: s.del + d.del }; }, { add: 0, del: 0 });
+      task.stats = Object.keys(task.baseline).reduce((st, p) => { const d = diffStats(task.baseline[p], finals[p]); return { add: st.add + d.add, del: st.del + d.del }; }, { add: 0, del: 0 });
       await log('round.implemented', { round: r.n, model: r.implementer, edits: edits.length, changed: r.changed, errors }, task.id);
       if (signal?.aborted) throw abortErr();
 
       if (w.canTest && typeof w.test === 'function' && task.testCommand) {
         onStep(`Testler çalışıyor: ${task.testCommand}`);
-        try { r.tests = await w.test(task.testCommand, { signal }); } catch (e) { if (isAbort(e)) throw e; r.tests = { status: 'error', output: String(e?.message || e), command: task.testCommand }; }
+        try { r.tests = await w.test(task.testCommand, { signal }); } catch (e) { if (isAbort(e) || signal?.aborted) throw e; r.tests = { status: 'error', output: String(e?.message || e), command: task.testCommand }; }
       } else {
         r.tests = { status: 'not_run', reason: !w.canTest ? 'Bu çalışma alanında test çalıştırıcı yok (yerel sunucu bağlı değil).' : 'Test komutu girilmedi.' };
       }
@@ -377,7 +371,7 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
       onStep(`Bağımsız inceleme (${r.reviewer})`);
       let rtext = '';
       try { rtext = String(await review(buildReviewMessages({ task, criteria: task.criteria, diff: task.diff, tests: r.tests }), { signal, role: 'reviewer' }) || ''); }
-      catch (e) { if (isAbort(e)) throw e; rtext = ''; r.problems.push(`İnceleme yapılamadı: ${e?.message || e}`); }
+      catch (e) { if (isAbort(e) || signal?.aborted) throw e; rtext = ''; r.problems.push(`İnceleme yapılamadı: ${e?.message || e}`); }
       if (signal?.aborted) throw abortErr();
       r.review = parseReview(rtext, task.criteria, { tests: r.tests });
       r.review.raw = rtext.slice(0, 8000);
@@ -385,12 +379,73 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
       await log('round.reviewed', { round: r.n, model: r.reviewer, pass: r.review.pass, failed: r.review.verdicts.filter((v) => !v.ok).map((v) => v.id) }, task.id);
       return finish(r.review.pass ? STATUS.awaiting : STATUS.needsFix, { limitReached: !r.review.pass && r.n >= maxRounds });
     } catch (e) {
-      task = await get(id).catch(() => task);
       if (isAbort(e) || signal?.aborted) { await log('round.cancelled', { round: r.n }, task.id); return finish(STATUS.cancelled); }
       r.problems.push(String(e?.message || e));
       await log('round.failed', { round: r.n, error: String(e?.message || e).slice(0, 500) }, task.id);
       return finish(STATUS.failed, { error: String(e?.message || e) });
     }
+  };
+
+  /* round: tek model ya da `candidates` ile birden çok model. Çok modelde her adayın diff'i yan yana hazırlanır,
+     dosyalara dokunulmaz; kullanıcı choose() ile birini seçince o aday uygulanır, test edilir ve incelenir. */
+  const round = async (id, { signal, onStep = () => {}, candidates = [] } = {}) => {
+    const task = await get(id);
+    if ([STATUS.approved, STATUS.rejected].includes(task.status)) throw new Error('Bu görev kapandı.');
+    const w = ws(); const m = mdl();
+    const multi = [...new Set((candidates || []).map((x) => String(x || '').trim()).filter(Boolean))];
+    const r = { n: task.rounds.length + 1, implementer: m.implementer || '?', reviewer: m.reviewer || m.implementer || '?', startedAt: now(), plan: '', edits: [], changed: [], errors: [], diff: '', tests: null, review: null, problems: [] };
+    const fail = async (e) => {
+      r.endedAt = now(); if (!task.rounds.includes(r)) task.rounds.push(r);
+      if (isAbort(e) || signal?.aborted) { await log('round.cancelled', { round: r.n }, task.id); task.status = STATUS.cancelled; return save(task); }
+      r.problems.push(String(e?.message || e)); task.status = STATUS.failed; task.error = String(e?.message || e);
+      await log('round.failed', { round: r.n, error: String(e?.message || e).slice(0, 500) }, task.id);
+      return save(task);
+    };
+    let outs;
+    try {
+      if (signal?.aborted) throw abortErr();
+      task.status = STATUS.running; await save(task);
+      onStep('Dosyalar okunuyor');
+      const tree = (await w.list().catch(() => [])).slice(0, 2000);
+      const current = await w.read(task.files);
+      const previous = task.rounds[task.rounds.length - 1] || null;
+      const msgs = buildImplementMessages({ task, criteria: task.criteria, files: current, tree, previous });
+      outs = [];
+      for (const model of multi.length >= 2 ? multi : [null]) {
+        onStep(`Uygulayıcı (${model || r.implementer}) çalışıyor`);
+        const text = String(await implement(msgs, { signal, role: 'implementer', ...(model ? { model } : {}) }) || '');
+        if (signal?.aborted) throw abortErr();
+        outs.push({ model: model || r.implementer, text, edits: parseEditBlocks(text) });
+      }
+      if (outs.length > 1) {
+        const paths = [...new Set(outs.flatMap((o) => editsOf(task, o.edits)))];
+        const before = await w.read(paths);
+        r.candidates = outs.map((o) => {
+          const { files: next, errors } = applyEdits(before, o.edits);
+          const changed = paths.filter((p) => next[p] !== before[p]);
+          const stats = changed.reduce((st, p) => { const d = diffStats(before[p], next[p]); return { add: st.add + d.add, del: st.del + d.del }; }, { add: 0, del: 0 });
+          return { model: o.model, plan: extractPlan(o.text), output: o.text.slice(0, 16000), edits: o.edits, errors, changed, stats, diff: changed.map((p) => unifiedDiff(p, before[p], next[p])).join('') };
+        });
+        r.implementer = 'seçim bekliyor';
+        r.endedAt = now(); task.rounds.push(r); task.status = STATUS.choosing; delete task.error;
+        await log('round.candidates', { round: r.n, models: r.candidates.map((c) => c.model), stats: r.candidates.map((c) => c.stats), errors: r.candidates.map((c) => c.errors.length) }, task.id);
+        return save(task);
+      }
+    } catch (e) { return fail(e); }
+    r.implementer = outs[0].model;
+    return runRound(task, r, outs[0], { signal, onStep });
+  };
+
+  const choose = async (id, index, { signal, onStep = () => {} } = {}) => {
+    const task = await get(id);
+    const r = task.rounds[task.rounds.length - 1];
+    if (task.status !== STATUS.choosing || !r?.candidates) throw new Error('Bu görev model seçimi beklemiyor.');
+    const c = r.candidates[Number(index)];
+    if (!c) throw new Error('Böyle bir aday yok.');
+    r.chosen = Number(index); r.implementer = c.model; r.startedAt = now();
+    task.status = STATUS.running; await save(task);
+    await log('round.chosen', { round: r.n, model: c.model, rejected: r.candidates.filter((_, i) => i !== r.chosen).map((x) => x.model) }, task.id);
+    return runRound(task, r, { text: c.output, edits: c.edits }, { signal, onStep, pushed: true });
   };
 
   const decide = async (id, decision, note = '', { force = false } = {}) => {
@@ -413,5 +468,5 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
 
   const list = async () => (await store.all('tasks')).sort((a, b) => b.updatedAt - a.updatedAt);
   const remove = async (id) => { const t = await get(id); if (![STATUS.approved, STATUS.rejected, STATUS.draft, STATUS.failed].includes(t.status)) throw new Error('Açık değişikliği olan görev silinemez; önce onayla ya da reddet.'); await store.del('tasks', id); };
-  return { create, round, decide, get, list, remove };
+  return { create, round, choose, decide, get, list, remove };
 }
