@@ -1244,31 +1244,57 @@ async function engineHint(kind) {
     default: return textEngine;
   }
 }
+/* İşi yapacak model gerçekten var mı (yoksa onayda Model seçimi o işin kategorisinde açılır) */
+const KIND_CAT = { text: 'chat', web: 'chat', vision: 'chat', image: 'image', tts: 'audio', stt: 'audio', music: 'music', video: 'video' };
+async function engineReady(kind) {
+  const H = window.defterHub; let srv = { ok: false };
+  try { srv = (await H?.server?.()) || srv; } catch {}
+  const caps = H?.gen?.apiCaps?.() || {};
+  switch (kind) {
+    case 'image': return srv.ok || !!caps.image;
+    case 'music': case 'video': case 'system': return srv.ok;
+    case 'tts': return srv.ok || !!caps.tts;
+    case 'stt': return srv.ok || !!caps.stt;
+    case 'convert': return true;
+    default: return engine.kind !== 'none';
+  }
+}
 function askAgentCard(t, plan) {
   const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); clearQ();
   if (askCard) { dropCard(askCard.m); askCard = null; }
-  const label = agentLabel(plan.name); const kind = agentKind(label);
-  let done = false;
-  const go = (how) => {
-    if (done) return;
+  const label = agentLabel(plan.name); const kind = agentKind(label); const cat = KIND_CAT[kind];
+  let done = false, ready, checking = false;
+  const need = el('small', { className: 'ccWarn ccNeed', hidden: true, textContent: 'Bu iş için bağlı model yok: “Tamam” deyince bu işe ve cihazına uygun modeller açılır.' });
+  const pickModel = () => window.defterModels?.open(cat, { task: label });
+  const go = async (how) => {
+    if (done || checking) return;
     if (!chat.includes(m)) { askCard = null; return; } /* sohbet temizlendiyse eski onay çalışmaz */
     if (busy && how !== 'no') { toast('Önce süren işi bitir ya da Durdur’a bas.'); return; }
+    /* işi yapacak model yok: çalıştırıp hata vermek yerine o işe uygun model seçimini aç. Kart bekler;
+       model bağlanınca yine "tamam" denir — hazırlık her onayda yeniden denetlenir. */
+    if (how === 'ok' && cat && window.defterModels && ready !== true) {
+      checking = true; try { ready = await engineReady(kind); } catch { ready = undefined; } finally { checking = false; }
+      need.hidden = ready !== false;
+      if (ready === false) { pickModel(); return 'model'; }
+      if (done || !chat.includes(m)) return;
+    }
     done = true;
     dropCard(m); askCard = null; renderChat();
     pending = files; renderPending(); if (rq) replyTo = rq;
-    if (how === 'no') return sendPlain(t);
-    plan.fn();
+    if (how === 'no') { sendPlain(t); return 'plain'; }
+    plan.fn(); return 'ran';
   };
   const m = pushCard({ title: `${accusative(label)} çağırayım mı?`, via: label, cls: 'ccAsk' }, (node) => {
     const who = el('small', { className: 'ccWho', textContent: 'İşi yapacak: bakılıyor…' });
     engineHint(kind).then((h) => { who.textContent = 'İşi yapacak: ' + h; }).catch(() => { who.textContent = ''; });
+    engineReady(kind).then((r) => { ready = r; need.hidden = r || !cat; }).catch(() => {});
     node.append(
       el('b', { className: 'ccTitle', textContent: `${accusative(label)} çağırayım mı?` }),
       el('q', { className: 'ccQuote', textContent: t }),
       files.length ? el('small', { className: 'ccFiles', textContent: `${files.length} ek: ${files.map((f) => f.name).join(', ').slice(0, 120)}` }) : '',
-      who,
-      el('div', { className: 'ccBtns' }, cardBtn('Tamam', () => go('ok'), 'primary'), cardBtn('Hayır, sohbet et', () => go('no'))),
+      who, need,
+      el('div', { className: 'ccBtns' }, cardBtn('Tamam', () => go('ok'), 'primary'), cardBtn('Hayır, sohbet et', () => go('no')), cat ? cardBtn('Model seç', pickModel, 'ghost') : ''),
       el('small', { className: 'ccTip', textContent: '“tamam” ya da “hayır” yazman da yeter.' }));
   });
   askCard = { m, go };
@@ -1992,7 +2018,9 @@ async function submitText(t) {
   const settle = async () => { await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200)); };
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;
   if (waiting && (YES_RX.test(t) || NO_RX.test(t))) {
-    const from = chat.indexOf(waiting.m); waiting.go(YES_RX.test(t) ? 'ok' : 'no'); await settle();
+    const from = chat.indexOf(waiting.m);
+    if ((await waiting.go(YES_RX.test(t) ? 'ok' : 'no')) === 'model') return 'Bu iş için bağlı model yok; ekranda bu işe uygun modelleri açtım. Birini seçince yine tamam de.';
+    await settle();
     const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : (m?.text || '');
   }
   if (settingsCmd(t)) {
@@ -2028,5 +2056,13 @@ async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error(
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard(); return true; }, chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard(); return true; },
+  /* Model seçimindeki "Bağla / Geç": anahtar yoksa güvenli anahtar kartı, varsa doğrudan geçiş (sonuç sohbete yazılır) */
+  connectProvider: (id) => {
+    const p = presetOf(id); if (!nb || !p) return false;
+    const key = CFG.apiKeys?.[id] || (CFG.api.provider === id ? CFG.api.key : '');
+    if (p.key && !key) keyCard(id);
+    else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
+    setTab('chat'); return true;
+  }, chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

@@ -1873,3 +1873,21 @@ dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:n
 .stItem.danger .t b,.stItem.danger .tIc{color:#e5534b}
 .stItem.danger .tIc{background:color-mix(in srgb,#e5534b 14%,transparent)}
 [dir=rtl] .stChev{transform:scaleX(-1)}
+
+/* Sohbet kutusu alt satırı: Model, ataç, mikrofon, ekran, kamera ve Gönder aynı ailede —
+   aynı yükseklik, köşe, çerçeve, zemin ve yazı rengi; simge düğmeleri kare */
+#composer .cmpFoot{--cH:32px;--cBg:rgba(0,0,0,.18);align-items:center;gap:6px}
+:root[data-theme="light"] #composer .cmpFoot{--cBg:rgba(0,0,0,.06)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) #composer .cmpFoot{--cBg:rgba(0,0,0,.06)}}
+@media (pointer:coarse),(max-width:900px){#composer .cmpFoot{--cH:38px}}
+:root #composer .cmpFoot .cmpChip,:root #composer .cmpFoot .sendBtn{box-sizing:border-box;height:var(--cH);min-height:var(--cH);min-width:var(--cH);padding:0 12px;gap:8px;border-radius:12px;border:1px solid var(--line);background:var(--cBg);color:var(--tx);font-size:12.5px;font-weight:500;line-height:1;transform:none;box-shadow:none}
+:root #composer .cmpFoot .cmpChip.cmpIc{width:var(--cH);padding:0;justify-content:center}
+:root #composer .cmpFoot .cmpChip svg,:root #composer .cmpFoot .sendBtn svg{width:17px;height:17px}
+:root #composer .cmpFoot .cmpChip i{display:inline-flex}
+:root #composer .cmpFoot .cmpChip:hover,:root #composer .cmpFoot .cmpChip:focus-visible,:root #composer .cmpFoot .sendBtn:hover,:root #composer .cmpFoot .sendBtn:focus-visible{color:var(--ac);border-color:var(--ac);background:var(--cBg);transform:none;box-shadow:none}
+:root #composer .cmpFoot #micBtn.on{color:#fff;background:#d93025;border-color:#d93025}
+/* Model seçimi başlığı: "X için model seç" + bu cihaz satırı */
+.msTask{display:flex;flex-direction:column;gap:4px}
+.msTask b{font-size:20px;font-weight:600}
+.msTask small{font-size:12.5px;font-weight:400;color:var(--mu);line-height:1.4}
+.ccWarn.ccNeed{color:#e5a03b}

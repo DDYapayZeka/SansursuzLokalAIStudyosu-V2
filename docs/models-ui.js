@@ -46,20 +46,61 @@ const LIVE = [
   { name: 'Gemma 3n (ses)', id: 'google/gemma-3n', url: 'https://ai.google.dev/gemma/docs/gemma-3n/model_card', desc: 'Ses ve görüntü girişi (≤30 sn klip), yalnız metin çıkışı: çift yönlü değil. Türkçe ses kalitesi doğrulanmadı. Metin modeli olarak Tarayıcı / Yerel listesinde.', badges: ['Yalnız ses girişi', 'Doğrulanmadı'] },
 ];
 
-const S = { d: null, list: null, chips: null, q: null, cat: 'featured', items: [], loading: false };
+const S = { d: null, list: null, chips: null, q: null, cat: 'featured', items: [], loading: false, task: '', head: null };
+
+/* ---------- cihaz: telefon mu bilgisayar mı, ne kadar bellek (tarayıcının bildirdiği kadar) ---------- */
+const DEV = (() => {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const short = Math.min(screen.width || innerWidth, screen.height || innerHeight);
+  return { phone: coarse && short <= 820, mem: navigator.deviceMemory || 0, gpu: !!navigator.gpu };
+})();
+const devLine = () => `Bu cihaz: ${DEV.phone ? 'telefon' : 'bilgisayar'} · ${DEV.mem ? `≈${DEV.mem} GB bellek` : 'bellek bilinmiyor'}${DEV.gpu ? ' · WebGPU var' : ''}`;
+const sizeGB = (t) => { const m = String(t || '').match(/([\d.,]+)\s*([MG])B/i); return m ? parseFloat(m[1].replace(',', '.')) / (m[2].toUpperCase() === 'M' ? 1024 : 1) : 0; };
+/* Tarayıcıda çalışan model bu cihaza sığar mı: telefonda ≈1 GB'a kadar, bilgisayarda belleğin yarısına kadar (kaba sınır) */
+function fits(gb) {
+  if (!gb) return null;
+  const mem = DEV.mem || (DEV.phone ? 4 : 8);
+  return gb <= (DEV.phone ? Math.min(1.2, mem * 0.3) : Math.max(1.5, mem * 0.45));
+}
+const FIT_OK = () => (DEV.phone ? 'Telefonuna uygun' : 'Bilgisayarına uygun');
+const fitBadge = (f) => (f === true ? FIT_OK() : f === false ? 'Bu cihaz için ağır' : '');
+/* Sağlayıcıya bağlan (sohbette anahtar kartı ya da doğrudan geçiş) */
+const connect = (id) => { close(); if (!A()?.connectProvider?.(id)) toast('Bir not defteri aç, sohbete “sağlayıcı seç” yaz.'); };
+/* İşe göre yollar: o işi bu uygulamada gerçekten yapan seçenekler (API sağlayıcısı ya da yerel sunucu) */
+function routeItems() {
+  const C = A()?.CFG || {}; const keyed = (id) => !!(C.apiKeys?.[id] || (C.api?.provider === id && C.api?.key));
+  const srv = isLocal() ? 'Bu bilgisayarda yerel sunucu açıkken çalışır.' : 'Class’ı bilgisayarında başlatıcıyla (windows.bat / linux.sh / mac.sh) açınca çalışır.';
+  const swap = (id) => (C.api?.provider && C.api.provider !== id ? ' Sağlayıcı değişir: sohbet de bununla çalışır.' : '');
+  const cloud = (key, cat, name, id, prov, desc) => ({ key: 'route:' + key, cat, name, id, icon: IC.cloud, desc: desc + swap(prov), fit: true,
+    badges: ['Bulutta', FIT_OK(), C.api?.provider === prov ? 'Bağlı' : keyed(prov) ? 'Anahtar kayıtlı' : ''].filter(Boolean),
+    act: C.api?.provider === prov ? null : { label: keyed(prov) ? 'Geç' : 'Bağla', run: () => connect(prov) } });
+  const local = (key, cat, name, id, desc) => ({ key: 'route:' + key, cat: [...cat, 'local'], name, id, icon: IC.chip, desc: `${desc} ${srv}`, fit: !DEV.phone,
+    badges: [DEV.phone ? 'Telefonda çalışmaz' : 'Bilgisayarında', 'Yerel sunucu'] });
+  return [
+    { ...cloud('gemini-chat', ['chat', 'api'], 'Gemini ile sohbet', 'gemini-3.5-flash-lite', 'gemini', 'Bulutta çalışır, cihazı yormaz; telefonda büyük model gücü. Ücretsiz Gemini anahtarı yeter.'), featured: !C.api?.base },
+    cloud('gemini-image', ['image'], 'Gemini ile görsel', 'gemini-3.1-flash-image', 'gemini', 'Görseli bulutta üretir; telefonda en kolay yol.'),
+    cloud('openai-image', ['image'], 'OpenAI ile görsel', 'gpt-image-1', 'openai', 'OpenAI anahtarıyla bulutta görsel.'),
+    local('sd', ['image'], 'Stable Diffusion', 'yerel sunucu · görsel', 'Bilgisayarının GPU’suyla, internetsiz görsel.'),
+    cloud('openai-tts', ['audio'], 'OpenAI seslendirme', 'tts-1 · nova / onyx', 'openai', 'Metni iki sesle seslendirir; yazıya dökme için whisper-1.'),
+    cloud('groq-stt', ['audio'], 'Groq ile yazıya dök', 'whisper-large-v3-turbo', 'groq', 'Ses kaydını hızlı yazıya döker.'),
+    local('audio', ['audio'], 'Türkçe seslendirme + Whisper', 'yerel sunucu · ses', 'Seslendirme ve yazıya dökme bilgisayarında, internetsiz.'),
+    local('music', ['music'], 'Müzik üretimi', 'yerel sunucu · müzik', 'Müzik yalnız yerel sunucuyla üretilir.'),
+    local('video', ['video'], 'Video üretimi', 'yerel sunucu · video', 'Video yalnız yerel sunucuyla üretilir.'),
+  ];
+}
 const favs = () => new Set(lsGet(FAV, []));
 const toggleFav = (id) => { const f = favs(); if (f.has(id)) f.delete(id); else f.add(id); lsSet(FAV, [...f]); };
 
 /* ---------- kaynaklar ---------- */
 function browserItems() {
   const cur = A()?.engine;
-  return (A()?.presets || []).map((p, i) => ({
+  return (A()?.presets || []).map((p, i) => { const fit = fits(sizeGB(p.note)); return { fit,
     key: 'wllama:' + p.file, cat: ['chat', 'local'], name: p.name.replace(/\s*\(.*\)$/, ''), id: p.file, icon: IC.chip,
     desc: `${p.note}. Tarayıcıda (WebAssembly) çalışır; bir kez indirilir, sonra çevrimdışı.`, size: (p.note.match(/≈[\d.,]+\s*[MG]B/) || [''])[0],
-    badges: [i === 1 ? 'Önerilen' : '', 'Tarayıcı', cur?.kind === 'wllama' && cur.label?.includes(p.name.split(' (')[0]) ? 'Kullanılıyor' : ''].filter(Boolean),
-    link: `https://huggingface.co/${p.repo}`, featured: i <= 2,
+    badges: [i === 1 ? 'Önerilen' : '', 'Tarayıcı', fitBadge(fit), cur?.kind === 'wllama' && cur.label?.includes(p.name.split(' (')[0]) ? 'Kullanılıyor' : ''].filter(Boolean),
+    link: `https://huggingface.co/${p.repo}`, featured: fit !== false && i <= 3,
     act: { label: 'İndir ve kullan', run: () => A().loadPreset(p.id) },
-  }));
+  }; });
 }
 async function serverItems() {
   if (!isLocal()) return [];
@@ -169,7 +210,7 @@ function card(it) {
     el('div', { className: 'msTop' },
       el('span', { className: 'msIc', html: it.icon || IC.spark }),
       el('div', { className: 'msName' },
-        el('div', { className: 'msT' }, el('b', { text: it.name }), ...(it.badges || []).map((x) => el('span', { className: 'msB' + (/Kullanılıyor|Çalışıyor|Yüklü$|Önerilen|✓/.test(x) ? ' ok' : /Doğrulanmadı|yok|Bağlantı/.test(x) ? ' warn' : ''), text: x }))),
+        el('div', { className: 'msT' }, el('b', { text: it.name }), ...(it.badges || []).map((x) => el('span', { className: 'msB' + (/Kullanılıyor|Çalışıyor|Yüklü$|Önerilen|✓|uygun|Bağlı$/.test(x) ? ' ok' : /Doğrulanmadı|yok|Bağlantı|ağır|çalışmaz/.test(x) ? ' warn' : ''), text: x }))),
         el('code', { text: it.id })),
       el('div', { className: 'msActs' },
         el('button', { type: 'button', className: 'msA' + (f ? ' on' : ''), title: f ? 'Yıldızı kaldır' : 'Yıldızla', 'aria-label': 'Yıldızla', 'aria-pressed': String(f), html: IC.star, onclick: () => { toggleFav(it.key); render(); } }),
@@ -185,6 +226,8 @@ function card(it) {
       isCur ? el('button', { type: 'button', className: 'btn sm', text: 'Hızı ölç', onclick: (e) => bench(e.currentTarget) }) : null,
       isCur && A()?.engine.kind === 'openai' ? el('button', { type: 'button', className: 'btn sm', text: 'Görüntü girişini test et', onclick: (e) => visionTest(e.currentTarget) }) : null) : null);
 }
+/* cihaza uygun olan önde, ağır olan sonda; API listesi araya karışmasın diye yollar ve tarayıcı modelleri ondan önce */
+const rank = (it) => (it.fit === true ? 2 : it.fit === false ? -1 : 0) + ((it.badges || []).includes('Önerilen') ? 1 : 0) + (String(it.key).startsWith('api:') ? -0.5 : 0);
 function filtered() {
   const q = S.q.value.trim().toLocaleLowerCase('tr'); const f = favs();
   return S.items.filter((it) => {
@@ -193,7 +236,8 @@ function filtered() {
     if (S.cat === 'gemma' && !/gemma/i.test(it.name + it.id)) return false;
     if (!['all', 'featured', 'fav', 'gemma'].includes(S.cat) && !(it.cat || []).includes(S.cat)) return false;
     return !q || `${it.name} ${it.id} ${it.desc}`.toLocaleLowerCase('tr').includes(q);
-  }).sort((a, b) => (f.has(b.key) - f.has(a.key)) || ((b.badges || []).includes('Kullanılıyor') - (a.badges || []).includes('Kullanılıyor')));
+  }).sort((a, b) => (f.has(b.key) - f.has(a.key)) || ((b.badges || []).includes('Kullanılıyor') - (a.badges || []).includes('Kullanılıyor'))
+    || (rank(b) - rank(a)));
 }
 function render() {
   if (!S.d) return;
@@ -202,6 +246,7 @@ function render() {
     el('button', { type: 'button', className: 'msChip msCount' + (S.cat === 'fav' ? ' on' : ''), title: 'Yıldızlılar', onclick: () => { S.cat = 'fav'; render(); } }, el('span', { text: String(f.size) })),
     ...CATS.map(([id, label]) => el('button', { type: 'button', className: 'msChip' + (S.cat === id ? ' on' : ''), 'aria-pressed': String(S.cat === id), text: label, onclick: () => { S.cat = id; render(); } })));
   const rows = filtered();
+  S.head.replaceChildren(el('b', { text: S.task ? `${S.task} için model seç` : 'Model seçimi' }), el('small', { text: `${devLine()} — ${DEV.phone ? 'telefonuna' : 'bilgisayarına'} uygun olanlar önde.` }));
   S.list.replaceChildren(...(S.loading ? [el('p', { className: 'msEmpty', text: 'Modeller yükleniyor…' })] : []),
     ...rows.map(card),
     ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : 'Bu kategoride model yok.' })] : []),
@@ -211,7 +256,7 @@ function render() {
 }
 async function load() {
   S.loading = true; render();
-  const parts = await Promise.all([browserItems(), serverItems(), apiItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
+  const parts = await Promise.all([routeItems(), browserItems(), serverItems(), apiItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
   S.items = parts.flat(); S.loading = false; render();
 }
 function build() {
@@ -229,15 +274,17 @@ function build() {
     S.chips.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
     S.chips.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && S.chips.scrollWidth > S.chips.clientWidth) { S.chips.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); }
   S.list = el('div', { className: 'msList' });
-  const body = el('div', { className: 'dlg msBody' }, el('h2', { className: 'msH', text: 'Model seçimi' }), el('div', { className: 'msSearch', role: 'search' }, el('span', { className: 'msSi', html: IC.search }), S.q), S.chips, S.list);
+  S.head = el('div', { className: 'msH msTask' });
+  const body = el('div', { className: 'dlg msBody' }, S.head, el('div', { className: 'msSearch', role: 'search' }, el('span', { className: 'msSi', html: IC.search }), S.q), S.chips, S.list);
   const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));
   d.append(body, bar); document.body.append(d);
   d.addEventListener('click', (e) => { if (e.target === d) close(); });
   S.d = d;
 }
 function close() { if (S.d?.open) S.d.close(); }
-export function open(cat) { build(); if (cat) S.cat = cat; if (!S.d.open) S.d.showModal(); S.q.value = ''; load(); setTimeout(() => S.q.focus(), 60); }
-window.defterModels = { open, close, reload: load };
+/** Model seçimi; cat verilirse o işin kategorisinde, task verilirse başlıkta "X için model seç" yazar. */
+export function open(cat, { task = '' } = {}) { build(); S.cat = cat || 'featured'; S.task = task; if (!S.d.open) S.d.showModal(); S.q.value = ''; load(); setTimeout(() => { if (!DEV.phone) S.q.focus(); }, 60); }
+window.defterModels = { open, close, reload: load, device: () => ({ ...DEV }), fits };
 /* Sohbet kutusundaki "Model" düğmesi bu ekranı açar (alttaki "API sağlayıcısı ekle" sohbette sağlayıcı kartını açar).
    settings.js düğmeye sonradan kendi işleyicisini bağladığı için tıklama belge düzeyinde, yakalama aşamasında alınır. */
 document.addEventListener('click', (e) => { if (e.target?.closest?.('#tuneBtn')) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
