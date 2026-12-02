@@ -17,8 +17,8 @@ const cols = () => document.getElementById('cols');
 const narrow = () => innerWidth <= 900;
 const enabled = () => lsGet(KEY, 'on') !== 'off';
 const active = () => enabled() && narrow() && !!cols() && !cols().hidden;
-/* sayfa kapanınca odak alt menüye döner: Kaynaklar sayfasından Kaynaklar'a, stüdyo sayfalarından Sohbet'e */
-const focusMob = (k) => $(`#mobM .mobB[aria-label="${k === 'sources' ? 'Kaynaklar' : 'Sohbet'}"]`)?.focus();
+/* Kaynaklar sayfası kapanınca odak alt menüdeki Kaynaklar'a döner */
+const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"]')?.focus(); };
 const DESC = {
   image: 'Edge SD-Turbo / metinden görsel üret',
   tts: 'Antalia Mini / metni seslendir',

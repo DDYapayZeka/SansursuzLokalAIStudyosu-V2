@@ -60,6 +60,8 @@ function drawerKey(e) {
 }
 const SVG = (p) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const DI = {
+  /* çekmecede ve rayda Ana Sayfa (defterdeyken görünür): alt menüdeki ev simgesiyle aynı */
+  home: SVG('<path d="M9 2.8 3.6 7C2.7 7.7 2 9.2 2 10.4v7.4C2 20.1 3.9 22 6.2 22h11.6c2.3 0 4.2-1.9 4.2-4.2v-7.3c0-1.2-.8-2.8-1.8-3.5l-6.2-4.3c-1.4-1-3.7-1-5 .1z"/><path d="M12 17.5v-3"/>'),
   tree: SVG('<rect x="3" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><path d="M6.5 8v8.5a1.5 1.5 0 0 0 1.5 1.5H14M6.5 12H14"/>'),
   flash: SVG('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
   tools: SVG('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>'),
@@ -159,22 +161,15 @@ function openDrawer() {
   const app = A(); if (!app) return; app.closeMenu();
   const inNb = Boolean(app.current());
   const homeBtn = inNb ? item('home', 'Ana Sayfa', () => app.goHome(), { on: false }) : null;
+  homeBtn?.classList.add('dwHome');
   const renderEntry = (it) => it.href
     ? link(it.icon, it.label, it.href)
     : item(it.icon, it.label, it.run || (() => {}), { on: !!it.on, disabled: !it.run });
-  const searchTrigger = el('button', {
-    type: 'button',
-    className: 'drSearch',
-    title: 'Gelişmiş Arama & Bul Paneli (Ctrl+K)',
-    'aria-label': 'Ara (Ctrl+K)',
-    onclick: () => { closeDrawer(); window.defterSearch?.open(); },
-  }, el('span', { className: 'drSearchIc', innerHTML: ico('search') }), el('span', { textContent: 'Bul... (Ctrl+K)' }));
   drawer = el('div', { className: 'drWrap' },
     el('div', { className: 'drScrim', onclick: closeDrawer }),
     el('aside', { className: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menü' },
       el('div', { className: 'drHead' }, el('span', { className: 'wm', textContent: 'CLASS' })),
       el('div', { className: 'drBody' },
-        searchTrigger,
         el('ul', { className: 'dwList' },
           ...(homeBtn ? [homeBtn] : []),
           ...navGroups(app).flatMap((g) => {
@@ -184,7 +179,7 @@ function openDrawer() {
       navFoot(closeDrawer)));
   document.body.append(drawer); $('#menuBtn')?.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => drawer?.classList.add('in'));
-  document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem, .drSearch')?.focus({ preventScroll: true, focusVisible: false }), 60);
+  document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem')?.focus({ preventScroll: true, focusVisible: false }), 60);
 }
 
 /* ---------- Mobil menü (XML: sec_Mobile_Menu / .mobM .mobC) ---------- */
@@ -213,19 +208,25 @@ function buildMobileMenu() {
   const press = (t) => $(`#tabs [data-tab="${t}"]`)?.click();
   const sohbetOn = () => !!$('#sohbetDlg')?.open;
   const openSohbet = () => { window.defterSohbet?.open(); render(); };
+  /* Yukarı: açık olan kaydırılabilir alanı (Kaynaklar sayfası, sohbet, kaynaklar, ana sayfa) başa alır */
+  const toTop = () => {
+    for (const s of ['#hubSheet.on .hsBody', '#panelChat', '#msgs', '#panelSources', '#home']) { const e = $(s); if (e && e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); }
+    scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const defs = () => view() === 'nb'
     ? [{ k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
-       { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press('sources') },
+       /* Kaynaklar aç / kapa: kayan modda alttan sayfa, sekme modunda Kaynaklar ↔ Sohbet */
+       { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press(tab() === 'sources' ? 'chat' : 'sources') },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
-       /* Stüdyo'nun boşalttığı yer: Saved'deki şerit slaytının #Sohbet tuşu (topluluk sohbeti); en sağda defterin Sohbet'i */
+       /* Saved ile aynı düzen: Yukarı en sağda, bir önceki yerde şeritteki #Sohbet (tek sohbet tuşu) */
        { k: 'sohbet', i: 'bchat', t: '#Sohbet', on: sohbetOn(), run: openSohbet },
-       { k: 'chat', i: 'chat', t: 'Sohbet', on: tab() === 'chat' && !hs() && !sohbetOn(), run: () => press('chat') }]
+       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }]
     : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
        { k: 'search', i: 'search', t: 'Ara', run: () => $('#searchBtn').click() },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
        /* Saved ile aynı: Yukarı en sağda, bir önceki yerde (eskiden Koyu/Açık) #Sohbet. Tema üst çubuktaki düğmede ve Ayarlar'da */
        { k: 'sohbet', i: 'bchat', t: '#Sohbet', on: sohbetOn(), run: openSohbet },
-       { k: 'top', i: 'top', t: 'Yukarı', run: () => { $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }); } }];
+       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }];
   function render() {
     bar.classList.toggle('isHome', view() === 'home');
     const ul = bar.firstChild; ul.replaceChildren();
@@ -261,7 +262,7 @@ function renderRail() {
   const inNb = Boolean(app.current());
   rail.classList.toggle('open', open); document.body.style.setProperty('--railW', open ? '230px' : '75px');
   const home = inNb ? el('button', { type: 'button', className: 'rlItem', title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } },
-    el('span', { className: 'mi', innerHTML: ico('home') || MI.home }), el('span', { className: 'ml', textContent: 'Ana Sayfa' })) : null;
+    el('span', { className: 'mi', innerHTML: ico('home') }), el('span', { className: 'ml', textContent: 'Ana Sayfa' })) : null;
   const groups = navGroups(app).flatMap((g) => {
     const isOpen = open && fo[g.id] === true;
     const btn = el('button', { type: 'button', className: 'rlItem rlFolder', title: g.title, 'aria-label': g.title, 'aria-expanded': String(isOpen), 'aria-haspopup': open ? null : 'true' },
