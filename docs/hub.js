@@ -479,6 +479,7 @@ function openInlineStudio(id) {
   inline.replaceChildren(pe);
   inline.hidden = false;
   strip.hidden = true;
+  const ask = $('.hbAsk'); if (ask) ask.hidden = true;
   if (notes) notes.hidden = true;
   if (back) back.hidden = false;
   if (head) head.textContent = p.title;
@@ -491,6 +492,7 @@ function closeInlineStudio() {
   if (!strip || !inline) return;
   inline.hidden = true;
   strip.hidden = false;
+  const ask = $('.hbAsk'); if (ask) ask.hidden = false;
   if (notes) notes.hidden = false;
   if (back) back.hidden = true;
   if (head) head.textContent = 'Stüdyo';
@@ -511,15 +513,31 @@ const PANEL_DESC = {
   system: 'Güncelleme, temizlik, anahtarlar',
 };
 const CHEV = sv('<path d="m9 6 6 6-6 6"/>', 16);
+/* Sohbetten yazıyla tam çalıştığı uçtan uca doğrulanan stüdyolar listede düğme olarak durmaz;
+   ayarlarına "ses stüdyosunu aç" gibi yazarak ulaşılır. Dönüştür, Modeller, Sistem henüz sohbetle tam karşılanmıyor. */
+const BY_TEXT = ['image', 'tts', 'stt', 'music', 'video', 'web'];
+const ASK = ['bir kedi resmi çiz', 'seslendir: Merhaba, bugün nasılsın?', 'yazıya dök', 'sakin piyano müziği yap', 'deniz kenarında gün batımı videosu oluştur', "web'de yapay zeka haberleri ara", 'https://tr.wikipedia.org/wiki/Fotosentez kaynak ekle', 'ses stüdyosunu aç'];
+function askChat(text) {
+  const q = $('#q'); if (!q) return;
+  window.defterHub?.closeInline?.();
+  q.value = text; q.dispatchEvent(new Event('input'));
+  window.defterApp?.setTab?.('chat');
+  setTimeout(() => { q.focus(); const n = q.value.length; try { q.setSelectionRange(n, n); } catch {} }, 60);
+}
+Object.assign(window.defterHub, { byText: BY_TEXT, askExamples: ASK, askChat });
 function wire() {
   const strip = $('#hbStrip');
   if (strip && !strip.childElementCount) {
-    strip.append(...PANELS.map((p) => el('button', { type: 'button', className: 'tlItem', title: p.title, onclick: () => openHub(p.id) },
+    const ask = el('div', { className: 'hbAsk' },
+      el('p', { className: 'hbAskT', textContent: 'Görsel, ses, yazıya dökme, müzik, video ve web artık sohbette: yazman yeterli.' }),
+      el('div', { className: 'hbAskL', role: 'list', 'aria-label': 'Örnek komutlar' }, ...ASK.map((t) => el('button', { type: 'button', className: 'hbAskB', textContent: t, onclick: () => askChat(t) }))));
+    strip.before(ask);
+    strip.append(...PANELS.filter((p) => !BY_TEXT.includes(p.id)).map((p) => el('button', { type: 'button', className: 'tlItem', title: p.title, onclick: () => openHub(p.id) },
       el('span', { className: 'tlIc', innerHTML: p.icon }),
       el('span', { className: 'tlTx' }, el('b', { textContent: p.title }), el('small', { textContent: PANEL_DESC[p.id] || '' })),
       el('span', { className: 'tlChev', innerHTML: CHEV }))));
   }
-  const cnt = $('#hbCount'); if (cnt) cnt.textContent = `${PANELS.length} stüdyo`;
+  const cnt = $('#hbCount'); if (cnt) cnt.textContent = `${PANELS.length - BY_TEXT.length} stüdyo · ${BY_TEXT.length} tanesi sohbette`;
   $('#studioBack')?.addEventListener('click', closeInlineStudio);
   $('#addWeb')?.addEventListener('click', () => openHub('web'));
   $('#dlgWeb')?.addEventListener('click', () => { $('#srcDlg')?.close(); openHub('web'); });

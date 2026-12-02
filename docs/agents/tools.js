@@ -405,14 +405,28 @@ export function registerCoreTools(tools) {
     return { type: 'media', kind: 'audio', url: r.audio, filename: r.name || 'class-muzik.wav', prompt };
   });
 
-  tools.register('audio.speak', async (input) => {
-    const text = String(input.text || '').slice(0, 4000);
-    if (typeof speechSynthesis === 'undefined') throw new Error('Bu tarayıcı sesli okumayı desteklemiyor.');
+  /* Seslendirme: Ses stüdyosunun üreticisi (yerel sunucudaki Türkçe sesler ya da API TTS) → sohbette oynatıcı.
+     İkisi de yoksa tarayıcının kendi sesiyle okunur ve bu açıkça yazılır. */
+  const plainText = (t) => String(t || '').replace(/\[(\d+)\]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim();
+  tools.register('audio.speak', async (input, ctx) => {
+    let text = String(input.text || '').replace(/^\s*seslendir\s*[:,-]?\s*/i, '').replace(/\s*(?:sesli\s+oku|seslendir)\s*[.!]*$/i, '').trim();
+    if (!text || /^(?:bunu|onu|son\s+cevabı|cevabı|son\s+mesajı)$/i.test(text)) text = plainText(ctx.bridge?.lastAnswer?.()?.text);
+    if (!text) throw new Error('Seslendirilecek metin yok: “seslendir: metin” ya da “son cevabı seslendir” yaz.');
+    text = text.slice(0, 4000);
+    const gen = globalThis.defterHub?.gen;
+    if (gen?.speech) {
+      try {
+        const r = await gen.speech({ text }, (t) => ctx.onPhase?.(t), ctx.signal);
+        if (r?.audio) return { type: 'media', kind: 'audio', url: r.audio, filename: r.name || 'class-ses.wav', prompt: r.text || text.slice(0, 120) };
+        if (r?.blob) return { type: 'media', kind: 'audio', blob: r.blob, filename: r.name || 'class-ses.mp3', prompt: r.text || text.slice(0, 120) };
+      } catch (err) { if (ctx.signal?.aborted) throw err; }
+    }
+    if (typeof speechSynthesis === 'undefined') throw new Error('Ses üretilemedi: yerel sunucu ya da API seslendirme modeli yok ve tarayıcı sesli okumayı desteklemiyor.');
     speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = input.language || 'tr-TR';
     speechSynthesis.speak(utter);
-    return artifactText(text, 'class-ses.txt');
+    return artifactText(`Tarayıcının kendi sesiyle okundu (yerel sunucu ya da API seslendirme modeli bağlı değil):\n\n${text}`, 'class-ses.txt');
   });
 
   tools.register('audio.transcribe', async (input, ctx) => {
