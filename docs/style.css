@@ -1828,8 +1828,8 @@ dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:n
 .sohbetNo p{margin:0;max-width:340px;line-height:1.5}
 .fsBar .sohbetExt{margin-inline-start:auto;margin-inline-end:6px;width:32px;height:32px;display:inline-grid;place-items:center;border-radius:12px;color:inherit;opacity:.85}
 .fsBar .sohbetExt:hover,.fsBar .sohbetExt:focus-visible{opacity:1;color:var(--ac);background:var(--btn)}
-/* şeritteki #Sohbet slaytı (Saved .ntf-contact-text) */
-.ntfBar .ntfSl button.ntfChat{border:0;background:transparent;padding:0;color:var(--tx);font:inherit;cursor:pointer}.ntfBar .ntfSl button.ntfChat:hover,.ntfBar .ntfSl button.ntfChat:focus-visible{color:var(--ac)}
+/* şeritteki #Sohbet ve #İletişim slaytları (Saved .ntf-contact-text): ikisi aynı kalın yazı; düğme olan #İletişim yazı tipini sıfırlamaz */
+.ntfBar .ntfSl button.ntfChat{border:0;background:transparent;padding:0;color:var(--tx);font-family:inherit;line-height:inherit;cursor:pointer}.ntfBar .ntfSl button.ntfChat:hover,.ntfBar .ntfSl button.ntfChat:focus-visible{color:var(--ac)}
 .ntfBar .ntfSl .ntfChat{display:inline-flex;align-items:center;gap:8px;font-size:1.05rem;font-weight:700;letter-spacing:-.01em;text-transform:none}
 .ntfChat svg{width:18px;height:18px;flex:none;color:var(--ac)}
 .ntfChat .punct{color:var(--ac)}

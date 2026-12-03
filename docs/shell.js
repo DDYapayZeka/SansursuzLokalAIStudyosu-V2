@@ -191,8 +191,8 @@ const MI = {
   top: SVG('<g transform="translate(2.5 3)"><path d="M9.5,18 C3.00557739,18 0.456662548,17.5386801 0.0435259337,15.2033146 C-0.36961068,12.8679491 2.27382642,8.47741935 3.08841712,7.02846996 C5.81256986,2.18407813 7.66371927,0 9.5,0 C11.3362807,0 13.1874301,2.18407813 15.9115829,7.02846996 C16.7261736,8.47741935 19.3696107,12.8679491 18.9564741,15.2033146 C18.5443995,17.5386801 15.9944226,18 9.5,18 Z"/></g>'),
   src: SVG('<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h5"/>'),
   chat: SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
-  /* #Sohbet: Saved'deki şerit slaytının ve alt menünün simgesi (Blogger ChatBloggerIcon) */
-  bchat: SVG('<g transform="translate(2 2)"><path d="M17.07 17.07C14.02 20.13 9.49 20.79 5.79 19.07 5.24 18.85 1.7 19.83.93 19.07.17 18.3 1.15 14.76.93 14.21-.79 10.51-.13 5.98 2.93 2.93 6.83-.98 13.17-.98 17.07 2.93 20.98 6.84 20.97 13.17 17.07 17.07z"/></g>'),
+  /* #İletişim: Saved'deki mobil menünün ve şerit slaytının simgesi (SmsEditIcon) */
+  smsEdit: SVG('<path d="M12 20.5H7C4 20.5 2 19 2 15.5V8.5C2 5 4 3.5 7 3.5H17C20 3.5 22 5 22 8.5V11.5"/><path d="M17 9L13.87 11.5C12.84 12.32 11.15 12.32 10.12 11.5L7 9"/><path d="M19.21 14.77L15.67 18.31C15.53 18.45 15.4 18.71 15.37 18.9L15.18 20.25C15.11 20.74 15.45 21.08 15.94 21.01L17.29 20.82C17.48 20.79 17.75 20.66 17.88 20.52L21.42 16.98C22.03 16.37 22.32 15.66 21.42 14.76 20.53 13.87 19.82 14.16 19.21 14.77Z"/><path d="M18.7 15.28C19 16.36 19.84 17.2 20.92 17.5"/>'),
   sun: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   moon: SVG('<path d="M21 13a8 8 0 1 1-10-10 7 7 0 0 0 10 10z"/>'),
   back: SVG('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
@@ -206,8 +206,9 @@ function buildMobileMenu() {
   const tab = () => cols().dataset.tab;
   const hs = () => document.body.dataset.hs || '';
   const press = (t) => $(`#tabs [data-tab="${t}"]`)?.click();
-  const sohbetOn = () => !!$('#sohbetDlg')?.open;
-  const openSohbet = () => { window.defterSohbet?.open(); render(); };
+  /* #İletişim: Saved'deki gibi alt menüde İletişim; #Sohbet bildirim şeridindeki yazı slaytında kalır */
+  const contactOn = () => !!$('#contactDlg')?.open;
+  const openContact = () => { window.defterContact?.open(); render(); };
   /* Yukarı: açık olan kaydırılabilir alanı (Kaynaklar sayfası, sohbet, kaynaklar, ana sayfa) başa alır */
   const toTop = () => {
     for (const s of ['#hubSheet.on .hsBody', '#panelChat', '#msgs', '#panelSources', '#home']) { const e = $(s); if (e && e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -218,14 +219,14 @@ function buildMobileMenu() {
        /* Kaynaklar aç / kapa: kayan modda alttan sayfa, sekme modunda Kaynaklar ↔ Sohbet */
        { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press(tab() === 'sources' ? 'chat' : 'sources') },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
-       /* Saved ile aynı düzen: Yukarı en sağda, bir önceki yerde şeritteki #Sohbet (tek sohbet tuşu) */
-       { k: 'sohbet', i: 'bchat', t: '#Sohbet', on: sohbetOn(), run: openSohbet },
+       /* Saved ile aynı düzen: Yukarı en sağda, bir önceki yerde #İletişim (#Sohbet şeritteki yazı slaytında) */
+       { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
        { k: 'top', i: 'top', t: 'Yukarı', run: toTop }]
     : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
        { k: 'search', i: 'search', t: 'Ara', run: () => $('#searchBtn').click() },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
-       /* Saved ile aynı: Yukarı en sağda, bir önceki yerde (eskiden Koyu/Açık) #Sohbet. Tema üst çubuktaki düğmede ve Ayarlar'da */
-       { k: 'sohbet', i: 'bchat', t: '#Sohbet', on: sohbetOn(), run: openSohbet },
+       /* Saved ile aynı: Yukarı en sağda, bir önceki yerde #İletişim. #Sohbet şeritteki yazı slaytında; tema üst çubuktaki düğmede */
+       { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
        { k: 'top', i: 'top', t: 'Yukarı', run: toTop }];
   function render() {
     bar.classList.toggle('isHome', view() === 'home');
@@ -238,7 +239,7 @@ function buildMobileMenu() {
   render();
   new MutationObserver(render).observe(cols(), { attributes: true, attributeFilter: ['hidden', 'data-tab'] });
   new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ['data-hs'] });
-  $('#sohbetDlg')?.addEventListener('close', render);
+  $('#contactDlg')?.addEventListener('close', render);
   addEventListener('resize', render);
 }
 
