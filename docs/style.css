@@ -1791,6 +1791,10 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .vcBar[data-s=thinking] .vcDot{background:var(--ac)}.vcBar[data-s=speaking] .vcDot{background:#3fb950}
 .vcBar[data-s=error] .vcDot,.vcBar[data-s=denied] .vcDot{background:#f0883e}
 .vcT{flex:1;min-width:120px;color:var(--mu)}
+.vcT.live{color:var(--tx);font-style:italic;overflow-wrap:anywhere}
+.vcBar[data-s=paused] .vcDot{background:var(--mu);opacity:.6}
+.vcLvl{width:44px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.vcLvl[hidden]{display:none}
+.vcLvl i{display:block;height:100%;background:#d93025;transform-origin:left;transform:scaleX(0);transition:transform .1s linear}
 .vcBar button{border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 .vcBar .vcInfo{border:0;color:var(--mu);text-decoration:underline dotted;padding:4px 2px}
 @keyframes vcPulse{50%{opacity:.35}}

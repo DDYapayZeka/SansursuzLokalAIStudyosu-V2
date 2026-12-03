@@ -1,5 +1,6 @@
 import { BUILTIN_PLUGINS } from './plugins.js';
 import { clone, extOf, normalizeText, template, uid } from './util.js';
+import { intentPoints } from './intent.js';
 
 const REQUIRED = ['id', 'name', 'workflow'];
 
@@ -46,9 +47,11 @@ export function createAgents(options = {}) {
     let textPoints = 0;
     for (const phrase of triggers.any || []) if (t.includes(normalizeText(phrase))) textPoints += Math.max(6, normalizeText(phrase).length);
     for (const rx of triggers.rx || []) if (new RegExp(rx.source, rx.flags.includes('i') ? rx.flags : rx.flags + 'i').test(String(text))) textPoints += 10;
+    /* kurallı niyet çözümleyici (agents/intent.js): kibar biçimleri de tanır, soru cümlelerini eler */
+    if (triggers.intent) textPoints += intentPoints(triggers.intent, String(text), files);
     if (triggers.files) {
       if (!files.length) return 0;
-      if ((triggers.any?.length || triggers.rx?.length) && !textPoints) return 0;
+      if ((triggers.any?.length || triggers.rx?.length || triggers.intent) && !textPoints) return 0;
       const allowed = triggers.files;
       if (!allowed.includes('*') && !files.some((f) => allowed.includes(extOf(f.name || f.file?.name)))) return 0;
       return textPoints + 12;

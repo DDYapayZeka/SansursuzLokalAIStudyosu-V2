@@ -11682,9 +11682,14 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // POST /api/images/generate - Unified image generation endpoint for chat & studio
   // Automatically selects & starts the available local image backend (sd-server / OpenVINO / CoreML)
   // and remembers the active LLM so subsequent text chat auto-reloads seamlessly.
-  if (req.url === "/api/images/generate" && req.method === "POST") {
+  // POST /api/images/edit - aynı motorla fotoğraf düzenleme (img2img): { prompt, image: dataURL|base64, strength, width, height }
+  if ((req.url === "/api/images/generate" || req.url === "/api/images/edit") && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
+    const isEdit = req.url === "/api/images/edit";
+    const initImage = isEdit ? String(body.image || "").replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "") : "";
+    if (isEdit && (!initImage || !/^[A-Za-z0-9+/=]+$/.test(initImage))) return json(res, 400, { ok: false, code: "BAD_IMAGE", error: "Düzenlenecek fotoğraf gelmedi (image alanı boş ya da geçersiz)." });
+    const strength = Math.max(0.15, Math.min(0.9, Number(body.strength) || 0.55));
     let checked;
     try { checked = validateImageRequest(body); } catch (err) { return json(res, err.status || 400, { ok: false, code: "BAD_PROMPT", error: err.message }); }
     const { prompt, negativePrompt, width, height } = checked;
@@ -11744,13 +11749,22 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           sampler_name: normalizeSdSampler(body.sampler || "euler_a"),
           batch_size: 1,
         };
-        const sdRes = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, sdPayload, 600000);
+        if (isEdit) Object.assign(sdPayload, { init_images: [initImage], denoising_strength: strength });
+        let sdRes;
+        try { sdRes = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/${isEdit ? "img2img" : "txt2img"}`, sdPayload, 600000); }
+        catch (e) {
+          if (isEdit && /\b404\b|not found/i.test(String(e.message || e))) throw new ImageError(501, "Bu görsel motoru fotoğraf düzenlemeyi (img2img) desteklemiyor. Döndür, kırp, renk gibi düzenlemeler cihazda yine çalışır.");
+          throw e;
+        }
         const raw = String(sdRes.images?.[0] || sdRes.data?.[0]?.b64_json || "").replace(/^data:[^;]+;base64,/, "");
         if (!raw) throw new Error("Görsel motoru görsel döndürmedi.");
         const dataUrl = `data:image/png;base64,${raw}`;
         try { saveGeneratedOutput(dataUrl, { prompt, negative_prompt: negativePrompt, model: chosenFilename, width, height, steps, cfg_scale: cfgScale, seed }); } catch (_) {}
         return json(res, 200, { ok: true, image: dataUrl, images: [raw], prompt, model: chosenFilename, width, height, steps, seed, backend: currentSettings.backendMode || "sd-server" });
       }
+
+      /* Düzenleme yalnız yerel sd motoruyla: bulut ya da NPU yoluna gönderilmez (ajan = yerel) */
+      if (isEdit) return json(res, 503, { ok: false, code: "NO_LOCAL_IMAGE_MODEL", error: "Fotoğraf düzenleme için yerel görsel modeli yok. Stüdyo › Modeller’den SD-Turbo indir." });
 
       // Check OpenVINO NPU installed models if no standard sd.cpp model
       const ovInfo = getOpenVinoNpuInfo();

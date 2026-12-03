@@ -35,7 +35,7 @@ export const BUILTIN_PLUGINS = [
     description: 'İstemden görsel üretir: yerel sunucu (Stable Diffusion ya da sunucunun .env’deki bulut sağlayıcısı) veya Ayarlar’daki API görsel modeli. Sağlayıcı yoksa sahte görsel üretmez, ne gerektiğini söyler; yalnız açıkça poster istenirse çevrimdışı SVG poster yapar.',
     icon: 'GR',
     tags: ['görsel', 'çizim', 'image'],
-    triggers: { any: ['görsel üret', 'resim çiz', 'bir resim oluştur', 'görsel oluştur', 'poster hazırla'], rx: [/(.{3,}?)\s+(?:resmi?|görseli?|fotoğrafı?|çizimi?|posteri?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, /^(.{3,}?)\s+çiz\s*[.!]*$/i] },
+    triggers: { intent: 'image', any: ['görsel üret', 'resim çiz', 'bir resim oluştur', 'görsel oluştur', 'poster hazırla'], rx: [/(.{3,}?)\s+(?:resmi?|görseli?|fotoğrafı?|çizimi?|posteri?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, /^(.{3,}?)\s+çiz\s*[.!]*$/i] },
     offline: true,
     harness: 'auto',
     workflow: {
@@ -49,12 +49,26 @@ export const BUILTIN_PLUGINS = [
     },
   },
   {
+    id: 'image.edit',
+    name: 'Fotoğraf düzenleme ajanı',
+    description: 'Eklenen (ya da sohbetteki son) fotoğrafı düzenler. Döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin: cihazda, modelsiz. Arka plan değiştirme, nesne silme, tarz dönüştürme: PC’de yerel görsel modeliyle.',
+    icon: 'FD',
+    tags: ['fotoğraf', 'düzenle', 'görsel', 'edit'],
+    triggers: { files: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif'], intent: 'edit' },
+    offline: true,
+    harness: 'auto',
+    workflow: {
+      output: 'edited',
+      nodes: [node('edited', 'image.edit', {}, { agent: 'editor', criteriaText: 'Düzenlenmiş fotoğraf oluştu' })],
+    },
+  },
+  {
     id: 'video.generate',
     name: 'Video ajanı',
     description: 'Sohbette "… videosu oluştur" dendiğinde istemi hazırlar ve Video stüdyosunu (yerel sunucudaki video modeli) çalıştırır; video sohbette oynatıcıyla görünür.',
     icon: 'VD',
     tags: ['video', 'animasyon'],
-    triggers: { any: ['video oluştur', 'video üret', 'video yap', 'video çek', 'videosu oluştur', 'videosunu oluştur', 'videosu yap', 'animasyon yap', 'animasyon oluştur'], rx: [/(?:^|\s)(?:video|animasyon|klip)\s+(?:oluştur|üret|yap|çek|hazırla)/i, /(.{2,}?)\s+(?:videosu(?:nu)?|animasyonu(?:nu)?|klibi(?:ni)?)\s+(?:oluştur|üret|yap|çek|hazırla)/i] },
+    triggers: { intent: 'video', any: ['video oluştur', 'video üret', 'video yap', 'video çek', 'videosu oluştur', 'videosunu oluştur', 'videosu yap', 'animasyon yap', 'animasyon oluştur'], rx: [/(?:^|\s)(?:video|animasyon|klip)\s+(?:oluştur|üret|yap|çek|hazırla)/i, /(.{2,}?)\s+(?:videosu(?:nu)?|animasyonu(?:nu)?|klibi(?:ni)?)\s+(?:oluştur|üret|yap|çek|hazırla)/i] },
     offline: false,
     harness: 'auto',
     workflow: {

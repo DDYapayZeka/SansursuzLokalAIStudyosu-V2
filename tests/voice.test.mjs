@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createVoiceSession, createSilenceTracker, VSTATE } from '../docs/voice.js';
+import { createVoiceSession, createSilenceTracker, createSpeechQueue, speakable, takeSentences, isSttHallucination, pickTurkishVoice, VSTATE } from '../docs/voice.js';
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -71,5 +71,133 @@ test('boş döküm cevap üretmez, yeniden dinler', async () => {
   v.start(); await tick(10);
   assert.equal(replies, 0);
   assert.equal(listens, 2);
+  v.stop();
+});
+
+test('konuşulabilir metin: markdown, kaynak numarası, bağlantı, kod ve emoji okunmaz', () => {
+  const md = '## Başlık\n\nMerhaba, **nasılsın**? [Bu sayfa](https://x.com/a) güzel [1][2]. Hazır mısın 😊?\n\n- birinci madde\n2. ikinci madde\n\n```js\nconsole.log(1)\n```\nhttps://ornek.com son';
+  assert.equal(speakable(md), 'Başlık\nMerhaba, nasılsın? Bu sayfa güzel. Hazır mısın?\nbirinci madde\nikinci madde\nson');
+  /* akışta kapanmamış kod bloğu okunmaz */
+  assert.equal(speakable('Şöyle yaz:\n```py\nprint(', false), 'Şöyle yaz:\n');
+});
+
+test('cümle bölücü: biten cümleler hemen, "3. sınıf" bölünmez, kısa parça birleşir, uzun cümle virgülden bölünür', () => {
+  assert.deepEqual(takeSentences('Ali 3. sınıfta okuyor. Çok çalışkan bir çocuk', 0, false), { parts: ['Ali 3. sınıfta okuyor.'], next: 22 });
+  assert.deepEqual(takeSentences('Evet. Bugün hava çok güzel! Yarın', 0, false).parts, ['Evet. Bugün hava çok güzel!']);
+  assert.deepEqual(takeSentences('Bitmemiş cümle', 0, false).parts, []);
+  assert.deepEqual(takeSentences('Bitmemiş cümle', 0, true).parts, ['Bitmemiş cümle']);
+  const long = 'bu çok uzun bir cümle, virgüllerle devam ediyor, '.repeat(8);
+  const r = takeSentences(long, 0, false, { max: 120 });
+  assert.ok(r.parts.length >= 2 && r.parts.every((p) => p.length <= 120 && p.endsWith(',')), JSON.stringify(r.parts));
+});
+
+test('Whisper uydurmaları ve boş döküm kullanıcının sözü sayılmaz; gerçek söz sayılır', () => {
+  for (const t of ['', '  ', '...', 'Altyazı M.K.', 'İzlediğiniz için teşekkürler.', 'Abone olmayı unutmayın', '[Müzik]', 'Thanks for watching!']) assert.equal(isSttHallucination(t), true, t);
+  for (const t of ['teşekkürler', 'bugün çok yoruldum', 'kedi resmi çiz']) assert.equal(isSttHallucination(t), false, t);
+});
+
+test('Türkçe ses seçimi: cihazdaki Türkçe ses öne alınır, Türkçe yoksa null', () => {
+  const v = pickTurkishVoice([{ lang: 'en-US', name: 'A', localService: true }, { lang: 'tr-TR', name: 'Google Türkçe' }, { lang: 'tr_TR', name: 'Yelda', localService: true }]);
+  assert.equal(v.name, 'Yelda');
+  assert.equal(pickTurkishVoice([{ lang: 'en-GB', name: 'B' }]), null);
+  assert.equal(pickTurkishVoice([]), null);
+});
+
+test('ses kuyruğu: sıradaki cümle önceden hazırlanır, oynatma sırayla yapılır', async () => {
+  const log = [];
+  let release; const firstPlay = new Promise((r) => { release = r; });
+  const q = createSpeechQueue({
+    prepare: async (t) => { log.push(`hazırla:${t}`); return t; },
+    play: async (h) => { log.push(`çal:${h}`); if (h === 'bir') await firstPlay; log.push(`bitti:${h}`); },
+  });
+  q.push('bir'); q.push('iki');
+  await tick(5);
+  assert.deepEqual(log, ['hazırla:bir', 'hazırla:iki', 'çal:bir'], 'ikinci cümle birincisi çalarken hazırlandı');
+  release(); await q.drain();
+  assert.deepEqual(log.slice(3), ['bitti:bir', 'çal:iki', 'bitti:iki']);
+});
+
+/* akışlı cevap: model yazarken ilk cümle cevap bitmeden seslendirilir; hiçbir cümle iki kez söylenmez */
+test('akışlı cevap: ilk cümle model bitmeden söylenir, kalan kısım sonra; tekrar yok', async () => {
+  const spoken = []; const order = []; let listens = 0;
+  const v = createVoiceSession({
+    listen: async () => (++listens === 1 ? 'nasılsın' : new Promise(() => {})),
+    reply: async (t, { onText }) => {
+      const full = 'İyiyim, sorduğun için sağ ol! Bugün seninle konuşmak güzel. Sen nasılsın';
+      for (let i = 1; i <= full.length; i += 5) { onText(full.slice(0, i), 'm1'); await tick(0); }
+      order.push('model bitti');
+      return full;
+    },
+    speak: async (t) => { spoken.push(t); order.push(`söyle:${t.slice(0, 6)}`); },
+  });
+  v.start(); await tick(40);
+  assert.deepEqual(spoken, ['İyiyim, sorduğun için sağ ol!', 'Bugün seninle konuşmak güzel.', 'Sen nasılsın']);
+  assert.ok(order.indexOf('söyle:İyiyim') < order.indexOf('model bitti'), order.join(' | '));
+  v.stop();
+});
+
+test('kısa akışlı cevap iki kez söylenmez; araç adımından sonra gelen yeni balon da söylenir', async () => {
+  const a = []; let n = 0;
+  const short = createVoiceSession({
+    listen: async () => (++n === 1 ? 'selam' : new Promise(() => {})),
+    reply: async (t, { onText }) => { onText('Merhaba!', 'x'); return 'Merhaba!'; },
+    speak: async (t) => { a.push(t); },
+  });
+  short.start(); await tick(20); short.stop();
+  assert.deepEqual(a, ['Merhaba!']);
+  const b = []; let m = 0;
+  const multi = createVoiceSession({
+    listen: async () => (++m === 1 ? 'kedi resmi çiz' : new Promise(() => {})),
+    reply: async (t, { onText }) => { onText('Hemen bakıyorum', 'step'); onText('Görsel hazır, beğenmezsen tekrar çizerim.', 'final'); return 'Görsel hazır, beğenmezsen tekrar çizerim.'; },
+    speak: async (t) => { b.push(t); },
+  });
+  multi.start(); await tick(20); multi.stop();
+  assert.deepEqual(b, ['Hemen bakıyorum', 'Görsel hazır, beğenmezsen tekrar çizerim.']);
+});
+
+test('sessizlik: uydurma/boş dökümde cevap üretilmez; üst üste sessizlikte "Beklemede"ye geçer', async () => {
+  let replies = 0; let listens = 0;
+  const v = createVoiceSession({ listen: async () => { listens++; return listens % 2 ? '' : 'Altyazı M.K.'; }, reply: async () => { replies++; return 'x'; }, speak: async () => {}, maxEmpty: 4 });
+  v.start(); await tick(20);
+  assert.equal(replies, 0); assert.equal(listens, 4);
+  assert.equal(v.state, VSTATE.paused); assert.match(v.message, /dokun/);
+  v.start(); await tick(5); assert.equal(listens > 4, true, 'yeniden başlatılabilir'); v.stop();
+});
+
+test('kararlılık: yumuşak hata söylenir ve dinlemeye dönülür; geçici dinleme hatası yeniden denenir', async () => {
+  let n = 0; let replies = 0;
+  const soft = createVoiceSession({
+    listen: async () => (++n <= 2 ? 'bir şey' : new Promise(() => {})),
+    reply: async () => { replies++; if (replies === 1) throw Object.assign(new Error('Önceki iş hâlâ sürüyor'), { soft: true }); return 'tamam'; },
+    speak: async () => {},
+  });
+  soft.start(); await tick(20);
+  assert.equal(replies, 2); assert.equal(soft.state, VSTATE.listening); soft.stop();
+
+  let tries = 0;
+  const flaky = createVoiceSession({
+    listen: async () => { tries++; if (tries <= 2) throw Object.assign(new Error('ağ'), { transient: true }); return new Promise(() => {}); },
+    reply: async () => '', speak: async () => {}, retries: 2,
+  });
+  flaky.start(); await tick(2000);
+  assert.equal(tries, 3); assert.equal(flaky.state, VSTATE.listening); flaky.stop();
+
+  const dead = createVoiceSession({ listen: async () => { throw Object.assign(new Error('internet yok'), { transient: true }); }, reply: async () => '', speak: async () => {}, retries: 0 });
+  dead.start(); await tick(10);
+  assert.equal(dead.state, VSTATE.error); assert.match(dead.message, /internet yok/);
+});
+
+test('söz kesme düşünürken de çalışır: cevap sinyali iptal edilir (model durdurulabilsin)', async () => {
+  let replySignal = null; let n = 0;
+  const v = createVoiceSession({
+    listen: async () => (++n === 1 ? 'uzun anlat' : new Promise(() => {})),
+    reply: (t, { signal }) => { replySignal = signal; return new Promise(() => {}); },
+    speak: async () => {},
+  });
+  v.start(); await tick(10);
+  assert.equal(v.state, VSTATE.thinking);
+  v.bargeIn(); await tick(10);
+  assert.equal(replySignal.aborted, true);
+  assert.equal(v.state, VSTATE.listening);
   v.stop();
 });

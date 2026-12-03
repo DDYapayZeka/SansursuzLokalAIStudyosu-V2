@@ -15,6 +15,7 @@ import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './us
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
+import { editRequest } from './agents/intent.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 (() => {
@@ -815,7 +816,7 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
       if (idle >= 25 && !hinted) { hinted = true; reply.note = 'İlk sözcük gecikiyor. İşlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük model ya da CPU seçeneğini deneyebilirsin.'; paintNote(); }
       if (idle >= 180 && !timedOut) { timedOut = true; ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
     }, 1000);
-    const stream = chatStream(messages, { maxTokens, signal, demo, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text += t; paint(); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
+    const stream = chatStream(messages, { maxTokens, signal, demo, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text += t; paint(); liveEmit(reply, 'update'); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     await raceAbort(stream, signal);
     if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : signal.aborted ? '(Durduruldu.)' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
   } catch (e) {
@@ -852,9 +853,13 @@ function extractImageToolRequest(text) {
   return null;
 }
 
-function buildChatMessages(question) {
+/* Sesli sohbette cevap yüksek sesle okunur: kısa, sıcak, konuşma dili; biçimlendirme yok */
+const VOICE_HINT = '\n\nSESLİ SOHBET: Cevabın yüksek sesle okunacak. Doğal, sıcak ve samimi bir konuşma diliyle kısa cevap ver (genelde 2–4 cümle). Başlık, madde işareti, tablo, kod, bağlantı ve emoji kullanma. Kullanıcı derdini anlatıyorsa önce dinlediğini ve anladığını göster, yargılama; sonra nazikçe yardımcı ol ya da kısa bir soru sor.';
+/* canlı cevap metni: sesli sohbet cümle cümle seslendirebilsin diye */
+const liveEmit = (m, phase) => { try { window.dispatchEvent(new CustomEvent('defter:live', { detail: { id: m.id, text: m.text || '', phase } })); } catch {} };
+function buildChatMessages(question, { voice } = {}) {
   const on = enabledSources(); const hist = chat.filter((m) => !m.err).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.slice(0, 1200) }));
-  const extra = CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '';
+  const extra = (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (voice ? VOICE_HINT : '');
   if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + IMAGE_TOOL_HINT + extra }, ...hist, { role: 'user', content: question }], cites: [] };
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
   let hits = search(question, on, 8); let used = 0; const picked = [];
@@ -882,18 +887,18 @@ const singleAgent = createAgent({
   searchMore: (q, n) => search(q, enabledSources(), n),
 });
 
-async function askAgent(question, { reply: rq, atts } = {}) {
+async function askAgent(question, { reply: rq, atts, voice } = {}) {
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
-  const { messages, cites } = buildChatMessages(full);
+  const { messages, cites } = buildChatMessages(full, { voice });
   const fitted = await fitSystem(messages);
   const ctl = beginTask('asistan'); if (!ctl) return null;
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası · tek asistan` : 'Tek asistan (çevrimdışı/yerel destekli)';
   chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
   const node = (m) => $(`#msgs .msg[data-mid="${m.id}"] .mBd`);
   const onLive = {
-    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); const n = node(m); if (n) n.innerHTML = '<span class="agThink">Düşünüyor…</span>'; return m; },
-    update: (m) => { const n = node(m); if (n) { n.innerHTML = md(m.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } },
-    close: (m) => { delete m.live; if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderChat(); },
+    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); const n = node(m); if (n) n.innerHTML = '<span class="agThink">Düşünüyor…</span>'; liveEmit(m, 'start'); return m; },
+    update: (m) => { const n = node(m); if (n) { n.innerHTML = md(m.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } liveEmit(m, 'update'); },
+    close: (m) => { delete m.live; liveEmit(m, 'close'); if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderChat(); },
   };
   let last = null;
   try { last = await singleAgent.run(question, { messages: fitted, cites, signal: ctl.signal, onLive }); }
@@ -908,12 +913,12 @@ async function askAgent(question, { reply: rq, atts } = {}) {
   return last;
 }
 
-async function ask(question, { reply: rq, atts } = {}) {
+async function ask(question, { reply: rq, atts, voice } = {}) {
   if (CFG.agent !== false && engine.kind !== 'demo' && engine.kind !== 'none') {
-    return askAgent(question, { reply: rq, atts });
+    return askAgent(question, { reply: rq, atts, voice });
   }
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
-  const { messages, cites } = buildChatMessages(full);
+  const { messages, cites } = buildChatMessages(full, { voice });
   const fitted = await fitSystem(messages);
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '';
   const res = await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
@@ -1206,7 +1211,8 @@ function hubChat(t, via, fn, take) {
 }
 function toolChat(t) {
   const C = window.defterHub?.chat;
-  if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t)) {
+  /* ekli fotoğraf + düzenleme isteği görsel soruya gitmez; fotoğraf düzenleme ajanı yapar */
+  if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t) && !editRequest(t, { hasImage: true })) {
     const takeImgs = () => { const imgs = pending.filter((p) => p.img).map((p) => p.file); pending = pending.filter((p) => !p.img); renderPending(); return imgs; };
     return hubChat(t, 'Görsel soru', async (set, signal, imgs) => {
       set(`${imgs.length} görsel modele gönderiliyor…`);
@@ -1266,9 +1272,28 @@ function runAgent(route, t) {
   return want(route.name, () => {
     const files = pending; pending = []; renderPending();
     const rq = replyTo; cancelReply(); clearQ();
-    ingestFiles(files);
+    if (route.pluginId !== 'image.edit') ingestFiles(files); /* düzenlenecek fotoğraf kaynak olarak eklenmez */
     window.defterAgents.run(route, { text: t, files, reply: rq });
   });
+}
+/* sohbetteki son fotoğraf: üretilen / düzenlenen görsel ya da kullanıcının eklediği görsel */
+function lastChatImage() {
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const m = chat[i];
+    if (m.img || /^image\//.test(m.blob?.type || '')) return { m };
+    const a = (m.atts || []).filter((x) => /^image\//.test(x.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(x.name || '')).at(-1);
+    if (a) return { m, a };
+  }
+  return null;
+}
+async function chatImageFile({ m, a }) {
+  let b = null;
+  if (a) b = await attBlob(a);
+  else if (m.blob instanceof Blob) b = m.blob;
+  else if (m.img) b = await (await fetch(m.img)).blob();
+  if (!b) throw new Error('Sohbetteki son fotoğrafın dosyası bu cihazda yok; fotoğrafı yeniden ekleyip yaz.');
+  const name = a?.name || `class-gorsel.${b.type === 'image/jpeg' ? 'jpg' : 'png'}`;
+  return new File([b], name, { type: b.type || 'image/png' });
 }
 /* komut kutusu yok: yazılan cümle önce ajanlara, sonra açık stüdyo emirlerine bakılır.
    Her yol işini want(ajan adı, iş) ile bildirir; naturalCmd önce yalnız planlar, sonra onay kartıyla sorar. */
@@ -1279,6 +1304,15 @@ function routeCmd(t) {
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
   if (!pending.length && toolCmd(t)) return true;
   if (studioText(t)) return true;
+  /* düzenleme isteği ama fotoğraf eklenmemiş: sohbetteki son fotoğraf düzenlenir ("bunu siyah beyaz yap") */
+  if (!pending.some((p) => p.img) && window.defterAgents && editRequest(t, { hasImage: !!lastChatImage() })) {
+    const src = lastChatImage();
+    if (src) return want('Fotoğraf düzenleme ajanı', () => {
+      clearQ();
+      chatImageFile(src).then((file) => window.defterAgents.run({ pluginId: 'image.edit', score: 99, name: 'Fotoğraf düzenleme ajanı' }, { text: t, files: [file] }))
+        .catch((e) => toast(e?.message || 'Fotoğraf açılamadı.'));
+    });
+  }
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
   for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) return want(STUDIO_AGENT[kind] || 'Stüdyo', () => { clearQ(); studioCmd(kind, fixed ?? m[1].trim(), t); }); }
@@ -2192,9 +2226,9 @@ async function importAll(o) {
 }
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 /* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
-async function submitText(t) {
+async function submitText(t, { voice } = {}) {
   t = String(t || '').trim(); if (!t) return '';
-  if (busy) throw new Error('Başka bir işlem sürüyor.');
+  if (busy) throw Object.assign(new Error('Başka bir işlem sürüyor.'), { code: 'BUSY' });
   const before = chat.length;
   const settle = async () => { await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200)); };
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;
@@ -2221,7 +2255,7 @@ async function submitText(t) {
     for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200));
   } else {
     if (needModel()) throw new Error('Önce bir model seç.');
-    await ask(t);
+    await ask(t, { voice });
   }
   const m = chat.slice(before).reverse().find((x) => x.role !== 'user' && !x.live);
   return m?.err ? '' : (m?.text || '');
