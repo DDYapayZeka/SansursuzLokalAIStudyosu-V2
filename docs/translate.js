@@ -8,7 +8,8 @@ const LANGUAGES = [
   ['tr', 'Türkçe'], ['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['ru', 'Русский'],
   ['ar', 'العربية'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['pt', 'Português'], ['zh-CN', '中文'],
 ];
-const ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M.5,2V18A1.5,1.5,0,0,0,2,19.5H17L10.5.5H2A1.5,1.5,0,0,0,.5,2Z"/><path d="M12,4.5H22A1.5,1.5,0,0,1,23.5,6V22A1.5,1.5,0,0,1,22,23.5H13.5l-1.5-4"/><line x1="17" x2="13.5" y1="19.5" y2="23.5"/><g class="trAc"><line x1="14.5" x2="21.5" y1="10.5" y2="10.5"/><line x1="17.5" x2="17.5" y1="9.5" y2="10.5"/><path d="M20,10.5c0,1.1-1.77,4.42-4,6"/><path d="M16,13c.54,1.33,4,4.5,4,4.5"/></g></svg>';
+/* Blogger › svg.translate-1 birebir: 22px, 1.25 çizgi, sayfadaki "G" ve "文" harfleri vurgu renginde (.trAc → --ac) */
+const ICON = '<svg class="trIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px;stroke-width:1.25"><path d="M.5,2V18A1.5,1.5,0,0,0,2,19.5H17L10.5.5H2A1.5,1.5,0,0,0,.5,2Z"/><path d="M12,4.5H22A1.5,1.5,0,0,1,23.5,6V22A1.5,1.5,0,0,1,22,23.5H13.5l-1.5-4"/><line x1="17" x2="13.5" y1="19.5" y2="23.5"/><g class="trAc"><line x1="14.5" x2="21.5" y1="10.5" y2="10.5"/><line x1="17.5" x2="17.5" y1="9.5" y2="10.5"/><path d="M20,10.5c0,1.1-1.77,4.42-4,6"/><path d="M16,13c.54,1.33,4,4.5,4,4.5"/><path d="M10.1,7.46a4,4,0,1,0,1.4,3h-4"/></g></svg>';
 const TICK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
 const cookieLang = () => { const m = document.cookie.match(/(?:^|;\s*)googtrans=([^;]*)/); const v = m && decodeURIComponent(m[1]).split('/').pop(); return v || 'tr'; };
