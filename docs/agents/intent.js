@@ -18,7 +18,7 @@ const NEED = String.raw`(?:lazım|gerek(?:li)?|istiyorum|isterim|ister\s+misin)`
 const IMG_RX = [
   new RegExp(String.raw`^(?:bana\s+|bir\s+|lütfen\s+)*()${IMG_NOUN}\s+${IMG_VERBS}${TAIL}`, 'i'),
   new RegExp(String.raw`^(.{2,}?)\s+(${IMG_NOUN})\s+${IMG_VERBS}${TAIL}`, 'i'),
-  new RegExp(String.raw`^(?:bana\s+|bir\s+|lütfen\s+)*${IMG_NOUN}\s+${IMG_VERBS}\s*[:,-]?\s*(.{2,})$`, 'i'),
+  new RegExp(String.raw`^(?:bana\s+|bir\s+|lütfen\s+)*${IMG_NOUN}\s+${IMG_VERBS}(?=[\s:,-])\s*[:,-]?\s*(.{2,})$`, 'i'), /* "resim yapmayı seviyorum" eşleşmesin: fiilden sonra boşluk ya da iki nokta */
   new RegExp(String.raw`^(.{2,}?)\s+(?:${IMG_NOUN}\s+)?çiz${POLITE}${TAIL}`, 'i'),
   new RegExp(String.raw`^(.{2,}?)\s+${IMG_NOUN}\s+${NEED}${TAIL}`, 'i'),
 ];
@@ -26,7 +26,7 @@ const VID_VERBS = verb(['oluştur', 'üret', 'yap', 'çek', 'hazırla', 'canland
 const VID_NOUN = String.raw`(?:video|videosu|videosunu|animasyon|animasyonu|animasyonunu|klip|klibi|klibini)`;
 const VID_RX = [
   new RegExp(String.raw`^(.{2,}?)\s+${VID_NOUN}\s+${VID_VERBS}${TAIL}`, 'i'),
-  new RegExp(String.raw`^(?:bana\s+|bir\s+|lütfen\s+)*${VID_NOUN}\s+${VID_VERBS}\s*[:,-]?\s*(.{2,})$`, 'i'),
+  new RegExp(String.raw`^(?:bana\s+|bir\s+|lütfen\s+)*${VID_NOUN}\s+${VID_VERBS}(?=[\s:,-])\s*[:,-]?\s*(.{2,})$`, 'i'),
   new RegExp(String.raw`^(.{2,}?)\s+${VID_NOUN}\s+${NEED}${TAIL}`, 'i'),
 ];
 

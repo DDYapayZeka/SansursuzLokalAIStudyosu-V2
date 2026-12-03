@@ -16,6 +16,7 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
@@ -1265,52 +1266,12 @@ function redo(t) {
   ask(t);
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
-const NAT = [
-  [/^(?:görsel|resim|fotoğraf|illüstrasyon|çizim)\s+(?:üret|oluştur|çiz|yap)\s*[:,-]?\s*(.*)$/i, 'image'],
-  [/^(.{3,}?)\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?)\s+(?:çiz|oluştur|üret|yap)\s*[.!]*$/i, 'image'],
-  [/^(.{3,}?)\s+çiz\s*[.!]*$/i, 'image'],
-  [/^(.{3,}?)\s+(?:videosu(?:nu)?)\s+(?:oluştur|üret|yap|çek)\s*[.!]*$/i, 'video'],
-  [/^(.{3,}?)\s+(?:müziği(?:ni)?|müzik|şarkısı(?:nı)?|şarkı)\s+(?:oluştur|üret|yap|bestele)\s*[.!]*$/i, 'music'],
-  [/^(?:bunu|son cevabı|cevabı|onu)\s+seslendir\s*[.!]*$/i, 'tts', ''],
-  [/^seslendir\s*[:,-]\s*(.+)$/i, 'tts'],
-  [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i, 'web'],
-];
-/* Araçlar artık yazıyla da çalışır: "zihin haritası çıkar", "sesli özet hazırla", "bilgi kartları yap", "SSS hazırlar mısın"…
-   Ad + emir kipi (ya da "… mısın") gerekir; soru cümleleri ("zihin haritası nedir?") sohbete gider. */
-const TOOL_NAT = [
-  [/sesli\s+özet|podcast/i, 'podcast'],
-  [/zihin\s+harita/i, 'map'],
-  [/görsel\s+özet|infografi[kğ]|bilgi\s+grafiğ/i, 'infographic'],
-  [/bilgi\s+kart|flash\s*card|ezber\s+kart/i, 'cards'],
-  [/quiz|kısa\s+sınav|çoktan\s+seçmeli|(?:^|\s)test(?=\s+(?:hazırla|oluştur|üret))/i, 'quiz'],
-  [/ana\s+fikir/i, 'fikir'],
-  [/(?:^|\s)sss(?:\s|$|[.!?]|'|’)|sık\s+sorulan\s+soru/i, 'sss'],
-  [/çalışma\s+rehber/i, 'rehber'],
-];
-const TOOL_VERB = /(?:^|\s)(?:çıkar|oluştur|hazırla|yap|üret|ver|göster|yaz|getir|başlat)(?:[ıiuü]?r\s+m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?|ar\s+m[ıi]s[ıi]n(?:[ıi]z)?|er\s+mis[i]n(?:iz)?)?(?:\s+lütfen)?\s*[.!?]*$/i;
-const TOOL_ASK = /(?:^|\s)(?:nedir|ne\s+demek|nasıl|neden|niçin|niye|kaç|hangi)(?:\s|$|[?.!])/i;
+/* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
 function toolCmd(t) {
-  if (t.length > 160 || TOOL_ASK.test(t)) return false;
-  for (const [rx, id] of TOOL_NAT) {
-    const m = t.match(rx); if (!m) continue;
-    const rest = t.slice(m.index + m[0].length).replace(/^\S*/, '').replace(/[.!]+$/, '').trim();
-    const words = (x) => x.split(/\s+/).filter(Boolean).length;
-    const verb = TOOL_VERB.test(t) && words(rest.replace(TOOL_VERB, '')) <= 2;
-    if (!(verb || (!rest && words(t.slice(0, m.index)) <= 2 && !/\?$/.test(t)))) continue;
-    const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
-    return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
-  }
-  return false;
+  const id = toolMatch(t); if (!id) return false;
+  const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
+  return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
 }
-/* Stüdyolar yazıyla: "ses stüdyosunu aç", dosyasız "yazıya dök" (dosya seçtirir), "<adres> kaynak ekle" */
-const STUDIO_NAMES = [[/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
-const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
-const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)\s*[.!]*$/i;
-const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
-const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
-/* Modeller, Sistem ve Dönüştür sohbetten: iş burada çalışır, sonuç sohbete düşer */
-const MODELISH = /gemma|qwen|llama|phi|mistral|deepseek|smol|granite|minicpm|lfm|\.gguf|\b\d+(?:\.\d+)?b\b/i;
-const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
 const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
 /* take(): bekleyen ekler ancak iş onaylanınca alınır (onay kartı beklerken dosyalar kaybolmasın) */
 function hubChat(t, via, fn, take) {
@@ -1344,24 +1305,17 @@ function toolChat(t) {
     }, takeFiles);
   }
   if (!C) return false;
-  if (/^(?:modelleri?\s+(?:listele|göster|getir)|yüklü\s+modeller(?:i\s+göster)?|model\s+listesi|hangi\s+modeller\s+var)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Modeller', C.models);
-  let m = t.match(/^(?:hugging\s*face['’]?(?:te|de|ta|da)?|hf['’]?(?:de|te)?|gguf)\s+(.+?)\s+(?:ara|bul)\s*[.!]*$/i);
-  if (m) return hubChat(t, 'Modeller', (set, sg) => C.hf(m[1], set, sg));
-  m = t.match(/^(.+?)\s+modelini\s+indir\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+indir\s*[.!]*$/i));
-  if (m) return hubChat(t, 'Modeller', (set, sg) => C.download(m[1], set, sg));
-  m = t.match(/^(.+?)\s+modelini\s+(?:kullan|yükle|başlat|seç)\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+(?:kullan|yükle|başlat)\s*[.!]*$/i));
-  if (m) return hubChat(t, 'Modeller', (set, sg) => C.use(m[1], set, sg));
-  if (/^(?:güncelleme\s+var\s+mı|güncellemeleri?\s+(?:denetle|kontrol\s+et)|sürüm\s+güncel\s+mi)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateCheck);
-  if (/^(?:güncellemeyi\s+uygula|class['’]?ı\s+güncelle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateApply);
-  if (/^(?:diski\s+temizle|önbelleği\s+temizle|temizlik\s+yap|gereksiz\s+dosyaları\s+temizle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.cleanup);
-  if (/^(?:sistem\s+(?:durumu|bilgisi)|tanılama|donanım(?:ım)?(?:\s+ne)?|bilgisayarım(?:ın)?\s+özellikleri)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.sysInfo);
-  if (/(?:hugging\s*face|\bhf)\s+(?:anahtar|token)/i.test(t)) { clearQ(); keyCard('hf', '', t); return true; }
-  return false;
+  const h = hubMatch(t);
+  if (!h) return false;
+  if (h.kind === 'hfKey') { clearQ(); keyCard('hf', '', t); return true; }
+  const via = ['models', 'hf', 'download', 'use'].includes(h.kind) ? 'Modeller' : 'Sistem';
+  const fn = { models: C.models, hf: (set, sg) => C.hf(h.arg, set, sg), download: (set, sg) => C.download(h.arg, set, sg), use: (set, sg) => C.use(h.arg, set, sg), updateCheck: C.updateCheck, updateApply: C.updateApply, cleanup: C.cleanup, sysInfo: C.sysInfo }[h.kind];
+  return hubChat(t, via, fn);
 }
 function studioText(t) {
   if (toolChat(t)) return true;
-  const o = t.match(STUDIO_OPEN);
-  if (o) { const id = STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1]; if (id && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(id); return true; } }
+  const so = studioOpen(t);
+  if (so && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(so); return true; }
   if (!pending.length && STT_BARE.test(t)) return want('Yazıya dökme ajanı', () => { clearQ(); studioCmd('stt', '', t); });
   const u = t.match(URL_ADD);
   if (u && URL_VERB.test(t) && !/youtu\.?be/i.test(u[1])) {
@@ -1410,6 +1364,7 @@ async function chatImageFile({ m, a }) {
 const STUDIO_AGENT = { image: 'Görsel ajanı', tts: 'Seslendirme ajanı', music: 'Müzik ajanı', video: 'Video ajanı', web: 'Web araştırma ajanı', stt: 'Yazıya dökme ajanı' };
 function routeCmd(t) {
   if (t.length > 400) return false;
+  t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
   /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
@@ -1428,7 +1383,8 @@ function routeCmd(t) {
   }
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
-  for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) return want(STUDIO_AGENT[kind] || 'Stüdyo', () => { clearQ(); studioCmd(kind, fixed ?? m[1].trim(), t); }); }
+  const nat = natMatch(t);
+  if (nat) return want(STUDIO_AGENT[nat.kind] || 'Stüdyo', () => { clearQ(); studioCmd(nat.kind, nat.arg, t); });
   return false;
 }
 let planOnly = null;
