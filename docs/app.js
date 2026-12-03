@@ -16,6 +16,7 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
+import { identifyFile, describeFile } from './agents/filekind.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 (() => {
@@ -857,9 +858,12 @@ function extractImageToolRequest(text) {
 const VOICE_HINT = '\n\nSESLİ SOHBET: Cevabın yüksek sesle okunacak. Doğal, sıcak ve samimi bir konuşma diliyle kısa cevap ver (genelde 2–4 cümle). Başlık, madde işareti, tablo, kod, bağlantı ve emoji kullanma. Kullanıcı derdini anlatıyorsa önce dinlediğini ve anladığını göster, yargılama; sonra nazikçe yardımcı ol ya da kısa bir soru sor.';
 /* canlı cevap metni: sesli sohbet cümle cümle seslendirebilsin diye */
 const liveEmit = (m, phase) => { try { window.dispatchEvent(new CustomEvent('defter:live', { detail: { id: m.id, text: m.text || '', phase } })); } catch {} };
-function buildChatMessages(question, { voice } = {}) {
-  const on = enabledSources(); const hist = chat.filter((m) => !m.err).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.slice(0, 1200) }));
-  const extra = (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (voice ? VOICE_HINT : '');
+function buildChatMessages(question, { voice, fileCtx } = {}) {
+  const on = enabledSources();
+  /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
+  const hist = chat.filter((m) => !m.err).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, 1200) }));
+  const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
+  const extra = files + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (voice ? VOICE_HINT : '');
   if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + IMAGE_TOOL_HINT + extra }, ...hist, { role: 'user', content: question }], cites: [] };
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
   let hits = search(question, on, 8); let used = 0; const picked = [];
@@ -887,9 +891,9 @@ const singleAgent = createAgent({
   searchMore: (q, n) => search(q, enabledSources(), n),
 });
 
-async function askAgent(question, { reply: rq, atts, voice } = {}) {
+async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
-  const { messages, cites } = buildChatMessages(full, { voice });
+  const { messages, cites } = buildChatMessages(full, { voice, fileCtx });
   const fitted = await fitSystem(messages);
   const ctl = beginTask('asistan'); if (!ctl) return null;
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası · tek asistan` : 'Tek asistan (çevrimdışı/yerel destekli)';
@@ -913,12 +917,12 @@ async function askAgent(question, { reply: rq, atts, voice } = {}) {
   return last;
 }
 
-async function ask(question, { reply: rq, atts, voice } = {}) {
+async function ask(question, { reply: rq, atts, voice, fileCtx } = {}) {
   if (CFG.agent !== false && engine.kind !== 'demo' && engine.kind !== 'none') {
-    return askAgent(question, { reply: rq, atts, voice });
+    return askAgent(question, { reply: rq, atts, voice, fileCtx });
   }
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
-  const { messages, cites } = buildChatMessages(full, { voice });
+  const { messages, cites } = buildChatMessages(full, { voice, fileCtx });
   const fitted = await fitSystem(messages);
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '';
   const res = await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
@@ -978,6 +982,7 @@ async function addSource(title, text, kind, lang) {
 }
 $('#addFile').onclick = () => $('#srcDlg').showModal();
 async function ingestFiles(files) {
+  const out = [];
   for (const f of files) {
     try {
       toast(`${f.name} okunuyor…`);
@@ -986,8 +991,28 @@ async function ingestFiles(files) {
       const kind = /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : language?.label || 'Dosya';
       await addSource(f.name, text, kind, language?.id);
       toast(language ? `${f.name} eklendi · ${language.label}` : '');
-    } catch (err) { toast(`${f.name} okunamadı: ${err.message || err}`); }
+      out.push({ name: f.name, text });
+    } catch (err) { toast(`${f.name} okunamadı: ${err.message || err}`); out.push({ name: f.name, err: String(err?.message || err) }); }
   }
+  return out;
+}
+/* Ekli dosyalar modele doğrudan anlatılır: türü (dosyanın baytlarından), boyutu ve okunabiliyorsa içeriğin başı.
+   Böylece "bu dosya ne?", "bunu özetle" kaynak aramasına takılmadan cevaplanır. */
+async function fileContext(files, read) {
+  const budget = Math.max(1500, Math.round((engine.nctx || 4096) * 1.1)); let used = 0; const parts = [];
+  for (const f of files) {
+    let info; try { info = await identifyFile(f.file || f); } catch { info = null; }
+    const r = read.find((x) => x.name === f.name);
+    let line = info ? describeFile(info) : `${f.name} — tür tanınamadı`;
+    if (r?.err) line += `\n  (okunamadı: ${r.err})`;
+    const body = String(r?.text || '').trim();
+    if (body) {
+      const cut = body.slice(0, Math.max(0, Math.min(3500, budget - used))); used += cut.length;
+      if (cut) line += `\n  İçeriğin başı${cut.length < body.length ? ` (${body.length} karakterin ilk ${cut.length} karakteri; tamamı kaynaklarda)` : ''}:\n  «${cut}»`;
+    } else if (!r && !info?.text && info?.category !== 'image') line += '\n  (içeriği metin olarak okunamıyor; yalnız türü biliniyor)';
+    parts.push('- ' + line);
+  }
+  return parts.join('\n');
 }
 $('#fileInput').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; await ingestFiles(files); };
 let noteMode = false;
@@ -1107,9 +1132,11 @@ async function sendPlain(t) {
   if (t && needModel()) return;
   const atts = pending.map(({ name, size, sub, file }) => ({ name, size, sub: sub.split(' · ')[0], type: file.type || '', bid: keepAtt(file) })); const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto';
-  for (const f of files) { if (f.url) URL.revokeObjectURL(f.url); if (f.ok) await ingestFiles([f.file]); }
+  const read = [];
+  for (const f of files) { if (f.url) URL.revokeObjectURL(f.url); if (f.ok) read.push(...await ingestFiles([f.file])); }
+  const fileCtx = files.length ? await fileContext(files, read) : '';
   if (!t) { chat.push({ id: uid(), at: Date.now(), role: 'user', text: '', atts, ...(rq ? { reply: rq } : {}) }); renderChat(); persistChat(); toast(`${files.filter((f) => f.ok).length} dosya kaynak olarak eklendi.`); return; }
-  await ask(t, { reply: rq, atts });
+  await ask(t, { reply: rq, atts, fileCtx });
 }
 $('#attBtn').onclick = () => $('#chatFile').click();
 $('#chatFile').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addPending(f); };

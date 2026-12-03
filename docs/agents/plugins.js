@@ -49,6 +49,13 @@ export const BUILTIN_PLUGINS = [
     },
   },
   {
+    id: 'file.create', name: 'Dosya ajanı', icon: 'DS', tags: ['dosya', 'word', 'excel', 'csv', 'json', 'html', 'txt', 'markdown'],
+    description: 'Son cevabı ya da istenen içeriği Word, Excel (CSV), JSON, HTML, TXT, Markdown ya da kod dosyası yapıp sohbete koyar.',
+    triggers: { intent: 'file' },
+    offline: true, harness: 'auto',
+    workflow: { output: 'file', nodes: [node('file', 'file.create', {}, { agent: 'writer', criteriaText: 'Dosya oluştu ve biçimi doğrulandı' })] },
+  },
+  {
     id: 'image.edit',
     name: 'Fotoğraf düzenleme ajanı',
     description: 'Eklenen (ya da sohbetteki son) fotoğrafı düzenler. Döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin: cihazda, modelsiz. Arka plan değiştirme, nesne silme, tarz dönüştürme: PC’de yerel görsel modeliyle.',

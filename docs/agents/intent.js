@@ -1,3 +1,5 @@
+import { fileRequest } from './filemake.js';
+
 /* Türkçe niyet çözümleyici (saf, DOM'suz; Node'da test edilir).
    Amaç kararlılık: görsel üret / video üret / fotoğraf düzenle istekleri küçük yerel modelin araç çağırmasına
    bırakılmaz, kurallarla yakalanır. Kibar biçimler de tanınır: "çizer misin", "oluşturabilir misin", "yap lütfen",
@@ -117,5 +119,6 @@ export function intentPoints(kind, text, files = []) {
   if (kind === 'image') return !img && imageRequest(text) ? 20 : 0;
   if (kind === 'video') return videoRequest(text) ? 20 : 0;
   if (kind === 'edit') return editRequest(text, { hasImage: img }) ? 30 : 0;
+  if (kind === 'file') return !files.length && fileRequest(text) ? 25 : 0;
   return 0;
 }

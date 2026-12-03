@@ -1,6 +1,7 @@
 import { escapeHtml, extOf, fold, normalizeText, truncate, uid } from './util.js';
 import { imageRequest, videoRequest, editRequest, isImageFile } from './intent.js';
 import { editImage, describe as describeEdits } from './photoedit.js';
+import { fileRequest, FORMATS, convertText, cleanModelOutput, validate, formatPrompt, fileName, toCsv, mdToText } from './filemake.js';
 import { createPerf } from '../perf.js';
 import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
 
@@ -403,6 +404,44 @@ export function registerCoreTools(tools) {
   });
 
   /* Fotoğraf düzenleme: yerel işlemler cihazda (modelsiz); üretken düzenleme PC'deki yerel görsel modeliyle (img2img) */
+  /* Dosya ajanı: son cevabı ya da istenen içeriği Word / CSV (Excel) / JSON / HTML / TXT / MD / kod dosyası yapar ve sohbete koyar.
+     Var olan metin kesin kurallarla dönüştürülür; yeni içerik modelden istenir ve biçimi doğrulanır (bozuksa bir kez düzelttirilir). */
+  tools.register('file.create', async (input, ctx) => {
+    const text = String(input.text || '');
+    const req = fileRequest(text);
+    if (!req) throw new Error('Hangi biçimde dosya istediğini anlayamadım. Örnek: “bunu Word olarak ver”, “alışveriş listesi için txt dosyası oluştur”, “tabloyu Excel’e aktar”.');
+    const F = FORMATS[req.fmt]; const b = ctx.bridge || {};
+    let data; let note = ''; let title = req.subject;
+    if (req.fromLast) {
+      const last = b.lastAnswer?.();
+      if (!last?.text) throw new Error('Dosyaya çevrilecek bir cevap yok. Önce bir şey sor ya da “… hakkında Word belgesi oluştur” diye yaz.');
+      title ||= String(last.text).replace(/^#+\s*/, '').split('\n').find((l) => l.trim())?.replace(/[*_`#]/g, '').trim().slice(0, 60) || 'class-belge';
+      ctx.onPhase?.(`Son cevap ${F.label} yapılıyor…`);
+      const r = convertText(last.text, req.fmt, { title, mdHtml: b.md });
+      data = r.data; note = r.note || '';
+    } else {
+      const harness = b.engine?.kind === 'demo' ? null : await ctx.harnesses.pick('any', 'llm');
+      if (!harness) throw new Error('Yeni içerik yazmak için bir model gerekli (Model’den seç). Var olan bir cevabı dosya yapmak için “bunu Word olarak ver” de.');
+      ctx.onPhase?.(`${F.label} için içerik yazılıyor…`);
+      const ask = async (extra = '') => cleanModelOutput(await harness.complete([
+        { role: 'system', content: `Kullanıcı bir ${F.label} istiyor. ${formatPrompt(req.fmt)} Türkçe yaz. Sadece dosyanın içeriğini ver.` },
+        { role: 'user', content: text + extra },
+      ], { maxTokens: 1500 }), req.fmt);
+      let body = await ask(); let v = validate(req.fmt, body);
+      if (!v.ok) { ctx.onPhase?.('Biçim hatası düzeltiliyor…'); body = await ask(`\n\nÖnceki denemen geçersizdi (${v.error}). Kurala tam uy.`); v = validate(req.fmt, body); }
+      if (!v.ok) throw new Error(`Model geçerli bir ${F.label} yazamadı (${v.error}); sahte dosya gönderilmedi. Daha büyük bir model dene ya da içeriği önce sohbette iste, sonra “bunu ${req.fmt === 'xlsx' ? 'Excel' : req.fmt.toUpperCase()} olarak ver” de.`);
+      if (req.fmt === 'json') data = JSON.stringify(v.value, null, 2) + '\n';
+      else if (req.fmt === 'csv' || req.fmt === 'xlsx') data = toCsv(v.value, { sep: req.fmt === 'xlsx' ? ';' : ',', bom: req.fmt === 'xlsx' });
+      else if (req.fmt === 'txt') data = mdToText(body);
+      else data = convertText(body, req.fmt, { title: title || '', mdHtml: b.md }).data;
+      title ||= 'class-dosya';
+    }
+    const blob = new Blob([data], { type: F.mime });
+    const filename = fileName(title, F.ext);
+    if (req.fmt === 'xlsx') note = [note, 'Excel’de açılan CSV (gerçek .xlsx değil)'].filter(Boolean).join(' · ');
+    return { type: 'blob', mime: F.mime, filename, blob, size: blob.size, note };
+  });
+
   tools.register('image.edit', async (input, ctx) => {
     const files = (input.files || [input.file]).filter(Boolean);
     const file = files.find(isImageFile);
