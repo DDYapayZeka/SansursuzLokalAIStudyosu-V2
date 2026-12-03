@@ -146,7 +146,8 @@ function navFoot(onClose) {
     miniSlider([
       { icon: 'mailf', label: 'E-posta', run: () => { onClose?.(); window.defterContact?.open(); } },
       { icon: 'verifyf', label: 'Gizlilik', href: 'https://aleyulala.github.io/saved/?view=privacy' },
-      { icon: 'sms', label: 'Yorumlar', href: 'https://aleyulala.blogspot.com/p/muhabbet.html' }]),
+      /* Saved ile aynı: her yorum düğmesi İletişim penceresini açar */
+      { icon: 'sms', label: 'Yorumlar', run: () => { onClose?.(); window.defterContact?.open(); } }]),
     miniSlider([
       { icon: 'insta', label: 'Instagram', href: 'https://www.instagram.com/aleyul.ala/' },
       { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },

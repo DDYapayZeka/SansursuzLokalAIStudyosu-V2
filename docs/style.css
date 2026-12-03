@@ -1821,13 +1821,6 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .ccChk input{accent-color:var(--ac);width:16px;height:16px}
 .ccKey .stIn{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
 
-/* ---------- #Sohbet: Saved'deki SohbetModal ile aynı alt pencere (plus.js openSohbet) ---------- */
-dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:none;margin:0;padding:0!important;overflow:hidden}
-.sohbetFrame{position:absolute;left:0;top:0;width:100%;height:calc(100% + 66px);border:0;background:transparent}
-.sohbetNo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:24px;text-align:center;color:var(--mu)}
-.sohbetNo p{margin:0;max-width:340px;line-height:1.5}
-.fsBar .sohbetExt{margin-inline-start:auto;margin-inline-end:6px;width:32px;height:32px;display:inline-grid;place-items:center;border-radius:12px;color:inherit;opacity:.85}
-.fsBar .sohbetExt:hover,.fsBar .sohbetExt:focus-visible{opacity:1;color:var(--ac);background:var(--btn)}
 /* şeritteki #Sohbet ve #İletişim slaytları (Saved .ntf-contact-text): ikisi aynı kalın yazı; düğme olan #İletişim yazı tipini sıfırlamaz */
 .ntfBar .ntfSl button.ntfChat{border:0;background:transparent;padding:0;color:var(--tx);font-family:inherit;line-height:inherit;cursor:pointer}.ntfBar .ntfSl button.ntfChat:hover,.ntfBar .ntfSl button.ntfChat:focus-visible{color:var(--ac)}
 .ntfBar .ntfSl .ntfChat{display:inline-flex;align-items:center;gap:8px;font-size:1.05rem;font-weight:700;letter-spacing:-.01em;text-transform:none}
@@ -1867,6 +1860,7 @@ dialog.fs.sohbet>.dlg.sohbetIn{position:relative;flex:1;min-height:0;max-width:n
 .stItem{display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:var(--rt,12px);background:transparent;color:var(--tx);font:inherit;cursor:pointer}
 .stItem:hover,.stItem:focus-visible{background:var(--btn);outline:none}
 .stItem[hidden]{display:none}
+a.stItem{text-decoration:none;box-sizing:border-box}
 .stMeter .tIc,.stItem .tIc{flex:none;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;margin:0;font-size:0;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
 .stChev{display:inline-flex;flex:none;color:var(--mu);opacity:.6}
 .stItem:hover .stChev,.stItem:focus-visible .stChev{opacity:1}

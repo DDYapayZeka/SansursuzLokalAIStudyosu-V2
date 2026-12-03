@@ -26,11 +26,17 @@ const ICO = {
   disk: svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18M7 17h.01M11 17h.01"/>'),
   lock: svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>'),
   trash: svg('<path d="M4 7h16M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7M10 11v6M14 11v6"/>'),
+  /* Hakkında satırları */
+  kbd: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/>'),
+  dock: svg('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16M9.5 12H21"/>'),
+  inst: svg('<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3M11 18h2"/>'),
+  redo: svg('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
+  code: svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),
   chev: svg('<path d="m9 6 6 6-6 6"/>', 16),
 };
 /* Kaynaklar › Notlar listesiyle aynı görünüm: simge karosu, kalın başlık, küçük açıklama */
-function item(icon, title, sub, onclick, cls = '') {
-  return el('button', { type: 'button', className: 'stItem' + (cls ? ' ' + cls : ''), onclick },
+function item(icon, title, sub, onclick, cls = '', href = '') {
+  return el(href ? 'a' : 'button', { ...(href ? { href, target: '_blank', rel: 'noopener noreferrer' } : { type: 'button', onclick }), className: 'stItem' + (cls ? ' ' + cls : '') },
     el('span', { className: 'tIc', innerHTML: icon }), el('span', { className: 't' }, el('b', { textContent: title }), el('small', { textContent: sub })), el('span', { className: 'stChev', innerHTML: ICO.chev }));
 }
 const group = (label, ...kids) => el('div', { className: 'stGroup' }, el('small', { className: 'stGl', textContent: label }), el('div', { className: 'stList' }, ...kids.filter(Boolean)));
@@ -151,9 +157,10 @@ function openSettings(section) {
   file.onchange = async () => { const f = file.files[0]; if (!f) return; try { const n = await A().importAll(JSON.parse(await f.text())); dataMsg.textContent = `${n} kayıt geri yüklendi.`; } catch (e) { dataMsg.textContent = 'Yüklenemedi: ' + e.message; } file.value = ''; };
   const scr = () => `${innerWidth}×${innerHeight} · DPR ${devicePixelRatio} · ${innerWidth > innerHeight ? 'yatay' : 'dikey'} · ${matchMedia('(pointer:coarse)').matches ? 'dokunmatik' : 'fare'}${navigator.getGamepads && [...navigator.getGamepads()].some(Boolean) ? ' · oyun kolu bağlı' : ''}`;
   const diag = el('pre', { className: 'cite stDiag', textContent: A().diagnose() });
+  const installed = !!window.defterShell?.standalone?.();
   body.replaceChildren(
     el('div', { className: 'stTop' }, el('h2', { textContent: 'Ayarlar' }), el('p', { className: 'muted', textContent: 'Görünüm, yapay zekâ motoru, sohbet ve veriler. Her şey yalnızca bu cihazda saklanır.' }),
-      el('nav', { className: 'stNav' }, ...[['look', 'Görünüm'], ['engine', 'Motor'], ['chat', 'Sohbet'], ['data', 'Veri'], ['device', 'Cihaz'], ['about', 'Hakkında']].map(([k, l]) => btn(l, () => body.querySelector('#st-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 'sm')))),
+      el('nav', { className: 'stNav' }, ...[['look', 'Görünüm'], ['engine', 'Motor'], ['chat', 'Sohbet'], ['data', 'Veri'], ['about', 'Hakkında'], ['device', 'Cihaz']].map(([k, l]) => btn(l, () => body.querySelector('#st-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 'sm')))),
     card('look', ICO.look, 'Görünüm',
       row('Tema', seg('Tema', [['dark', 'Koyu'], ['light', 'Açık'], ['system', 'Cihaz']], A().getTheme(), (v) => A().setTheme(v))),
       row('Yazı ve arayüz boyutu', seg('Boyut', [[0.9, 'Küçük'], [1, 'Normal'], [1.1, 'Büyük'], [1.2, 'Çok büyük']], lsGet('class-zoom', 1), (v) => { lsSet('class-zoom', v); applyPrefs(); })),
@@ -201,12 +208,23 @@ function openSettings(section) {
           location.reload();
         }, 'danger')),
       file, dataMsg),
+    /* Hakkında: Veri ve yedek ile aynı düzen — üstte sürüm kutusu, altta simge karolu satırlar */
+    card('about', ICO.info, 'Hakkında',
+      el('div', { className: 'stMeter' },
+        el('div', { className: 'stMeterH' }, el('span', { className: 'tIc', innerHTML: ICO.info }), el('span', { className: 't' }, el('b', { textContent: 'Class v' + VERSION }), el('small', { textContent: 'Kaynaklarınla çalışan not defteri · veriler yalnızca bu cihazda' }))),
+        el('div', { className: 'stChips' }, ...['Yerel', 'Gizli', 'Açık kaynak'].map((t) => el('span', { className: 'stChip', textContent: t })),
+          el('span', { className: 'stChip' + (installed ? ' on' : ''), textContent: installed ? 'Uygulama olarak kurulu' : 'Tarayıcıda açık' }))),
+      group('Yardım',
+        item(ICO.kbd, 'Klavye ve oyun kolu', 'Kısayollar, D-pad ve oyun kolu tuşları', () => window.defterHelp?.()),
+        window.defterDock?.wide() ? item(ICO.dock, 'Pencere düzeni aç / kapat', 'Paneller sürüklenebilen pencerelere dönüşür', () => { d.close(); window.defterDock.toggle(); }) : null),
+      group('Uygulama',
+        installed ? null : item(ICO.inst, 'Uygulama olarak kur', 'Ana ekrana ekle, kendi penceresinde açılsın', () => { d.close(); window.defterShell?.install(); }),
+        item(ICO.redo, 'Kurulumu yeniden başlat', 'İlk açılış sihirbazını baştan aç', () => { d.close(); openSetup(); })),
+      group('Bağlantılar',
+        item(ICO.code, 'GitHub', 'Aleyulala/Class · kaynak kodu, sürümler', null, '', 'https://github.com/Aleyulala/Class'))),
     card('device', ICO.dev, 'Cihaz',
       row('Ekran', el('small', { textContent: scr() })),
-      diag, el('div', { className: 'stBtns' }, btn('Tanılamayı kopyala', () => navigator.clipboard?.writeText(diag.textContent)))),
-    card('about', ICO.info, 'Hakkında',
-      row('Sürüm', el('small', { textContent: 'Class v' + VERSION + ' · yerel, gizli, açık kaynak' })),
-      el('div', { className: 'stBtns' }, btn('Klavye ve oyun kolu', () => window.defterHelp?.()), window.defterDock?.wide() ? btn('Pencere düzeni aç / kapat', () => { d.close(); window.defterDock.toggle(); }) : null, window.defterShell?.standalone?.() ? null : btn('Uygulama olarak kur', () => { d.close(); window.defterShell?.install(); }), btn('Kurulumu yeniden başlat', () => { d.close(); openSetup(); }), el('a', { className: 'btn', href: 'https://github.com/Aleyulala/Class', target: '_blank', rel: 'noopener noreferrer', textContent: 'GitHub' }))));
+      diag, el('div', { className: 'stBtns' }, btn('Tanılamayı kopyala', () => navigator.clipboard?.writeText(diag.textContent)))));
   if (!d.open) d.showModal();
   if (section) setTimeout(() => body.querySelector('#st-' + section)?.scrollIntoView({ block: 'start' }), 60);
 }
