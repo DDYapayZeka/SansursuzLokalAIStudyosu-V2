@@ -2021,3 +2021,25 @@ button.attCard{font:inherit;color:inherit;text-align:left;cursor:pointer;padding
 button.attCard:hover .attTitle,button.attCard:focus-visible .attTitle{color:var(--ac)}
 .fileOpen{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0}
 .fileOpen:hover b,.fileOpen:focus-visible b{color:var(--ac)}
+
+/* ===== Telefon klavyesi açıkken (html.kbOpen, app.js): alttan açılan pencereler klavyenin üstüne oturur ===== */
+html.kbOpen dialog.fs,html.kbOpen dialog.spot,html.kbOpen .cSheet{bottom:var(--vvBottom,0px)!important}
+html.kbOpen .hubSheet{bottom:var(--vvBottom,0px)}
+@media (max-width:900px){html.kbOpen dialog.vw{inset:auto 0 var(--vvBottom,0px) 0;margin:0 auto}}
+/* yazarken alt menü ve yüzen düğmeler yer kaplamasın, klavye kayarken ortada belirmesin */
+html.kbOpen .mobM,html.kbOpen .qeF,html.kbOpen .tTb{display:none!important}
+
+/* ===== Dar telefon üst çubuğu: CLASS yazısı sağdaki düğmelerin üstüne binmesin ===== */
+@media (max-width:430px){
+  .top{padding-inline:max(10px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-right,0px))!important;gap:4px!important}
+  .top .tl{gap:2px;overflow:hidden}
+  .top .tr{gap:2px!important}
+  .top .tr>.ib,.top .tl>.ib{min-width:40px!important;width:40px!important}
+  .top .wmI{display:none}
+  .top .logoLink{margin-inline-start:4px;min-width:0}
+  .top .wm{overflow:hidden;text-overflow:clip}
+}
+@media (max-width:350px){
+  .top .tr>.ib,.top .tl>.ib{min-width:36px!important;width:36px!important}
+  .top .wm{font-size:14px}
+}

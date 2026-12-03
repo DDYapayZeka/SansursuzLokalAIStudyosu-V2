@@ -125,6 +125,11 @@ const race = (p, signal) => new Promise((resolve, reject) => {
   Promise.resolve(p).then(resolve, reject).finally(() => signal.removeEventListener('abort', ab));
 });
 const isAbort = (e) => e?.name === 'AbortError';
+/* tarayıcının İngilizce mikrofon hataları kullanıcıya Türkçe ve ne yapacağını söyleyerek gösterilir */
+const NO_MIC = 'Mikrofon bulunamadı. Cihazda çalışan bir mikrofon olduğundan emin olup yeniden dene; yazıyla sohbet çalışmaya devam eder.';
+const BUSY_MIC = 'Mikrofon şu an başka bir uygulamada kullanılıyor (ör. arama ya da kayıt). O uygulamayı kapatıp yeniden dene.';
+const MIC_ERR = { NotFoundError: NO_MIC, DevicesNotFoundError: NO_MIC, OverconstrainedError: NO_MIC, NotReadableError: BUSY_MIC, TrackStartError: BUSY_MIC };
+export const voiceErrorText = (e) => MIC_ERR[e?.name] || String(e?.message || e || 'Bilinmeyen hata');
 const isDenied = (e) => e?.name === 'NotAllowedError' || e?.name === 'SecurityError' || /permission|izin/i.test(String(e?.message || ''));
 
 export function createVoiceSession({
@@ -177,12 +182,13 @@ export function createVoiceSession({
       try { await turn(signal); }
       catch (e) {
         if (!alive) return;
-        if (isAbort(e) || signal.aborted) continue; /* söz kesme: yeniden dinle */
+        if (signal.aborted) continue; /* söz kesme: yeniden dinle */
+        if (isAbort(e)) { await sleep(150); continue; } /* oynatma yarıda kesildi vb.: döngü boşa dönmesin */
         if (isDenied(e)) { alive = false; set(VSTATE.denied, { partial: '', message: 'Mikrofon izni verilmedi. Tarayıcının adres çubuğundan izin verip yeniden dene; yazıyla sohbet çalışmaya devam eder.' }); return; }
         if (e?.soft) { set(VSTATE.listening, { partial: '', message: String(e.message || e) }); continue; }
         if (e?.transient && fails < retries) { fails++; set(VSTATE.listening, { partial: '', message: `Bağlantı aksadı, yeniden deneniyor (${fails}/${retries})…` }); await sleep(600 * fails); continue; }
         alive = false;
-        set(VSTATE.error, { partial: '', message: String(e?.message || e) });
+        set(VSTATE.error, { partial: '', message: voiceErrorText(e) });
         return;
       }
     }

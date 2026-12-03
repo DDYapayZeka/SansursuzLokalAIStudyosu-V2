@@ -19,16 +19,46 @@ import { editRequest } from './agents/intent.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 
 const $ = (s, r = document) => r.querySelector(s);
+/* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
+   küçültür; sabit (position:fixed) alt pencereler klavyenin arkasında kalır, tarayıcı yazı kutusunu göstermek için
+   sayfayı kaydırır ve ekran zıplar. Burada görünür alanın yüksekliği (--vvh) ve klavyenin kapladığı alt pay
+   (--vvBottom) CSS'e verilir; klavye açıkken <html class="kbOpen"> olur ve alt pencereler klavyenin üstüne oturur. */
 (() => {
-  const vv = window.visualViewport;
+  const vv = window.visualViewport, root = document.documentElement;
+  const NOKB = /^(checkbox|radio|range|button|submit|reset|file|color|image|hidden)$/i;
+  const editable = (e) => !!e && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !NOKB.test(e.type || '')));
+  let prev = '';
   const set = () => {
-    const root = document.documentElement;
-    root.style.setProperty('--vvh', Math.round(vv ? vv.height : window.innerHeight) + 'px');
-    root.style.setProperty('--vvBottom', vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px' : '0px');
+    const H = Math.max(root.clientHeight || 0, innerHeight); /* sabit öğelerin dayandığı yerleşim alanı (adres çubuğu gizliyken büyür) */
+    const zoom = vv ? vv.scale || 1 : 1;
+    const h = vv ? (zoom > 1.05 ? H : vv.height) : innerHeight; /* iki parmakla yakınlaştırınca sayfa küçülmesin */
+    const below = vv && zoom <= 1.05 ? Math.max(0, Math.round(H - vv.height - vv.offsetTop)) : 0;
+    const kb = !!vv && zoom <= 1.05 && H - vv.height > 120 && editable(document.activeElement);
+    const key = `${Math.round(h)}|${below}|${kb}`;
+    if (key === prev) return; prev = key;
+    root.style.setProperty('--vvh', Math.round(h) + 'px');
+    root.style.setProperty('--vvBottom', below + 'px');
+    root.classList.toggle('kbOpen', kb);
   };
+  /* Pencere içindeki yazı kutusu klavye yerleştikten sonra görünür alanda değilse yalnız pencerenin kaydırma alanı
+     kaydırılır (scrollIntoView taşması gizli pencerenin kendisini de kaydırıp tutamacı/alt çubuğu kaydırabiliyordu) */
+  const scroller = (e) => { for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n; } return null; };
+  const reveal = (e) => {
+    if (!editable(e) || !e.isConnected || document.activeElement !== e) return;
+    if (!e.closest('dialog[open], .cSheet, .hubSheet')) return;
+    const sc = scroller(e); if (!sc) return;
+    const r = e.getBoundingClientRect(), s = sc.getBoundingClientRect();
+    const vt = vv ? vv.offsetTop : 0, top = Math.max(s.top, vt), bot = Math.min(s.bottom, vt + (vv ? vv.height : innerHeight));
+    if (bot - top < 40 || (r.top >= top + 8 && r.bottom <= bot - 8)) return;
+    sc.scrollTop += r.height > (bot - top) * 0.6 ? r.top - top - 8 : r.top + r.height / 2 - (top + bot) / 2;
+  };
+  let tmr = 0;
+  const settle = (e) => { clearTimeout(tmr); tmr = setTimeout(() => { set(); reveal(e || document.activeElement); }, 320); };
   set();
-  if (vv) { vv.addEventListener('resize', set); vv.addEventListener('scroll', set); }
+  if (vv) { vv.addEventListener('resize', () => { set(); settle(); }); vv.addEventListener('scroll', set); }
   else window.addEventListener('resize', set);
+  document.addEventListener('focusin', (ev) => { set(); if (editable(ev.target)) settle(ev.target); });
+  document.addEventListener('focusout', () => setTimeout(set, 60));
 })();
 /* Stüdyo simgeleri: Görsel / Ses şeridiyle aynı çizgi stili */
 const sic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;

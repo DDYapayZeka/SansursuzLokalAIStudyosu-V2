@@ -201,3 +201,19 @@ test('söz kesme düşünürken de çalışır: cevap sinyali iptal edilir (mode
   assert.equal(v.state, VSTATE.listening);
   v.stop();
 });
+
+test('mikrofon hataları Türkçe ve ne yapılacağını söyler; oturum hata durumunda durur', async () => {
+  const { voiceErrorText } = await import('../docs/voice.js');
+  assert.match(voiceErrorText(Object.assign(new Error('Requested device not found'), { name: 'NotFoundError' })), /Mikrofon bulunamadı/);
+  assert.match(voiceErrorText(Object.assign(new Error('Could not start audio source'), { name: 'NotReadableError' })), /başka bir uygulamada/);
+  assert.equal(voiceErrorText(new Error('Sunucu kapalı')), 'Sunucu kapalı');
+  const states = [];
+  const s = createVoiceSession({
+    listen: async () => { throw Object.assign(new Error('Requested device not found'), { name: 'NotFoundError' }); },
+    reply: async () => '', speak: async () => {}, onState: (x) => states.push(x),
+  });
+  s.start();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(s.state, VSTATE.error);
+  assert.match(s.message, /Mikrofon bulunamadı/);
+});
