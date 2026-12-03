@@ -42,18 +42,9 @@ export function createAgent(d) {
         const cleanPrompt = str(prompt, 1000);
         await d.chatTask({
           via: 'Görsel', label: 'Görsel üretiliyor', signal: x.signal,
-          run: async (set, signal) => {
-            try { return await H().gen.image({ prompt: cleanPrompt }, set, signal); }
-            catch (err) {
-              /* Yerel sunucu ve API yoksa çevrimdışı vektör görsel yedeğiyle tek sohbette tamamla */
-              const srvOk = !!(await H()?.server())?.ok;
-              const apiOk = !!H()?.gen?.apiCaps?.()?.image;
-              if (srvOk || apiOk) throw err;
-              const esc = (s) => String(s || '').replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]));
-              const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="640" viewBox="0 0 1024 640"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#141824"/><stop offset="55%" stop-color="#1e293b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs><rect width="1024" height="640" rx="28" fill="url(#g)"/><circle cx="820" cy="140" r="110" fill="#60cdff" opacity=".2"/><text x="64" y="130" fill="#60cdff" font-family="system-ui,sans-serif" font-size="22" font-weight="700">CLASS ÇEVRİMDIŞI GÖRSEL</text><foreignObject x="64" y="170" width="896" height="360"><div xmlns="http://www.w3.org/1999/xhtml" style="color:#f8fafc;font:600 38px/1.35 system-ui,sans-serif;word-wrap:break-word">${esc(cleanPrompt)}</div></foreignObject></svg>`;
-              return { blob: new Blob([svg], { type: 'image/svg+xml' }), text: `${cleanPrompt} · çevrimdışı poster` };
-            }
-          },
+          /* Görsel modeli (PC'de yerel sunucu ya da görsel destekli API) yoksa sahte görsel ÜRETİLMEZ:
+             hata sohbette açıkça görünür ve modele araç hatası olarak döner. */
+          run: (set, signal) => H().gen.image({ prompt: cleanPrompt }, set, signal),
         });
         return 'Görsel üretildi ve sohbette gösterildi.';
       } },

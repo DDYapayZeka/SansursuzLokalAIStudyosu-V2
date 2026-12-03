@@ -1,4 +1,7 @@
 import { escapeHtml, extOf, fold, normalizeText, truncate, uid } from './util.js';
+import { imageRequest, videoRequest, editRequest, isImageFile } from './intent.js';
+import { editImage, describe as describeEdits } from './photoedit.js';
+import { fileRequest, FORMATS, convertText, cleanModelOutput, validate, formatPrompt, fileName, toCsv, mdToText } from './filemake.js';
 import { createPerf } from '../perf.js';
 import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
 
@@ -320,11 +323,23 @@ export function registerCoreTools(tools) {
     .replace(/\s+çiz\s*[.!]*$/i, '')
     .trim() || String(raw || 'clean editorial illustration').trim();
 
+  /* Yerel modelin yazdığı İngilizce istemi süz: ilk anlamlı satır, tırnaksız, en çok 400 karakter.
+     Model yoksa (istem = kullanıcının cümlesi) ya da cevap bozuksa konu kullanılır. */
+  const briefPrompt = (brief, request, subject) => {
+    let p = String(brief || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
+    p = p.replace(/^(?:prompt|istem|english\s+prompt)\s*[:：-]\s*/i, '').replace(/^["'“”‘’`*]+|["'“”‘’`*]+$/g, '').trim();
+    const bad = !p || p === String(request || '').trim() || p.length > 400 || /^(?:sure|certainly|here|of course|tabii|elbette|tamam|üzgünüm|sorry|i\s+can(?:'|no)t|as an ai)/i.test(p);
+    return bad ? (subject || p || request) : p;
+  };
+
   tools.register('image.sd', async (input, ctx) => {
     /* Kullanıcının asıl cümlesinde çizilecek bir konu var mı? ("resim çiz" tek başına yetmez) */
     const request = String(input.text || '');
-    if (request && !imageSubject(request)) throw new Error('Ne çizilsin? Konuyu da yaz (ör. “dağ resmi çiz”, “gün batımında deniz görseli üret”).');
-    const prompt = cleanImagePrompt(input.prompt || input.text || '');
+    const ir = imageRequest(request);
+    const subject = ir ? ir.subject : imageSubject(request);
+    if (request && !subject) throw new Error('Ne çizilsin? Konuyu da yaz (ör. “dağ resmi çiz”, “gün batımında deniz görseli üret”).');
+    /* Küçük yerel model istemi bozarsa (boş, çok uzun, "Tabii! İşte…" gibi) konu doğrudan kullanılır */
+    const prompt = cleanImagePrompt(briefPrompt(input.prompt, request, subject));
     const hubGen = globalThis.defterHub?.gen;
     const hasApiImage = Boolean(hubGen?.apiCaps?.()?.image);
     const server = await ctx.harnesses.pick('server', 'api');
@@ -332,7 +347,7 @@ export function registerCoreTools(tools) {
     /* Sağlayıcı yoksa sahte görsel üretilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
     if (!server && !hasApiImage) {
       if (/poster/i.test(request)) return tools.run('image.poster', { ...input, prompt: imageSubject(request) || prompt }, ctx);
-      throw new Error('Görsel üretilemedi: görsel sağlayıcısı yok. En kolayı: Ayarlar › Yapay zekâ motoru › API’de Gemini (ya da OpenRouter) anahtarını kaydet — görsel “Nano Banana” ile üretilir. Ya da Class’ı yerel sunucuyla (windows.bat / linux.sh / mac.sh) aç ve Stüdyo › Modeller’den SD-Turbo indir.');
+      throw Object.assign(new Error('Görsel üretilemedi: bu cihazda çalışan bir görsel modeli yok, bu yüzden sahte görsel gönderilmedi. Ajanla üretmek için Class’ı PC’de yerel sunucuyla (windows.bat / linux.sh / mac.sh) aç ve Stüdyo › Modeller’den SD-Turbo indir; telefon o PC’ye bağlanınca da çalışır. Yapay zekâ ile istersen: sohbete “sağlayıcı seç” yaz, Gemini anahtarını gir.'), { off: true });
     }
 
     // Preferred path: defterHub.gen.image handles local auto-start/auto-swap AND OpenAI-compatible API
@@ -388,6 +403,76 @@ export function registerCoreTools(tools) {
     return { type: 'blob', mime, filename: (file.name || 'gorsel').replace(/\.[^.]+$/, '') + '.' + ext, blob, size: blob.size };
   });
 
+  /* Fotoğraf düzenleme: yerel işlemler cihazda (modelsiz); üretken düzenleme PC'deki yerel görsel modeliyle (img2img) */
+  /* Dosya ajanı: son cevabı ya da istenen içeriği Word / CSV (Excel) / JSON / HTML / TXT / MD / kod dosyası yapar ve sohbete koyar.
+     Var olan metin kesin kurallarla dönüştürülür; yeni içerik modelden istenir ve biçimi doğrulanır (bozuksa bir kez düzelttirilir). */
+  tools.register('file.create', async (input, ctx) => {
+    const text = String(input.text || '');
+    const req = fileRequest(text);
+    if (!req) throw new Error('Hangi biçimde dosya istediğini anlayamadım. Örnek: “bunu Word olarak ver”, “alışveriş listesi için txt dosyası oluştur”, “tabloyu Excel’e aktar”.');
+    const F = FORMATS[req.fmt]; const b = ctx.bridge || {};
+    let data; let note = ''; let title = req.subject;
+    if (req.fromLast) {
+      const last = b.lastAnswer?.();
+      if (!last?.text) throw new Error('Dosyaya çevrilecek bir cevap yok. Önce bir şey sor ya da “… hakkında Word belgesi oluştur” diye yaz.');
+      title ||= String(last.text).replace(/^#+\s*/, '').split('\n').find((l) => l.trim())?.replace(/[*_`#]/g, '').trim().slice(0, 60) || 'class-belge';
+      ctx.onPhase?.(`Son cevap ${F.label} yapılıyor…`);
+      const r = convertText(last.text, req.fmt, { title, mdHtml: b.md });
+      data = r.data; note = r.note || '';
+    } else {
+      const harness = b.engine?.kind === 'demo' ? null : await ctx.harnesses.pick('any', 'llm');
+      if (!harness) throw new Error('Yeni içerik yazmak için bir model gerekli (Model’den seç). Var olan bir cevabı dosya yapmak için “bunu Word olarak ver” de.');
+      ctx.onPhase?.(`${F.label} için içerik yazılıyor…`);
+      const ask = async (extra = '') => cleanModelOutput(await harness.complete([
+        { role: 'system', content: `Kullanıcı bir ${F.label} istiyor. ${formatPrompt(req.fmt)} Türkçe yaz. Sadece dosyanın içeriğini ver.` },
+        { role: 'user', content: text + extra },
+      ], { maxTokens: 1500 }), req.fmt);
+      let body = await ask(); let v = validate(req.fmt, body);
+      if (!v.ok) { ctx.onPhase?.('Biçim hatası düzeltiliyor…'); body = await ask(`\n\nÖnceki denemen geçersizdi (${v.error}). Kurala tam uy.`); v = validate(req.fmt, body); }
+      if (!v.ok) throw new Error(`Model geçerli bir ${F.label} yazamadı (${v.error}); sahte dosya gönderilmedi. Daha büyük bir model dene ya da içeriği önce sohbette iste, sonra “bunu ${req.fmt === 'xlsx' ? 'Excel' : req.fmt.toUpperCase()} olarak ver” de.`);
+      if (req.fmt === 'json') data = JSON.stringify(v.value, null, 2) + '\n';
+      else if (req.fmt === 'csv' || req.fmt === 'xlsx') data = toCsv(v.value, { sep: req.fmt === 'xlsx' ? ';' : ',', bom: req.fmt === 'xlsx' });
+      else if (req.fmt === 'txt') data = mdToText(body);
+      else data = convertText(body, req.fmt, { title: title || '', mdHtml: b.md }).data;
+      title ||= 'class-dosya';
+    }
+    const blob = new Blob([data], { type: F.mime });
+    const filename = fileName(title, F.ext);
+    if (req.fmt === 'xlsx') note = [note, 'Excel’de açılan CSV (gerçek .xlsx değil)'].filter(Boolean).join(' · ');
+    return { type: 'blob', mime: F.mime, filename, blob, size: blob.size, note };
+  });
+
+  tools.register('image.edit', async (input, ctx) => {
+    const files = (input.files || [input.file]).filter(Boolean);
+    const file = files.find(isImageFile);
+    if (!file) throw new Error('Düzenlenecek fotoğraf yok: fotoğrafı ekleyip yaz (ör. “bu fotoğrafı siyah beyaz yap”).');
+    const req = editRequest(String(input.text || ''), { hasImage: true });
+    if (!req) throw new Error('Ne yapılsın? Ör. “siyah beyaz yap”, “90 derece döndür”, “kare kırp”, “daha parlak yap”, “arka planı deniz yap”.');
+    const base = String(file.name || 'fotograf').replace(/\.[^.]+$/, '');
+    if (req.ops.length) {
+      ctx.onPhase?.('Fotoğraf cihazda düzenleniyor…');
+      const r = await editImage(file.file || file, req.ops);
+      const ext = r.blob.type === 'image/jpeg' ? 'jpg' : 'png';
+      return { type: 'blob', mime: r.blob.type, filename: `${base}-duzenlendi.${ext}`, blob: r.blob, size: r.blob.size, note: describeEdits(req.ops), width: r.width, height: r.height };
+    }
+    /* üretken düzenleme: yalnız yerel sunucu (ajan) */
+    const server = await ctx.harnesses.pick('server');
+    if (!server) throw Object.assign(new Error('Bu düzenleme (arka plan, nesne silme / ekleme, tarz değiştirme) bir görsel modeli ister; bu cihazda yok, bu yüzden sahte sonuç gönderilmedi. Ajanla yapmak için Class’ı PC’de yerel sunucuyla aç ve bir görsel modeli (ör. SD-Turbo) indir. Modelsiz yapılabilenler: döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin.'), { off: true });
+    ctx.onPhase?.('Ajan (yerel sunucu) fotoğrafı düzenliyor…');
+    /* model 512–768 px ile çalışır: fotoğraf önce küçültülür, kenarlar 64'ün katına yuvarlanır */
+    const small = await editImage(file.file || file, [], { maxSide: 768, mime: 'image/png' });
+    const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(new Error('Fotoğraf okunamadı.')); fr.readAsDataURL(small.blob); });
+    const r64 = (v) => Math.max(256, Math.round(v / 64) * 64);
+    const result = await server.fetchApi('/api/images/edit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctx.signal,
+      body: JSON.stringify({ prompt: req.prompt, image: b64, strength: Number(input.strength) || 0.55, width: r64(small.width), height: r64(small.height) }),
+    });
+    const raw = result?.image || result?.images?.[0] || '';
+    if (!raw) throw new Error('Görsel modeli düzenlenmiş fotoğrafı döndürmedi.');
+    const dataUrl = raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`;
+    return { type: 'data', mime: 'image/png', filename: `${base}-duzenlendi.png`, content: dataUrl, dataUrl, prompt: req.prompt, model: result?.model || '', size: Math.round(raw.length * 0.75) };
+  });
+
   tools.register('convert.media', async (input, ctx) => {
     const server = await ctx.harnesses.pick('server', 'api');
     if (!server) throw new Error('Ses/video dönüştürme yerel sunucu ister. Tarayıcıda yalnızca metin, CSV/JSON, HTML ve görsel dönüşümleri çevrimdışı çalışır.');
@@ -404,7 +489,8 @@ export function registerCoreTools(tools) {
     .trim();
   tools.register('video.gen', async (input, ctx) => {
     const gen = globalThis.defterHub?.gen; if (!gen?.video) throw new Error('Video stüdyosu yüklenemedi.');
-    const prompt = cleanMediaPrompt(input.prompt || input.text) || 'a short cinematic scene, smooth camera motion';
+    const vr = videoRequest(String(input.text || ''));
+    const prompt = cleanMediaPrompt(briefPrompt(input.prompt, input.text, vr?.subject) || input.text) || 'a short cinematic scene, smooth camera motion';
     const r = await gen.video({ prompt, duration: Number(input.duration) || 3 }, (t) => ctx.onPhase?.(t), ctx.signal);
     if (!r?.video) throw new Error('Video modeli video döndürmedi.');
     return { type: 'media', kind: 'video', url: r.video, filename: r.name || 'class-video.mp4', prompt };
