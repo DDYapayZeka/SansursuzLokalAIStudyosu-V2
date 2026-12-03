@@ -86,6 +86,45 @@ const RESIZE = /(?:yüzde\s*(\d{1,3})|%\s*(\d{1,3})|(\d{2,4})\s*(?:px|piksel))\s
 const GEN = /arka\s*plan|arkaplan|sil(?:\s|$|[.!])|kaldır(?:\s|$|[.!])|çıkar(?:\s|$|[.!])|ekle(?:\s|$|[.!])|koy(?:\s|$|[.!])|giydir|takı?(?:\s|$|[.!])|tarzında|tarzına|stiline|stilinde|anime|çizgi\s*film|karikatür|yağlı\s*boya|sulu\s*boya|piksel\s*art|gülümse|yaşlandır|gençleştir|değiştir/i;
 const EDIT_VERB = /(?:yap|çevir|döndür|kırp|küçült|büyüt|ayarla|düzelt|düzenle|aynala|aydınlat|karart|netleştir|bulanıklaştır|sil|kaldır|çıkar|ekle|koy|değiştir|dönüştür|giydir|ver)(?:[ıiuüae]r\s*m[ıiuü]s[ıiuü]n|y?[ae]bil[iı]r\s*m[ıiuü]s[ıiuü]n|sene|[ıiuü]n)?(?:\s+lütfen)?\s*[.!?]*$/i;
 
+/* ---------- rötuş: nesne / yazı silme, yazı değiştirme, genişletme (işaretleme penceresinde, cihazda) ----------
+   Türkçe karaktersiz yazım da tanınır ("yaziyi sil", "genislet", "expend et"). */
+const TXT = String.raw`(?:yaz[ıi](?:y[ıi]|lar[ıi]?|s[ıi]n[ıi]|lar)?|metn?[ıi]?n?[ıi]?|metinler[ıi]?|logo(?:yu|lar[ıi]?)?|filigran(?:[ıi])?|amblem(?:i)?|altyaz[ıi](?:y[ıi])?|watermark|tarih(?:i)?)`;
+const TEXT_RX = new RegExp(`(?:^|\\s|["”'’»])${TXT}(?=\\s|$|[.,!?])`, 'i');
+const RM_RX = /(?:^|\s)(?:sil|kald[ıi]r|temizle|[çc][ıi]kar|yok\s+et|kaz[ıi])(?:[ıi]r\s*m[ıi]s[ıi]n|ebil[ıi]r\s*m[ıi]s[ıi]n|[ıi]n|sene)?(?:\s+l[üu]tfen)?\s*[.!?]*$/i;
+const EXPAND_RX = /geni[şs]let|exp[ae]nd|outpaint|uzat|kenarlar[ıi]n[ıi]\s+(?:doldur|tamamla)|(?:tuvali|[çc]er[çc]eveyi)\s+b[üu]y[üu]t/i;
+const OBJ_RX = /(?:nesne|cisim|obje|[şs]ey(?:i|leri)?|ki[şs]i(?:yi)?|insan(?:[ıi]|lar[ıi])?|adam[ıi]?|kad[ıi]n[ıi]?|[çc]ocu[ğg]u|araba(?:y[ıi])?|ara[çc][ıi]?|direk|direği|kablo|[çc][öo]p|leke|sivilce|g[öo]lge|tel(?:i|leri)|tabela|[öo]ndeki|arkadaki|ortadaki|yandaki|soldaki|sa[ğg]daki|k[öo][şs]edeki|fazlal[ıi]k|istenmeyen|bunu|[şs]unu)/i;
+const SETTXT_RX = /(?:^|\s)(?:olarak\s+|diye\s+|ile\s+)?(?:de[ğg]i[şs]tir|de[ğg]i[şs]tir|deistir|yap|yaz|olsun)(?:[ıi]r\s*m[ıi]s[ıi]n|ebil[ıi]r\s*m[ıi]s[ıi]n|[ıi]n|sene)?(?:\s+l[üu]tfen)?\s*[.!?]*$/i;
+const QUOTE_RX = /["“”‘’«»']([^"“”‘’«»']{1,80})["“”‘’«»']/g;
+
+/** "öndeki nesneyi kaldır" → { kind:'erase', target:'object' }; "yazıyı sil" → { kind:'erase', target:'text' };
+ *  "yazıyı 'İndirim' yap" → { kind:'text', newText:'İndirim', oldText:'' }; "16:9 genişlet" → { kind:'expand', ratio:'16:9', pct:0, sides:[] } */
+export function retouchRequest(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 300 || ASK.test(t)) return null;
+  if (/arka\s*plan|arkaplan/i.test(t)) return null; /* arka planı değiştirmek/kaldırmak nesneyi ayırt etmeyi ister: görsel modeli yolu */
+  if (EXPAND_RX.test(t)) {
+    const r = t.match(/(\d{1,2})\s*[:/x]\s*(\d{1,2})/);
+    const ratio = r ? `${r[1]}:${r[2]}` : /kare/i.test(t) ? '1:1' : /yatay|geni[şs]\s*ekran/i.test(t) ? '16:9' : /dikey|hikaye|story/i.test(t) ? '9:16' : '';
+    const p = t.match(/(?:%|y[üu]zde)\s*(\d{1,3})/i);
+    const sides = [];
+    if (!ratio) { if (/sol(?:a|u|da)?(?:\s|$)/i.test(t)) sides.push('left'); if (/sa[ğg](?:a|ı|ı|da)?(?:\s|$)/i.test(t)) sides.push('right'); if (/(?:^|\s)(?:[üu]st|yukar[ıi])/i.test(t)) sides.push('top'); if (/(?:^|\s)(?:alt(?:a|[ıi])?|a[şs]a[ğg][ıi])(?:\s|$)/i.test(t)) sides.push('bottom'); }
+    return { kind: 'expand', ratio, pct: p ? Math.min(100, Number(p[1])) : 0, sides };
+  }
+  const quotes = [...t.matchAll(QUOTE_RX)].map((m) => m[1].trim()).filter(Boolean);
+  const tm = t.match(TEXT_RX);
+  if (tm && SETTXT_RX.test(t) && !RM_RX.test(t)) {
+    let newText = quotes.length >= 2 ? quotes[1] : quotes[0] || '';
+    if (!newText) { /* tırnaksız: "yazıyı Merhaba yap" → Merhaba */
+      const rest = t.slice(tm.index + tm[0].length).replace(SETTXT_RX, '').replace(/^\s*(?:[şs]u|[şs]una|[şs][öo]yle|bununla|yerine)\s*:?\s*/i, '').replace(/\s+(?:yerine|olarak|diye|ile)\s*$/i, '').trim();
+      if (rest && rest.length <= 80 && !/^(?:de[ğg]i[şs]tir|deistir|ba[şs]ka|farkl[ıi])/i.test(rest)) newText = rest;
+    }
+    return { kind: 'text', newText, oldText: quotes.length >= 2 ? quotes[0] : '' };
+  }
+  if (tm && RM_RX.test(t)) return { kind: 'erase', target: 'text' };
+  if (RM_RX.test(t) && OBJ_RX.test(t)) return { kind: 'erase', target: 'object' };
+  return null;
+}
+
 /** Düzenleme komutunu işlemlere çevirir.
  *  Dönen: null (düzenleme değil) ya da { ops: [...yerel işlemler], generative: bool, prompt: string } */
 export function editRequest(text, { hasImage = false } = {}) {
@@ -93,6 +132,8 @@ export function editRequest(text, { hasImage = false } = {}) {
   if (!t || t.length > 300 || ASK.test(t)) return null;
   const mentionsPhoto = new RegExp(PHOTO, 'i').test(t);
   if (!mentionsPhoto && !hasImage) return null;
+  const retouch = retouchRequest(t);
+  if (retouch) return { ops: [], generative: false, prompt: '', retouch };
   if (!EDIT_VERB.test(t) && !/\b(?:filtre|efekt)\b/i.test(t)) return null;
   const ops = [];
   for (const [rx, mk] of GEOM) if (rx.test(t)) ops.push(mk());

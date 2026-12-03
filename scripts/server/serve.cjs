@@ -11682,13 +11682,16 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // POST /api/images/generate - Unified image generation endpoint for chat & studio
   // Automatically selects & starts the available local image backend (sd-server / OpenVINO / CoreML)
   // and remembers the active LLM so subsequent text chat auto-reloads seamlessly.
-  // POST /api/images/edit - aynı motorla fotoğraf düzenleme (img2img): { prompt, image: dataURL|base64, strength, width, height }
+  // POST /api/images/edit - aynı motorla fotoğraf düzenleme (img2img): { prompt, image: dataURL|base64, strength, width, height, mask?: dataURL (beyaz = yeniden çiz) }
   if ((req.url === "/api/images/generate" || req.url === "/api/images/edit") && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
     const isEdit = req.url === "/api/images/edit";
     const initImage = isEdit ? String(body.image || "").replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "") : "";
     if (isEdit && (!initImage || !/^[A-Za-z0-9+/=]+$/.test(initImage))) return json(res, 400, { ok: false, code: "BAD_IMAGE", error: "Düzenlenecek fotoğraf gelmedi (image alanı boş ya da geçersiz)." });
+    /* isteğe bağlı maske (beyaz = yeniden çizilecek yer): nesne silme, yazı silme, genişletme */
+    const maskImage = isEdit && body.mask ? String(body.mask).replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "") : "";
+    if (maskImage && !/^[A-Za-z0-9+/=]+$/.test(maskImage)) return json(res, 400, { ok: false, code: "BAD_MASK", error: "Maske geçersiz (base64 PNG bekleniyor)." });
     const strength = Math.max(0.15, Math.min(0.9, Number(body.strength) || 0.55));
     let checked;
     try { checked = validateImageRequest(body); } catch (err) { return json(res, err.status || 400, { ok: false, code: "BAD_PROMPT", error: err.message }); }
@@ -11750,6 +11753,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           batch_size: 1,
         };
         if (isEdit) Object.assign(sdPayload, { init_images: [initImage], denoising_strength: strength });
+        if (maskImage) Object.assign(sdPayload, { mask: maskImage, mask_blur: 4, inpainting_fill: 1, inpaint_full_res: false, inpainting_mask_invert: 0 });
         let sdRes;
         try { sdRes = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/${isEdit ? "img2img" : "txt2img"}`, sdPayload, 600000); }
         catch (e) {

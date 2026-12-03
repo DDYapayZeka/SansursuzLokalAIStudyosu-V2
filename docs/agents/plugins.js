@@ -58,7 +58,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'image.edit',
     name: 'Fotoğraf düzenleme ajanı',
-    description: 'Eklenen (ya da sohbetteki son) fotoğrafı düzenler. Döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin: cihazda, modelsiz. Arka plan değiştirme, nesne silme, tarz dönüştürme: PC’de yerel görsel modeliyle.',
+    description: 'Eklenen (ya da sohbetteki son) fotoğrafı düzenler. Döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin: cihazda, modelsiz. Nesne / yazı silme, yazı değiştirme, genişletme: yeri sen işaretlersin, fotoğrafın kendi dokusuyla cihazda doldurulur. Arka plan değiştirme, tarz dönüştürme: PC’de yerel görsel modeliyle.',
     icon: 'FD',
     tags: ['fotoğraf', 'düzenle', 'görsel', 'edit'],
     triggers: { files: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif'], intent: 'edit' },

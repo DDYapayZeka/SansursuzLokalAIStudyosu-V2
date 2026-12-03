@@ -2043,3 +2043,19 @@ html.kbOpen .mobM,html.kbOpen .qeF,html.kbOpen .tTb{display:none!important}
   .top .tr>.ib,.top .tl>.ib{min-width:36px!important;width:36px!important}
   .top .wm{font-size:14px}
 }
+
+/* ===== Fotoğraf rötuşu penceresi (retouch-ui.js): nesne / yazı silme, yazı değiştirme, genişletme ===== */
+.rtBody{display:flex;flex-direction:column;gap:10px;padding:8px 14px 14px!important;overflow-y:auto;min-height:0;flex:1}
+.rtHead{display:flex;flex-direction:column;gap:2px}.rtTitle{font-size:16px}.rtHint{margin:0;font-size:13px;line-height:1.45}
+.rtModes{align-self:flex-start}
+.rtStage{display:flex;justify-content:center;align-items:center;min-height:120px;border-radius:12px;background:repeating-conic-gradient(rgba(127,127,127,.16) 0 25%,transparent 0 50%) 0 0/20px 20px;padding:6px}
+.rtWrap{position:relative;display:inline-block;line-height:0;max-width:100%}
+.rtWrap[hidden],.rtPv[hidden],.rtMk[hidden]{display:none!important}
+.rtCv,.rtPv{display:block;max-width:100%;max-height:min(50dvh,540px);width:auto;height:auto;border-radius:8px}
+.rtMk{position:absolute;inset:0;width:100%;height:100%;opacity:.5;touch-action:none;cursor:crosshair;border-radius:8px}
+.rtTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.rtTools[hidden],.rtTxtRow[hidden],.rtExp[hidden]{display:none!important}
+.rtSize{flex:1 1 140px;max-width:260px}
+.rtFoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.rtMsg{margin:0;font-size:13px;color:var(--mu);flex:1 1 180px;min-width:0}
+.rtBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.rtBtns .btn[hidden]{display:none}
+@media (max-width:640px){.rtBtns{width:100%}.rtBtns .btn{flex:1 1 auto}}
