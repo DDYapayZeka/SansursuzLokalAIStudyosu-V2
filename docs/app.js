@@ -17,6 +17,8 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
+import { researchNode, SI as SCI_IC } from './research-ui.js';
+import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
@@ -395,6 +397,8 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
 
 /* ---------------- Durum ---------------- */
 let notebooks = [], nb = null, sources = [], notes = [], outputs = [], chat = [], busy = false, abortCtl = null;
+/* bilimsel araştırma kipi: 'off' | 'fast' | 'deep' (yalnız bu cihazda hatırlanır) */
+let sciMode = (() => { try { const v = localStorage.getItem('class-sci'); return v === 'fast' || v === 'deep' ? v : 'off'; } catch { return 'off'; } })();
 const activeTasks = new Set();
 let bumpActivity = () => {};
 function busyUi(on) {
@@ -444,6 +448,7 @@ function renderSources() {
   $('#selAll').checked = sources.length > 0 && on === sources.length;
   $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
   $('#q').placeholder = on ? 'Soru sorun ya da bir iş yazın (ör. görsel üret, özet çıkar)' : 'Bir şey sorun ya da görsel üretin';
+  sciPlaceholder();
   renderSideTags();
 }
 function renderNotes() { renderOutputs(); }
@@ -615,6 +620,7 @@ function msgNode(m, i) {
   if (mm.audio || mm.video || mm.img) bd.append(mediaCard(mm));
   if (m.kind === 'slides') bd.append(slidesNode(m));
   else if (m.kind === 'web') bd.append(webNode(m));
+  else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
@@ -1169,6 +1175,53 @@ async function sendPlain(t) {
   await ask(t, { reply: rq, atts, fileCtx });
 }
 $('#attBtn').onclick = () => $('#chatFile').click();
+
+/* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
+   Sohbet kutusundaki Bilim düğmesi: Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
+   Seçim yalnız bu cihazda hatırlanır. Açıkken yazılan her soru araştırmaya gider (yine onay kartıyla). */
+const sciDeps = { md, showMenu, toast: (t) => toast(t), addSource: (...a) => addSource(...a), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
+function sciPlaceholder() {
+  const b = $('#sciBtn'); if (!b) return;
+  b.classList.toggle('on', sciMode !== 'off'); b.setAttribute('aria-pressed', String(sciMode !== 'off'));
+  b.querySelector('span').textContent = sciMode === 'deep' ? 'Derin +' : 'Bilim';
+  b.classList.toggle('deep', sciMode === 'deep');
+  b.title = sciMode === 'off' ? 'Bilimsel araştırma kipi (kapalı)' : `Bilimsel araştırma: ${sciMode === 'deep' ? 'Derin +' : 'Hızlı'}`;
+  b.setAttribute('aria-label', b.title);
+  if (sciMode === 'off') return;
+  const last = [...chat].reverse().find((m) => m.role !== 'user' && !m.card);
+  $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma: bilimsel bir soru sor…' : 'Bilimsel bir soru sor…';
+}
+function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }
+{ const b = $('#sciBtn'); if (b) { b.querySelector('i').outerHTML = SCI_IC.flask; b.onclick = () => showMenu(b, [
+  { label: 'Kapalı', sub: 'Normal sohbet', run: () => setSciMode('off') },
+  { label: 'Hızlı araştırma', sub: '2 arama · OpenAlex · makale özetleri', run: () => setSciMode('fast') },
+  { label: 'Derin +', sub: '3 sorgu · OpenAlex + Europe PMC · açık erişim tam metin', run: () => setSciMode('deep') },
+], { title: 'Bilimsel araştırma' }); sciPlaceholder(); } }
+const slimPaper = (p) => ({ ...p, abstract: String(p.abstract || '').slice(0, 1500) });
+async function sciAsk(t, mode = 'fast') {
+  const { research } = await import('./scholar.js');
+  const hasModel = ['wllama', 'server', 'openai'].includes(engine.kind);
+  const prev = [...chat].reverse().find((m) => m.kind === 'research' && !m.err && !m.live);
+  const history = prev ? [{ role: 'user', content: String(prev.sci?.question || '').slice(0, 300) }, { role: 'assistant', content: plain(prev.text).slice(0, 700) }] : [];
+  const budget = Math.round(Math.max(2500, Math.min(24000, (engine.nctx || 4096) * 2.2)));
+  return chatTask({ cmd: t, via: 'Bilimsel araştırma', label: `${SCI_MODES[mode].label} araştırma`, run: async (set, signal) => {
+    const m = chat[chat.length - 1];
+    m.kind = 'research'; m.text = ''; m.sci = { mode, question: t, steps: [], papers: [], phase: 'plan' };
+    const paint = () => { const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) { n.replaceChildren(researchNode(m, sciDeps)); const b = $('#msgs'); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 160) b.scrollTop = b.scrollHeight; } };
+    let raf = 0; const later = () => { bumpActivity(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (m.live) paint(); }); };
+    paint();
+    const stream = hasModel ? async (msgs, o) => { let txt = ''; await chatStream(msgs, { signal: o.signal, maxTokens: Math.max(700, CFG.maxTokens || 0), onToken: (x) => { txt += x; m.text = txt; later(); }, onUsage: (u) => usage.add({ ...u, kind: 'araştırma', label: engine.label || CFG.engine }) }); return txt; } : null;
+    const r = await research(t, {
+      mode, signal, budget, history, context: prev?.sci?.question || '',
+      fetchFn: (u, o) => fetch(u, o),
+      complete: hasModel ? (msgs, o) => complete(msgs, { ...o, signal }) : null, stream,
+      onStep: (st, steps) => { m.sci.steps = steps.map((x) => ({ ...x })); later(); },
+      onPhase: (ph) => { m.sci.phase = ph; if (ph === 'write') m.text = ''; later(); },
+      onPapers: (ps) => { m.sci.papers = ps; later(); },
+    });
+    return { kind: 'research', text: r.answer, sci: { mode, question: t, steps: r.steps, papers: r.papers.map(slimPaper), bad: r.bad, refsDropped: r.refsDropped, wrote: r.wrote, used: r.used, fullTextUsed: r.fullTextUsed, model: r.wrote ? (engine.label || CFG.engine || 'model') : '' } };
+  } }).finally(() => sciPlaceholder());
+}
 $('#chatFile').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addPending(f); };
 { const pc = $('#panelChat'); let dn = 0;
   pc.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { dn++; pc.classList.add('dropOn'); } });
@@ -1359,6 +1412,9 @@ function routeCmd(t) {
   if (t.length > 400) return false;
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
+  /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
+  const sci = pending.length ? null : sciMode !== 'off' ? sciMode : sciIntent(t);
+  if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
   if (!pending.length && toolCmd(t)) return true;
   if (studioText(t)) return true;
   /* düzenleme isteği ama fotoğraf eklenmemiş: sohbetteki son fotoğraf düzenlenir ("bunu siyah beyaz yap") */

@@ -2059,3 +2059,80 @@ html.kbOpen .mobM,html.kbOpen .qeF,html.kbOpen .tTb{display:none!important}
 .rtMsg{margin:0;font-size:13px;color:var(--mu);flex:1 1 180px;min-width:0}
 .rtBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.rtBtns .btn[hidden]{display:none}
 @media (max-width:640px){.rtBtns{width:100%}.rtBtns .btn{flex:1 1 auto}}
+/* ---------- Bilimsel araştırma: adımlar, yazar-yıl rozetleri, makale kartı ---------- */
+#composer .cmpFoot .sciBtn.on{color:var(--ac);border-color:var(--ac)}
+#composer .cmpFoot .sciBtn svg{width:17px;height:17px}
+.sciMsg{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sciSteps{border:1px solid var(--line);border-radius:12px;background:var(--p2,transparent);font-size:13px}
+.sciSteps>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;cursor:pointer;list-style:none;color:var(--tx);font-weight:600;min-height:40px;box-sizing:border-box}
+.sciSteps>summary::-webkit-details-marker{display:none}
+.sciSumIc{display:inline-flex;color:var(--ac)}
+.sciPhase{font-style:normal;font-weight:400;color:var(--mu)}
+.sciStepList{list-style:none;margin:0;padding:0 12px 10px;display:flex;flex-direction:column;gap:6px}
+.sciStep{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.sciDb{flex:none;font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--mu);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.sciQ{flex:1 1 140px;min-width:0;overflow-wrap:anywhere;color:var(--tx)}
+.sciCnt{flex:none;font-style:normal;color:var(--mu);font-size:12px}
+.sciStep.run .sciCnt{color:var(--ac)}.sciStep.err .sciCnt{color:var(--er,#dc2626)}
+.sciAns{min-width:0}
+.sciCites{display:inline-flex;align-items:center;gap:3px;vertical-align:baseline;margin:0 2px;white-space:nowrap}
+.sciChip,.sciMore{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:99px;background:var(--p3);color:var(--tx);font:inherit;font-size:12px;font-weight:600;line-height:1.5;padding:1px 8px;cursor:pointer;max-width:220px}
+.sciChip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sciChip svg{flex:none;color:var(--ok,#16a34a)}
+.sciMore{color:var(--mu)}
+.sciChip:hover,.sciChip:focus-visible,.sciMore:hover,.sciMore:focus-visible{background:var(--ac);color:var(--acfg)}
+.sciChip:hover svg,.sciChip:focus-visible svg{color:inherit}
+.sciNotes{margin:0;padding:8px 12px 8px 28px;border-radius:12px;background:var(--p2,transparent);border:1px dashed var(--line);color:var(--mu);font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+.sciSrcs{display:flex;flex-direction:column;gap:8px}
+.sciSrcHd{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12.5px;font-weight:600}
+.sciCardList{display:flex;flex-direction:column;gap:8px;min-width:0}
+.menu .sciCardList,.menu>.sciCard{padding:4px 2px;max-width:min(560px,92vw)}
+.sciCard{display:flex;flex-direction:column;gap:5px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--p2,transparent);min-width:0;text-align:start}
+.sciTop{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sciNum{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:99px;background:var(--p3);color:var(--tx);font-size:12px;font-weight:700}
+.sciBadge{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;letter-spacing:.03em;border-radius:6px;padding:2px 6px;border:1px solid var(--line);color:var(--mu)}
+.sciBadge.ft{color:var(--ac);border-color:var(--ac)}
+.sciBadge.ok{color:var(--ok,#16a34a);border-color:currentColor;letter-spacing:0;font-weight:600}
+.sciTitle{font-size:14px;line-height:1.35;color:var(--tx);overflow-wrap:anywhere}
+.sciMeta{font-size:12.5px;color:var(--mu);overflow-wrap:anywhere}
+.sciDoi{font-size:12px;color:var(--ac);text-decoration:none;overflow-wrap:anywhere;align-self:flex-start}.sciDoi:hover{text-decoration:underline}
+.sciAbs{font-size:13px}.sciAbs>summary{cursor:pointer;color:var(--mu);font-size:12.5px;width:max-content;min-height:28px;display:flex;align-items:center}
+.sciAbs>p{margin:4px 0 0;line-height:1.5;color:var(--tx)}
+.sciActs{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.sciAct{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--tx);font:inherit;font-size:12.5px;cursor:pointer}
+.sciAct:hover:not(:disabled),.sciAct:focus-visible{color:var(--ac);border-color:var(--ac)}
+.sciAct:disabled{opacity:.45;cursor:not-allowed}
+.sciAll{align-self:flex-start}
+@media (max-width:430px){.sciAct{padding:0 9px}.sciAct span{font-size:12px}.sciChip{max-width:170px}}
+@media (pointer:coarse){.sciChip,.sciMore{padding:3px 9px}.sciAct{min-height:40px}}
+/* ---------- PDF görüntüleyici ---------- */
+dialog.pdfDlg .pdfBody{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1;padding:6px 12px 12px!important;overflow:hidden}
+.pdfHead{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pdfTitle{font-size:14px;line-height:1.3;color:var(--tx);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pdfMsg{font-size:12.5px;color:var(--mu);min-height:0}.pdfMsg:empty{display:none}.pdfMsg.err{color:var(--er,#dc2626)}
+.pdfTools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pdfGrp{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:12px;padding:2px}
+.pdfB{display:inline-grid;place-items:center;width:38px;height:38px;border:0;border-radius:10px;background:transparent;color:var(--tx);cursor:pointer}
+.pdfB:hover:not(:disabled),.pdfB:focus-visible{color:var(--ac);background:var(--p3)}
+.pdfB:disabled{opacity:.35;cursor:not-allowed}
+.pdfB.on{color:var(--acfg);background:var(--ac)}
+.pdfPg{width:42px;height:32px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit;font-size:13px}
+.pdfPgN,.pdfZ{font-size:12.5px;color:var(--mu);padding:0 4px;min-width:30px;text-align:center}
+.pdfStage{flex:1;min-height:0;overflow:auto;border-radius:12px;background:var(--p3);padding:8px;display:flex;justify-content:safe center;align-items:flex-start;outline:none;overscroll-behavior:contain}
+.pdfPage{position:relative;flex:none;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
+.pdfCv,.pdfInk{position:absolute;inset:0;display:block}
+.pdfInk{pointer-events:none;touch-action:auto}
+.pdfPage.inking .pdfInk{pointer-events:auto;touch-action:none;cursor:crosshair}
+.pdfFail{margin:auto;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;color:var(--tx);font-size:14px;padding:24px 8px}
+.pdfPrint{position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none}
+@media (max-width:430px){.pdfB{width:36px;height:36px}.pdfGrp{padding:1px}.pdfTools{gap:4px}}
+#composer .cmpFoot .sciBtn{flex:none;position:relative}
+#composer .cmpFoot .sciBtn svg{flex:none}
+@media (max-width:600px){
+  :root #composer .cmpFoot .sciBtn{width:var(--cH);padding:0;justify-content:center}
+  #composer .cmpFoot .sciBtn span{display:none}
+  #composer .cmpFoot .sciBtn.deep::after{content:'+';position:absolute;top:2px;right:4px;font-size:12px;font-weight:800;line-height:1;color:var(--ac)}
+}
+.menu .sciCard .sciAct{display:inline-flex;gap:6px;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--tx);font-size:12.5px}
+.menu .sciCard .sciAct:hover:not(:disabled),.menu .sciCard .sciAct:focus-visible{color:var(--ac);border-color:var(--ac);background:transparent}
+@media (pointer:coarse){.menu .sciCard .sciAct{min-height:40px}}
