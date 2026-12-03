@@ -125,26 +125,10 @@ function buildFab() {
   fill(); document.body.append(fab);
 }
 
-/* ---------- #Sohbet: Saved'deki SohbetModal ile aynı topluluk sohbeti (alt pencere, aşağı çekince kapanır) ----------
-   Sayfa çok çekirdekli mod için yalıtılmışsa (COEP, coi-sw.js) başka sitenin sayfası yalnız "credentialless" iframe ile
-   gömülebilir (Chromium). Bu iframe çerezsizdir: sohbette oturum açmak gerekirse çubuktaki ↗ ile yeni sekmede açılır.
-   Desteklemeyen tarayıcıda (ör. Firefox yalıtılmışken) gömmez, yeni sekme bağlantısı gösterir. */
-const SOHBET_URL = 'https://negronshow.blogspot.com/p/muhabbet.html#comments';
-function openSohbet() {
-  const d = $('#sohbetDlg'), box = $('#sohbetIn');
-  if (!d || !box) { open(SOHBET_URL, '_blank', 'noopener'); return; }
-  const bar = d.querySelector(':scope > .fsBar');
-  if (bar && !bar.querySelector('.sohbetExt')) bar.lastElementChild.before(el('a', { className: 'sohbetExt', href: SOHBET_URL, target: '_blank', rel: 'noopener noreferrer', title: 'Yeni sekmede aç', 'aria-label': 'Yeni sekmede aç', innerHTML: svg(P.ext) }));
-  if (!box.firstChild) {
-    const iso = window.crossOriginIsolated === true, cred = 'credentialless' in HTMLIFrameElement.prototype;
-    if (iso && !cred) box.append(el('div', { className: 'sohbetNo' }, el('p', { textContent: 'Bu tarayıcıda #Sohbet Class içinde açılamıyor: sayfa çok çekirdekli mod için yalıtılmış.' }), el('a', { className: 'btn primary', href: SOHBET_URL, target: '_blank', rel: 'noopener noreferrer', textContent: '#Sohbet’i yeni sekmede aç' })));
-    else { const f = document.createElement('iframe'); if (iso) f.setAttribute('credentialless', ''); f.title = '#Sohbet'; f.className = 'sohbetFrame'; f.allow = 'clipboard-write'; f.src = SOHBET_URL; box.append(f); }
-  }
-  if (!d.open) d.showModal();
-}
-window.defterSohbet = { open: openSohbet, url: SOHBET_URL };
-/* #Sohbet / #comments bağlantıları (Saved gibi) pencereyi açar */
-document.addEventListener('click', (e) => { const a = e.target.closest?.('a[href]'); if (a && /^#(sohbet|comments)$/i.test(a.getAttribute('href'))) { e.preventDefault(); openSohbet(); } });
+/* ---------- #Sohbet: aleyulala bloğundaki muhabbet sayfasının yorum (sohbet) bölümü, yeni sekmede (çerçeve yok) ----------
+   Saved'deki #Sohbet aynı sayfanın negronshow karşılığını açar; yalnız adres farklı. */
+const SOHBET_URL = 'https://aleyulala.blogspot.com/p/muhabbet.html#comments';
+window.defterSohbet = { url: SOHBET_URL, open: () => window.open(SOHBET_URL, '_blank', 'noopener') };
 
 /* ---------- Bildirim şeridi (Blogger .ntf / Saved: CLASS & SAVED, ALİ & NSONE, #Sohbet, #İletişim + kapat + 2 çizgi düğme) ---------- */
 function buildNtf() {
@@ -153,8 +137,8 @@ function buildNtf() {
   const wrap = el('div', { className: 'ntfS' });
   slides.forEach((s, i) => wrap.append(el('div', { className: 'ntfSl' + (i ? '' : ' on') },
     el('a', { href: s[1], target: '_blank', rel: 'noopener noreferrer', textContent: s[0] }), el('span', { className: 'ntfAmp', textContent: '&' }), el('a', { href: s[3], target: '_blank', rel: 'noopener noreferrer', textContent: s[2] }))));
-  /* Saved'deki şeridin #Sohbet slaytı: topluluk sohbetini alt pencerede açar */
-  const chat = el('a', { href: '#Sohbet', className: 'ntfChat', title: '#Sohbet — sohbet penceresini açar', innerHTML: svg(P.bchat) }, el('span', {}, el('span', { className: 'punct', textContent: '#' }), 'Sohbet'));
+  /* Saved'deki şeridin #Sohbet slaytı: aleyulala muhabbet sayfasını yeni sekmede açar */
+  const chat = el('a', { href: SOHBET_URL, target: '_blank', rel: 'noopener noreferrer', className: 'ntfChat', title: '#Sohbet — aleyulala muhabbet sayfasını açar', innerHTML: svg(P.bchat) }, el('span', {}, el('span', { className: 'punct', textContent: '#' }), 'Sohbet'));
   /* Saved'deki #İletişim slaytı: Class'ın İletişim penceresini açar */
   const contact = el('button', { type: 'button', className: 'ntfChat', title: '#İletişim — iletişim penceresini açar', innerHTML: svg(P.smsEdit), onclick: () => window.defterContact?.open() }, el('span', {}, el('span', { className: 'punct', textContent: '#' }), 'İletişim'));
   wrap.append(el('div', { className: 'ntfSl' }, chat), el('div', { className: 'ntfSl' }, contact));
