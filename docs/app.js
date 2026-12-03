@@ -10,7 +10,7 @@ import { sheetize, phone } from './sheet.js';
 import { createAgent } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
-import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName } from './chatcmd.js';
+import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
@@ -126,6 +126,7 @@ const DB = (() => {
     all: (s) => tx(s, 'readonly', (st) => st.getAll()),
     put: (s, v) => tx(s, 'readwrite', (st) => st.put(v)),
     del: (s, k) => tx(s, 'readwrite', (st) => st.delete(k)),
+    keys: (s) => tx(s, 'readonly', (st) => st.getAllKeys()),
     clear: (s) => tx(s, 'readwrite', (st) => st.clear()),
     get: async (k) => { const r = await tx('kv', 'readonly', (st) => st.get(k)); return r ? r.value : undefined; },
     set: (k, value) => tx('kv', 'readwrite', (st) => st.put({ key: k, value })),
@@ -454,11 +455,45 @@ $('#chSearch').addEventListener('input', (e) => { chatF.q = e.target.value.trim(
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
 const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
 const snip = (t, n = 90) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
-/* XML: .btt-cr-att-row / .btt-cr-att-card — bilgi solda, küçük önizleme sağda */
-function attCard(a, onRemove) {
+/* Dosya önizleyici (preview.js): eke, dosya satırına ya da medya mesajına tıklayınca açılır */
+async function preview(src) { try { (await import('./preview.js')).open(src); } catch (e) { toast(`Önizleyici açılamadı: ${e.message || e}`); } }
+/* Gönderilen ekler önizleme için bu cihazda saklanır ('att:<id>'); 200 MB üstü yalnız bu oturumda (bellekte) kalır */
+const ATT_MAX = 200 << 20;
+const attMem = new Map();
+function keepAtt(file) {
+  const bid = uid(); attMem.set(bid, file);
+  if (file.size <= ATT_MAX) DB.set('att:' + bid, file).catch(() => {});
+  return bid;
+}
+const blobName = (b) => b.name || `class-dosya.${({ 'audio/mpeg': 'mp3', 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'image/svg+xml': 'svg', 'audio/x-wav': 'wav' })[b.type] || (b.type.split('/')[1] || 'bin').split(/[;+]/)[0]}`;
+async function attBlob(a) { if (!a?.bid) return null; return attMem.get(a.bid) || (await DB.get('att:' + a.bid).catch(() => null)) || null; }
+async function openAtt(a) {
+  const b = await attBlob(a);
+  if (b) preview({ blob: b, name: a.name });
+  else toast(a.bid ? 'Bu ekin dosyası artık bu cihazda yok (200 MB üstüydü ya da veriler silindi).' : 'Bu ek eski bir mesajda; dosyası saklanmadığı için önizlenemez.');
+}
+/* Sohbetlerde artık geçmeyen ek dosyalarını siler (açılıştan biraz sonra, bir kez) */
+async function gcAtts() {
+  try {
+    const keys = (await DB.keys('kv')).map(String); const att = keys.filter((k) => k.startsWith('att:')); if (!att.length) return;
+    const used = new Set(attMem.keys());
+    for (const k of keys) if (k.startsWith('chat:') || k.startsWith('chats:')) {
+      const v = await DB.get(k); const lists = k.startsWith('chats:') ? (v || []).map((h) => h?.msgs || h?.chat || h?.messages || []) : [v || []];
+      for (const l of lists) for (const m of Array.isArray(l) ? l : []) for (const a of m?.atts || []) if (a?.bid) used.add(a.bid);
+    }
+    for (const k of att) if (!used.has(k.slice(4))) await DB.del('kv', k);
+  } catch {}
+}
+const isImgName = (a) => /^image\//.test(a.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(a.name || '');
+/* XML: .btt-cr-att-row / .btt-cr-att-card — bilgi solda, küçük önizleme sağda; tıklayınca önizleyici */
+function attCard(a, onRemove, onOpen) {
   const thumb = el('div', { className: 'attThumb' });
-  if (a.url) thumb.append(el('img', { src: a.url, alt: '' })); else thumb.textContent = (a.name.split('.').pop() || '').slice(0, 4).toUpperCase();
-  const card = el('div', { className: 'attCard' }, el('div', { className: 'attInfo' }, el('span', { className: 'attTitle', textContent: a.name }), el('span', { className: 'attSub', textContent: a.sub || fmtSize(a.size) })), thumb);
+  const ext = () => { thumb.textContent = (a.name.split('.').pop() || '').slice(0, 4).toUpperCase(); };
+  if (a.url) thumb.append(el('img', { src: a.url, alt: '' }));
+  else if (a.bid && isImgName(a)) { ext(); attBlob(a).then((b) => { if (b) thumb.replaceChildren(el('img', { src: makeBlobUrl(b), alt: '' })); }); }
+  else ext();
+  const info = el('div', { className: 'attInfo' }, el('span', { className: 'attTitle', textContent: a.name }), el('span', { className: 'attSub', textContent: a.sub || fmtSize(a.size) }));
+  const card = onOpen ? el('button', { type: 'button', className: 'attCard', title: `${a.name}: önizle (codec, boyut, içerik)`, onclick: onOpen }, info, thumb) : el('div', { className: 'attCard' }, info, thumb);
   const row = el('div', { className: 'attRow' }, card);
   if (onRemove) row.append(el('button', { type: 'button', className: 'attRm', title: 'Eki kaldır', ariaLabel: 'Eki kaldır', textContent: '✕', onclick: onRemove }));
   return row;
@@ -503,6 +538,8 @@ function msgMenu(anchor, m, i) {
   if (m.text && !m.live) items.push({ icon: 'speak', label: speakingId === m.id ? 'Okumayı durdur' : 'Sesli oku', run: () => speak(m) });
   if (me && m.text) items.push({ icon: 'edit', label: 'Düzenle', sub: 'Metni yazma alanına al', run: () => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); } });
   if (!me && !m.err && !m.live && m.kind !== 'slides' && chat[i - 1]?.role === 'user' && !busy) items.push({ icon: 'refresh', label: 'Yeniden üret', run: () => { const p = chat[i - 1]; chat.splice(i - 1, 2); renderChat(); if (p.cmd) redo(p.text); else ask(p.text); } });
+  if (m.blob instanceof Blob) items.push({ icon: 'search', label: 'Önizle ve ayrıntılar', sub: 'Codec, çözünürlük, meta veri', run: () => preview({ blob: m.blob, name: m.fname || blobName(m.blob) }) });
+  if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0]) });
   if (m.kind === 'slides') items.push({ icon: 'expand', label: 'Tam ekranda aç', run: () => { const o = outputs.find((x) => x.id === m.outId); if (o) openOutput(o); else toast('Bu çıktı silinmiş.'); } });
   items.push('-', { icon: 'trash', label: 'Mesajı sil', danger: true, run: () => { if (busy && m.live) return; chat.splice(i, 1); renderChat(); persistChat(); } });
   showMenu(anchor, items);
@@ -548,7 +585,7 @@ function msgNode(m, i) {
   else if (m.kind === 'web') bd.append(webNode(m));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (mm.img || mm.audio || mm.video) {}
-  else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a)))); }
+  else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
   if (m.live || m.err || !m.text && !m.atts?.length) return d;
@@ -593,7 +630,7 @@ function cancelReply() { replyTo = null; $('#replyBar').hidden = true; $('#reply
 
 /* Sohbete dosya ekleme: önizle, gönderince kaynak olarak ekle */
 let pending = [];
-function renderPending() { const box = $('#attList'); box.replaceChildren(...pending.map((f, i) => attCard(f, () => { if (f.url) URL.revokeObjectURL(f.url); pending.splice(i, 1); renderPending(); }))); box.hidden = !pending.length; }
+function renderPending() { const box = $('#attList'); box.replaceChildren(...pending.map((f, i) => attCard(f, () => { if (f.url) URL.revokeObjectURL(f.url); pending.splice(i, 1); renderPending(); }, () => preview({ blob: f.file, name: f.name })))); box.hidden = !pending.length; }
 /* Sohbet ekleri Kaynaklar paneliyle aynı dosyaları okur (belge, kod, PDF, ses/video → Whisper).
    Görseller ancak görüntü girişi doğrulanmış bir API modelinde modele gider; yoksa bu açıkça yazılır. */
 const visionKey = () => (engine.kind === 'openai' ? `openai:${CFG.api.model || 'API modeli'}` : '');
@@ -615,14 +652,13 @@ function addPending(files) {
 }
 async function saveNote(title, text, icon) { const n = { id: uid(), nbId: nb.id, title, text, addedAt: Date.now(), ...(icon ? { icon } : {}) }; notes.push(n); await DB.put('notes', n); renderNotes(); touchNb(); toast('Nota kaydedildi'); }
 function toast(t) { $('#ctxInfo').textContent = t; }
-/* Motor değişince: gizli etiket, sohbet kutusundaki Model çipi (Ajan / Yapay zekâ) ve bekleyen onay kartı güncellenir */
+/* Motor değişince: gizli etiket, Model çipinin ipucu (Ajan / Yapay zekâ) ve bekleyen onay kartı güncellenir */
 const engineWatch = new Set();
 function setModelUi(state, label) {
   $('#modelDot').className = `dot ${state}`; $('#modelLabel').textContent = label;
   const side = state === 'ok' ? engineSide(engine.kind, CFG.api.base) : '';
-  const chip = $('#tuneBtn'); const sp = chip?.querySelector('span');
-  if (sp) sp.textContent = side ? SIDE_NAME[side] : 'Model';
-  if (chip) { const t = side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar'; chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = side; if (side) chip.dataset.short = side === 'ai' ? 'YZ' : SIDE_NAME[side]; else delete chip.dataset.short; }
+  const chip = $('#tuneBtn'); /* çipte yazı yok (yalnız simge); kimin çalıştığı ipucunda ve ekran okuyucuda */
+  if (chip) { const t = side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar'; chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = side; }
   engineWatch.forEach((f) => { try { f(); } catch {} });
 }
 
@@ -744,14 +780,15 @@ function filesNode(m) {
     let u = f.url; if (f.blob) u = makeBlobUrl(f.blob);
     const t = f.blob?.type || f.type || '';
     const thumb = /^image\//.test(t) ? el('img', { className: 'fileTh', src: u, alt: '', loading: 'lazy' }) : el('span', { className: 'fileTh fileExt', textContent: (f.name.split('.').pop() || '').slice(0, 4).toUpperCase() });
-    return el('li', { className: 'fileRow' }, thumb, el('span', { className: 'fileNm' }, el('b', { textContent: f.name }), el('small', { textContent: fmtSize(f.blob?.size || f.size || 0) })), u ? el('a', { className: 'btn sm', href: u, download: f.name, textContent: 'İndir' }) : null);
+    const open = el('button', { type: 'button', className: 'fileOpen', title: `${f.name}: önizle`, onclick: () => preview(f.blob ? { blob: f.blob, name: f.name } : { url: f.url, name: f.name }) }, thumb, el('span', { className: 'fileNm' }, el('b', { textContent: f.name }), el('small', { textContent: fmtSize(f.blob?.size || f.size || 0) })));
+    return el('li', { className: 'fileRow' }, u ? open : el('span', { className: 'fileOpen' }, ...open.childNodes), u ? el('a', { className: 'btn sm', href: u, download: f.name, textContent: 'İndir' }) : null);
   })));
 }
 /* Dönüştür ve benzeri stüdyolar: çıkan dosyalar sohbete (tek görsel/ses/video ise oynatıcı kartıyla) */
 async function chatFiles(title, items, via = 'Dönüştür') {
   if (!nb || !items?.length) return;
   const one = items.length === 1 && /^(image|audio|video)\//.test(items[0].blob?.type || '');
-  chat.push(one ? { id: uid(), role: 'assistant', via, at: Date.now(), blob: items[0].blob, text: `${title} · ${items[0].name}` }
+  chat.push(one ? { id: uid(), role: 'assistant', via, at: Date.now(), blob: items[0].blob, fname: items[0].name, text: `${title} · ${items[0].name}` }
     : { id: uid(), role: 'assistant', via, at: Date.now(), kind: 'files', text: `**${title}** · ${items.length} dosya`, files: items.map((x) => ({ name: x.name, blob: x.blob, url: x.blob ? undefined : x.url, size: x.size })) });
   renderChat(); await persistChat();
 }
@@ -1052,6 +1089,10 @@ $('#composer').onsubmit = async (e) => {
   /* "ajan" → yerel model, "yapay zekâ" → çevrimiçi API (onay kartındaki kutucuklarla aynı) */
   if (t && waiting && AGENT_RX.test(t)) { clearQ(); waiting.go('local'); return; }
   if (t && waiting && AI_RX.test(t)) { clearQ(); waiting.go('ai'); return; }
+  /* "ajanla değil yapay zekâ ile devam et": bekleyen kart varsa o iş, yoksa sonraki işler o tarafa geçer */
+  const sw = t ? parseSideSwitch(t) : '';
+  if (sw && waiting) { clearQ(); waiting.go(sw); return; }
+  if (sw) { clearQ(); await switchSide(sw, t); return; }
   if (t && settingsCmd(t)) return;
   if (t && naturalCmd(t)) return;
   await sendPlain(t);
@@ -1059,7 +1100,7 @@ $('#composer').onsubmit = async (e) => {
 /* Ajan ya da ayar değilse: sohbet modeline sor (ekler kaynak olarak eklenir) */
 async function sendPlain(t) {
   if (t && needModel()) return;
-  const atts = pending.map(({ name, size, sub, url }) => ({ name, size, sub: sub.split(' · ')[0], url: '' })); const files = pending; pending = []; renderPending();
+  const atts = pending.map(({ name, size, sub, file }) => ({ name, size, sub: sub.split(' · ')[0], type: file.type || '', bid: keepAtt(file) })); const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto';
   for (const f of files) { if (f.url) URL.revokeObjectURL(f.url); if (f.ok) await ingestFiles([f.file]); }
   if (!t) { chat.push({ id: uid(), at: Date.now(), role: 'user', text: '', atts, ...(rq ? { reply: rq } : {}) }); renderChat(); persistChat(); toast(`${files.filter((f) => f.ok).length} dosya kaynak olarak eklendi.`); return; }
@@ -1340,6 +1381,25 @@ async function prepareSide(side, st) {
   if (s.how === 'api') { CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); return true; }
   if (s.how === 'switch') { useProvider(s.id, CFG.apiKeys?.[s.id] || ''); return true; }
   return false;
+}
+/* Sohbetten taraf değiştirme (bekleyen kart yokken): sonraki işler seçilen tarafta; sohbet motoru da geçer.
+   Müzik ve video yalnız yerel sunucuda olduğu için onlara dokunulmaz. Sonuç sohbete yazılır; hazır değilse modeller açılır. */
+const SWITCH_KINDS = ['text', 'web', 'vision', 'image', 'tts', 'stt'];
+async function switchSide(side, t) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return ''; }
+  if (busy) { toast('Önce süren işi bitir ya da Durdur’a bas.'); return ''; }
+  const name = SIDE_NAME[side], other = SIDE_NAME[side === 'ai' ? 'local' : 'ai'];
+  chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t });
+  const m = { id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: `${name} tarafına geçiliyor…` }; chat.push(m); renderChat();
+  try {
+    CFG.route = { ...(CFG.route || {}), ...Object.fromEntries(SWITCH_KINDS.map((k) => [k, side])) }; saveCfg();
+    const st = await sideState('text'); let line;
+    if (st[side].ok === 'yes') line = `Sohbet zaten bu tarafta: **${st[side].text}**.`;
+    else if (st[side].ok === 'prep' && (await prepareSide(side, st))) line = `Sohbet modeli geçti: **${(await sideState('text'))[side].text || st[side].text}**.`;
+    else { window.defterModels?.open('chat', { task: 'sohbet', side }); line = `${name} bağlı değil: ekranda ${side === 'ai' ? 'yapay zekâ (çevrimiçi)' : 'ajan (yerel)'} sohbet modelleri açıldı; birini seçince sohbet de bu tarafa geçer.`; }
+    m.text = `Tamam: ${other.toLocaleLowerCase('tr')} yerine **${name}** (${side === 'ai' ? 'çevrimiçi' : 'yerel'}) ile devam.\n\n- ${line}\n- Görsel, seslendirme ve yazıya dökme işlerinde onay kartındaki “tamam” artık ${name.toLocaleLowerCase('tr')} tarafını seçer; o taraf hazır değilse kart hangisinin çalışacağını gösterir.${side === 'ai' ? '\n- Müzik ve video yalnız ajanla (yerel sunucu) yapılabiliyor; onlar değişmedi.' : ''}\n- Geri dönmek için: “${side === 'ai' ? 'yapay zekâ değil ajanla devam et' : 'ajanla değil yapay zekâ ile devam et'}”.`;
+  } catch (e) { m.err = true; m.text = `Geçilemedi: ${e?.message || e}`; }
+  renderChat(); persistChat(); return m.text;
 }
 /* Seçim tanımayan işler (dönüştürme, sistem): yalnız onay sorulur */
 async function plainHint(kind) {
@@ -2120,7 +2180,8 @@ const CK = 'defter_cookie_ok_v1';
 })();
 
 /* kabuk (shell.js) için köprü */
-async function exportAll() { const o = { app: 'Class', version: 1, at: new Date().toISOString() }; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) o[s] = await DB.all(s); return o; }
+/* yedek JSON'dur: sohbet eklerinin dosyaları ('att:') yedeğe girmez (JSON'da dosya taşınamaz) */
+async function exportAll() { const o = { app: 'Class', version: 1, at: new Date().toISOString() }; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) o[s] = (await DB.all(s)).filter((r) => s !== 'kv' || !String(r.key).startsWith('att:')); return o; }
 async function importAll(o) {
   if (!o || o.app !== 'Class') throw new Error('Bu bir Class yedeği değil.');
   if (busy) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
@@ -2137,7 +2198,9 @@ async function submitText(t) {
   const before = chat.length;
   const settle = async () => { await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200)); };
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;
-  const answer = !waiting ? '' : YES_RX.test(t) ? 'ok' : NO_RX.test(t) ? 'no' : AGENT_RX.test(t) ? 'local' : AI_RX.test(t) ? 'ai' : '';
+  const sw = parseSideSwitch(t);
+  if (sw && !waiting) return switchSide(sw, t);
+  const answer = !waiting ? '' : YES_RX.test(t) ? 'ok' : NO_RX.test(t) ? 'no' : AGENT_RX.test(t) ? 'local' : AI_RX.test(t) ? 'ai' : sw;
   if (answer) {
     const from = chat.indexOf(waiting.m);
     const r = await waiting.go(answer);
@@ -2190,3 +2253,4 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     setTab('chat'); return true;
   }, chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
+setTimeout(gcAtts, 8000);

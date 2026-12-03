@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseSettingCommand as P, findSecret, redactSecrets, findProvider, YES_RX, NO_RX, AGENT_RX, AI_RX, jobName, agentLabel, accusative, agentKind } from '../docs/chatcmd.js';
+import { parseSideSwitch } from '../docs/chatcmd.js';
 
 const FAKE_GEMINI = 'AIza' + 'Sy' + 'X'.repeat(33);
 const FAKE_OR = 'sk-or-v1-' + 'a1'.repeat(32);
@@ -102,4 +103,13 @@ test('işi kim yapsın: "ajan" yerel model, "yapay zekâ" çevrimiçi API; cüml
   assert.equal(jobName('Görsel ajanı'), 'Görsel');
   assert.equal(jobName('Kaynak özeti ajanı'), 'Kaynak özeti');
   assert.equal(jobName(''), 'Bu');
+});
+
+test('taraf değiştirme: "ajanla değil yapay zekâ ile devam et" ve benzerleri', () => {
+  const ai = ['ajanla değil yapay zekâ ile devam et', 'Ajanla değil, yapay zeka ile devam et.', 'yapay zekâ ile devam et', 'yapay zekayla devam', 'yapay zekaya geç', 'artık çevrimiçi devam et', 'online devam'];
+  const local = ['yapay zeka değil ajanla devam et', 'ajana geç', 'bundan sonra ajan yapsın', 'gguf ile devam et lütfen', 'yerelde devam et'];
+  for (const t of ai) assert.equal(parseSideSwitch(t), 'ai', t);
+  for (const t of local) assert.equal(parseSideSwitch(t), 'local', t);
+  /* soru, tek kelime ve anlamsız karşıtlık komut sayılmaz */
+  for (const t of ['yapay zeka ile devam etmek ne demek?', 'ajan nedir', 'yapay zekâ', 'devam et', 'ajanla değil ajanla devam et', 'kedi değil yapay zeka ile devam et', 'yapay zeka ile devam et ve özetle']) assert.equal(parseSideSwitch(t), '', t);
 });

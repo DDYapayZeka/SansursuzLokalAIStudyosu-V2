@@ -105,6 +105,25 @@ export const NO_RX = /^(?:hayır|yok|gerek\s+yok|istemiyorum|vazgeç|iptal|sohbe
    "yapay zekâ" = çevrimiçi API (Gemini, OpenAI, OpenRouter, Groq…). Kartta yazıyla ya da sesle seçilir. */
 export const AGENT_RX = /^(?:ajan(?:a|la|ı)?|yerel(?:de)?|cihazda|çevrimdışı|gguf)(?:\s+(?:yapsın|olsun|yap|ile|kullan|çalışsın))?\s*[.!]*$/i;
 export const AI_RX = /^(?:yapay\s*zek[aâ](?:ya|yla|ile)?|yz|ai|online|çevrimiçi|internetten|bulut(?:ta|tan)?)(?:\s+(?:yapsın|olsun|yap|ile|kullan|çalışsın))?\s*[.!]*$/i;
+/* Taraf değiştirme: "ajanla değil yapay zekâ ile devam et", "yapay zekâ değil ajanla devam et", "yapay zekâya geç",
+   "bundan sonra ajan yapsın". Bekleyen onay kartı varsa o iş, yoksa sonraki işler seçilen tarafa geçer.
+   Soru ya da başka cümle (ör. "yapay zekâ ile devam etmek ne demek?") komut sayılmaz. */
+const SIDE_AI = String.raw`(?:yapay\s*zek[aâ]|yz|ai|online|çevrimiçi|internet|bulut)`;
+const SIDE_LOCAL = String.raw`(?:ajan|yerel|cihaz|çevrimdışı|offline|gguf)`;
+const SIDE_SUF = String.raw`(?:\s*(?:ile|yla|yle|la|le|ya|ye|a|e|da|de|ta|te|dan|den|tan|ten|ı|i|ın|in|nın|nin))?`;
+const SIDE_VERB = String.raw`\s+(?:devam(?:\s+et(?:sin)?)?|geç|geçelim|geçsin|çalış|çalışsın|kullan|yapsın|olsun|sürdür|ilerle|ilerleyelim)`;
+const sideOf = (w) => (new RegExp(`^${SIDE_AI}`, 'i').test(w) ? 'ai' : new RegExp(`^${SIDE_LOCAL}`, 'i').test(w) ? 'local' : '');
+export function parseSideSwitch(text) {
+  let t = String(text || '').trim().toLocaleLowerCase('tr').replace(/\s+/g, ' ').replace(/[.!]+$/, '').trim();
+  t = t.replace(/^(?:tamam|peki|o zaman|lütfen|bundan sonra|artık|şimdi|şu andan itibaren)[, ]+/g, '').replace(/^(?:bundan sonra|artık|şimdi)[, ]+/g, '').replace(/,? ?lütfen$/, '');
+  const target = new RegExp(`^(${SIDE_AI}|${SIDE_LOCAL})${SIDE_SUF}${SIDE_VERB}$`, 'i');
+  const m = /^(.+?)\s+değil,?\s+(.+)$/i.exec(t);
+  if (m) {
+    const from = sideOf(m[1].trim()), x = target.exec(m[2].trim()); const to = x ? sideOf(x[1]) : '';
+    return to && from !== to && new RegExp(`^(?:${SIDE_AI}|${SIDE_LOCAL})${SIDE_SUF}$`, 'i').test(m[1].trim()) ? to : '';
+  }
+  const x = target.exec(t); return x ? sideOf(x[1]) : '';
+}
 /** "Görsel ajanı" → "Görsel" (kartta "Görsel işini kim yapsın?" için) */
 export const jobName = (label) => String(label || '').replace(/\s*ajanı?$/i, '').trim() || 'Bu';
 
