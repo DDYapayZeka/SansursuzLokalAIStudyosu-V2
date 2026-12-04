@@ -1459,7 +1459,8 @@ async function sideState(kind) {
     if (engine.kind === 'demo') st.demo = true;
   } else if (MEDIA_KINDS.has(kind)) {
     const what = { image: 'Stable Diffusion', tts: 'Türkçe seslendirme', stt: 'Whisper' }[kind];
-    st.local = srv.ok ? { ok: 'yes', text: `yerel sunucu · ${what}` } : caps[kind] && apiLocal ? { ok: 'yes', text: `${apiHost()} · ${mediaModel(kind)}` } : { ok: '', text: /^(localhost|127\.|\[::1\])/.test(location.hostname) ? 'yerel sunucu bağlı değil' : 'yerel sunucu gerekir (bilgisayarda başlatıcıyla)' };
+    st.local = srv.ok ? { ok: 'yes', text: `yerel sunucu · ${what}` } : caps[kind] && apiLocal ? { ok: 'yes', text: `${apiHost()} · ${mediaModel(kind)}` }
+      : kind === 'image' && (await H?.gen?.browserImage?.()) ? { ok: 'yes', text: 'bu tarayıcıda · Janus-Pro 1B (WebGPU; ilk seferde 1 GB+ model iner)' } : { ok: '', text: /^(localhost|127\.|\[::1\])/.test(location.hostname) ? 'yerel sunucu bağlı değil' : 'yerel sunucu gerekir (bilgisayarda başlatıcıyla)' };
     st.ai = caps[kind] && !apiLocal ? { ok: 'yes', text: `${apiHost()} · ${mediaModel(kind)}` } : { ok: '', text: kind === 'image' ? 'çevrimiçi görsel modeli bağlanır (ör. Gemini)' : 'çevrimiçi ses modeli bağlanır (ör. OpenAI, Groq)' };
   } else {
     st.local = srv.ok ? { ok: 'yes', text: 'yerel sunucu' } : { ok: '', text: 'yerel sunucu gerekir (bilgisayarda başlatıcıyla)' };
