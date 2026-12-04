@@ -20,9 +20,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Depo kökü yayımlanır (kökteki index.html docs/'a yönlendirir). Ayarlarda "daldan yayımla" da açık olduğundan
+      # her push'ta iki yayın çalışıyor; ikisi aynı ağacı yayımlamazsa sonra biten kazanır ve /class/docs/ adresi
+      # bir varken bir yok olur (ör. "Failed to fetch dynamically imported module …/class/docs/webimage.js").
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: .
 
   deploy:
     needs: build

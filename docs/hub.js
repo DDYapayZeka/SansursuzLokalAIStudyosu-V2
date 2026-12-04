@@ -125,7 +125,10 @@ const srvOk = async () => !!(await server()).ok;
    yerel adresli API: Ollama / LM Studio), 'ai' = yapay zekâ (çevrimiçi API). Seçilen taraf hazır değilse öteki
    kullanılır ve ilerleme satırında söylenir. Görselde ajanın üçüncü yolu tarayıcının kendisidir (WebGPU, docs/webimage.js).
    Dönen: 'server' | 'api' | 'browser' | '' (hiçbiri yok). */
-export const browserImageOk = async () => typeof navigator !== 'undefined' && !!navigator.gpu && (await import('./webimage.js')).webImageReady();
+/* Görsel modülü (webimage.js) yüklenemezse (site o an güncelleniyor, bağlantı koptu…) bu yalnız "tarayıcı yolu yok" demektir;
+   onay kartı ve yönlendirme hata vermeden öteki yollara bakar. */
+const loadWebImage = () => import('./webimage.js').catch((e) => { throw Object.assign(new Error('Görsel modülü (webimage.js) indirilemedi: site o an güncelleniyor ya da bağlantı koptu. Sayfayı yenileyip yeniden dene.'), { cause: e }); });
+export const browserImageOk = async () => { if (typeof navigator === 'undefined' || !navigator.gpu) return false; try { return !!(await (await loadWebImage()).webImageReady()); } catch { return false; } };
 export async function route(kind) {
   const srv = await srvOk(); const api = !!apiCaps()[kind]; const apiLocal = api && isLocalBase(apiC().base);
   const gpu = kind === 'image' && !srv && (await browserImageOk());
@@ -158,7 +161,7 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
   const via = await route('image');
   if (via === 'browser') {
     /* sunucu yok (ya da ajan seçildi ve yalnız tarayıcı var): WebGPU'lu tarayıcıda cihazın kendisinde üret (Janus-Pro 1B; ilk seferde model iner) */
-    const wi = await import('./webimage.js');
+    const wi = await loadWebImage();
     if (!wi.webImageAccepted()) {
       const go = typeof confirm === 'function' && confirm('Görsel bu cihazda, tarayıcının içinde üretilecek: yerel sunucu, Ollama ya da API anahtarı gerekmez.\n\nİlk seferde Janus-Pro 1B görsel modeli (1 GB’tan büyük) bir kez indirilip tarayıcıda saklanacak; Wi-Fi önerilir. Görsel 384×384 olur.\n\nİndirip başlatılsın mı?');
       if (!go) throw Object.assign(new Error('Tarayıcıda görsel üretimi başlatılmadı: model indirmesi onaylanmadı.'), { off: true });
