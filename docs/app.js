@@ -16,6 +16,7 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
+import { parseJarvis, pickMmproj, screenNote } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
@@ -286,6 +287,8 @@ const PRESETS = [
   { id: 'g1b', name: 'Gemma 3 1B IT (Google Edge · Önerilen)', note: '≈750 MB · Google Edge Gallery varsayılan 1B sohbet', repo: 'unsloth/gemma-3-1b-it-GGUF', file: 'gemma-3-1b-it-Q4_K_M.gguf' },
   { id: 'g3n', name: 'Gemma 3n E2B IT (Google Edge · E2B)', note: '≈2.8 GB · Google Edge Gallery güçlü akıl yürütme', repo: 'unsloth/gemma-3n-E2B-it-GGUF', file: 'gemma-3n-E2B-it-Q4_K_M.gguf' },
   { id: 'g4b', name: 'Gemma 3 4B IT (Google Edge · 4B)', note: '≈2.5 GB · Google Edge Gallery araç ve sohbet modeli', repo: 'unsloth/gemma-3-4b-it-GGUF', file: 'gemma-3-4b-it-Q4_K_M.gguf' },
+  /* Görür: aynı model + görüntü kodlayıcı (mmproj). Dosya adı indirirken depodan seçilir (pickMmproj); ekran/kamera/foto yerelde görülür */
+  { id: 'g4v', name: 'Gemma 3 4B IT · Görür (ekran, kamera, foto)', note: '≈2.5 GB + ≈0.8 GB görüntü kodlayıcı · Jarvis ekran modunda ekranı yerelde görür (PC önerilir)', repo: 'unsloth/gemma-3-4b-it-GGUF', file: 'gemma-3-4b-it-Q4_K_M.gguf', vision: true },
   { id: 'q05', name: 'Qwen2.5 0.5B · Kodlama (Edge Mini)', note: '≈400 MB · Kodlama ve ultra hafif yerel özet', repo: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf' },
   { id: 'q15', name: 'Qwen2.5 1.5B · Kodlama (Edge Dengeli)', note: '≈1 GB · Kodlama ve Türkçe için dengeli', repo: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf' },
 ];
@@ -387,7 +390,7 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     const guard = createStopGuard({ signal, hasOutput: () => !!out, activeTasks, hardStop: () => hardStopWllama(w) });
     const work = (async () => {
       try {
-        const stream = await w.createChatCompletion({ messages: alternateRoles(messages), stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
+        const stream = await w.createChatCompletion({ messages: wllamaMedia(alternateRoles(messages)), stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
         for await (const chunk of stream) { const d = chunk?.choices?.[0]?.delta?.content; if (d) emit(d); if (signal?.aborted) break; }
       } finally { guard.markDone(); }
     })();
@@ -396,6 +399,9 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
   } finally { await done(); }
 }
 
+/* wllama görsel girişi: OpenAI biçimindeki image_url (data: URL) → { type: 'image', data: bayt } */
+const dataUrlBytes = (u) => { const b = atob(String(u).split(',')[1] || ''); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
+const wllamaMedia = (msgs) => msgs.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.map((c) => (c?.type === 'image_url' ? { type: 'image', data: dataUrlBytes(c.image_url?.url) } : c)) } : m));
 /* ---------------- Durum ---------------- */
 let notebooks = [], nb = null, sources = [], notes = [], outputs = [], chat = [], busy = false, abortCtl = null;
 /* bilimsel araştırma kipi: 'off' | 'fast' | 'deep' (yalnız bu cihazda hatırlanır) */
@@ -673,7 +679,8 @@ function renderPending() { const box = $('#attList'); box.replaceChildren(...pen
 /* Sohbet ekleri Kaynaklar paneliyle aynı dosyaları okur (belge, kod, PDF, ses/video → Whisper).
    Görseller ancak görüntü girişi doğrulanmış bir API modelinde modele gider; yoksa bu açıkça yazılır. */
 const visionKey = () => (engine.kind === 'openai' ? `openai:${CFG.api.model || 'API modeli'}` : '');
-const visionOk = () => { try { const k = visionKey(); return !!(k && JSON.parse(localStorage.getItem('class-model-verified') || '{}')[k]?.image); } catch { return false; } };
+const localSees = () => { try { return engine.kind === 'wllama' && !!engine.wllama?.supportInputModality?.('image'); } catch { return false; } };
+const visionOk = () => { if (localSees()) return true; try { const k = visionKey(); return !!(k && JSON.parse(localStorage.getItem('class-model-verified') || '{}')[k]?.image); } catch { return false; } };
 const isImageFile = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name || '');
 function readableAttachment(f) {
   if (isImageFile(f)) return false;
@@ -1071,13 +1078,21 @@ $('#demoBtn').onclick = () => { engine.kind = 'demo'; engine.label = 'Demo'; eng
    indirmeye kalkmaz (telefonda veri harcamasın): Model çipinde ve Modeller ekranında söyler. Kendi diskinden seçtiğin
    .gguf dosyası tarayıcı izni gereği yeniden seçilmelidir. */
 const hfUrl = (repo, file) => `https://huggingface.co/${repo}/resolve/main/${file}`;
+/** Görür modelin görüntü kodlayıcısı: depo dosya listesinden mmproj seçilir (adı sabit yazılmaz). */
+async function resolveMmproj(repo) {
+  const r = await fetch(`https://huggingface.co/api/models/${repo}`); if (!r.ok) throw new Error(`Görüntü kodlayıcı aranamadı (HTTP ${r.status}).`);
+  const f = pickMmproj((await r.json())?.siblings || []); if (!f) throw new Error('Bu depoda görüntü kodlayıcı (mmproj) yok; model ekranı göremez.');
+  return f;
+}
+const modelSource = (src) => (src.mmprojUrl ? { url: src.url, mmprojUrl: src.mmprojUrl } : src.url);
 let lastModelRec = null; DB.get('lastModel').then((v) => { lastModelRec = v || null; }).catch(() => {});
 function lastSource(lm = lastModelRec) {
   if (!lm || lm.local) return null;
   const p = lm.preset && PRESETS.find((x) => x.id === lm.preset);
   if (!lm.url && !(lm.repo && lm.file) && p && lm.label && lm.label !== p.name) return null; /* eski kayıt: diskten açılmış dosya */
   const url = lm.url || (lm.repo && lm.file ? hfUrl(lm.repo, lm.file) : p ? hfUrl(p.repo, p.file) : '');
-  return url ? { url, label: lm.label || p?.name || url.split('/').pop(), nctx: lm.nctx || engine.nctx, useGpu: lm.useGpu !== false } : null;
+  const repo = lm.repo || p?.repo; const mmprojUrl = lm.mmproj && repo ? hfUrl(repo, lm.mmproj) : '';
+  return url ? { url, mmprojUrl, label: lm.label || p?.name || url.split('/').pop(), nctx: lm.nctx || engine.nctx, useGpu: lm.useGpu !== false } : null;
 }
 let restoring = null;
 function restoreLastModel({ quiet = false } = {}) {
@@ -1094,7 +1109,7 @@ function restoreLastModel({ quiet = false } = {}) {
       return false;
     }
     if (engine.kind === 'none') setModelUi('busy', `Son model açılıyor: ${src.label}`);
-    await w.loadModelFromUrl(src.url, { n_ctx: src.nctx, ...(src.useGpu ? {} : { n_gpu_layers: 0 }) });
+    await w.loadModelFromUrl(modelSource(src), { n_ctx: src.nctx, ...(src.useGpu ? {} : { n_gpu_layers: 0 }) });
     /* açılırken başka bir motor seçildiyse (API, sunucu, demo) o seçim kalır; bu model bellekten atılır */
     if (engine.kind !== before) { try { await w.exit(); } catch {} if (engine.wllama === w) engine.wllama = null; return false; }
     engine.kind = 'wllama'; engine.nctx = src.nctx; engine.label = src.label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', src.label);
@@ -1126,15 +1141,20 @@ $('#loadBtn').onclick = async () => {
       $('#dlFill').style.width = pct + '%';
       $('#dlText').textContent = downloadedAt ? 'İndirildi; model belleğe alınıyor…' : `İndiriliyor… %${pct} (${(loaded / 1e9).toFixed(2)} / ${(total / 1e9).toFixed(2)} GB)`;
     } };
-    let label;
+    let label, mmproj = '';
     if (file) { await w.loadModel([file], opts); label = file.name; }
     else if (url) { await w.loadModelFromUrl(url, opts); label = url.split('/').pop(); }
     /* Hugging Face dosyası doğrudan adresinden: önbellekteki kayıtla aynı adres, böylece sonraki açılışta indirmeden açılır */
     else if (repo && hfile) { await w.loadModelFromUrl(hfUrl(repo, hfile), opts); label = `${repo}/${hfile}`; }
+    else if (preset.vision) {
+      $('#dlText').textContent = 'Görüntü kodlayıcı aranıyor…';
+      mmproj = await resolveMmproj(preset.repo);
+      await w.loadModelFromUrl({ url: hfUrl(preset.repo, preset.file), mmprojUrl: hfUrl(preset.repo, mmproj) }, opts); label = preset.name;
+    }
     else { await w.loadModelFromUrl(hfUrl(preset.repo, preset.file), opts); label = preset.name; }
     engine.kind = 'wllama'; engine.nctx = nctx; engine.label = label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', label); $('#dlText').textContent = 'Hazır.'; $('#modelDlg').close();
     /* diskten seçilen dosya geri açılamaz: kayıtta kaynak tutulmaz (yoksa önbellekteki hazır model yanlışlıkla açılırdı) */
-    lastModelRec = file ? { label, nctx, useGpu, local: true } : { label, nctx, useGpu, preset: preset?.id, repo, file: hfile, url };
+    lastModelRec = file ? { label, nctx, useGpu, local: true } : { label, nctx, useGpu, preset: preset?.id, repo, file: hfile, url, ...(mmproj ? { mmproj } : {}) };
     DB.set('lastModel', lastModelRec);
   } catch (e) { setModelUi(engine.kind === 'wllama' ? 'ok' : '', engine.kind === 'wllama' ? engine.label : 'Model yüklenmedi'); $('#dlText').textContent = /WebAssembly/i.test(String(e && e.message || e)) ? NO_WASM : `Yüklenemedi: ${e.message || e}`; }
   finally { clearInterval(watch); btn.disabled = false; }
@@ -1160,10 +1180,41 @@ $('#composer').onsubmit = async (e) => {
   const sw = t ? parseSideSwitch(t) : '';
   if (sw && waiting) { clearQ(); waiting.go(sw); return; }
   if (sw) { clearQ(); await switchSide(sw, t); return; }
+  if (t && !pending.length && (await jarvisCmd(t)) !== null) return;
   if (t && settingsCmd(t)) return;
   if (t && naturalCmd(t)) return;
+  if (t && !pending.length && window.defterJarvis?.watching()) { clearQ(); await screenAsk(t); return; }
   await sendPlain(t);
 };
+/* ---------- Jarvis: anlık komutlar ve ekran/kamera soruları ----------
+   Komutlar modele gitmez (docs/jarvis.js çözer, docs/jarvis-ui.js yapar); cevap hemen yazılır ve sesli sohbette söylenir.
+   Ekran ya da kamera izlenirken sorulan her soru o anki kareyle birlikte görebilen modele gider; model göremiyorsa bu açıkça söylenir. */
+async function jarvisCmd(t, { voice = false } = {}) {
+  const c = parseJarvis(t); const J = window.defterJarvis; if (!c || !J) return null;
+  clearQ();
+  let out;
+  try { out = await J.run(c, { voice }); } catch (e) { out = { text: String(e?.message || e) }; }
+  const text = typeof out === 'string' ? out : out?.text || '';
+  if (out?.quiet || !text) { if (text && !voice) toast(text); return text; }
+  if (nb) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text }); renderChat(); persistChat(); }
+  else if (!voice) toast(text.replace(/[*_`]/g, '').split('\n')[0]);
+  return text;
+}
+const SEE_HELP = 'Şu anki model görüntü göremiyor, bu yüzden ekrana bakarak cevap veremem. Yerelde görmek için Modeller’den **Gemma 3 4B IT · Görür** modelini indir (tarayıcıda çalışır; PC önerilir) ya da görüntü girişi doğrulanmış çevrimiçi bir model seç. Komutlar (dur, tema, zamanlayıcı…) modelsiz çalışmaya devam eder.';
+async function screenAsk(t) {
+  const J = window.defterJarvis;
+  if (needModel()) return;
+  if (!visionOk()) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text: SEE_HELP }); renderChat(); persistChat(); return; }
+  const src = J.kind() === 'cam' ? 'kamera' : 'ekran';
+  await chatTask({ cmd: t, via: 'Jarvis', label: `${src === 'kamera' ? 'Kameraya' : 'Ekrana'} bakıyorum`, run: async (set, signal) => {
+    const blob = await J.frame(); if (!blob) throw new Error(`${src === 'kamera' ? 'Kamera' : 'Ekran'} karesi alınamadı; paylaşım kapanmış olabilir.`);
+    const url = await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(blob); });
+    let acc = '';
+    await chatStream([{ role: 'system', content: screenNote({ sees: true, source: src }) }, { role: 'user', content: [{ type: 'text', text: t }, { type: 'image_url', image_url: { url } }] }],
+      { signal, maxTokens: CFG.maxTokens, onToken: (x) => { acc += x; set(acc); }, onUsage: (u) => usage.add({ ...u, kind: 'jarvis', label: engine.label || CFG.engine }) });
+    return { text: acc.trim() || 'Model boş yanıt verdi.', blob, fname: `${src}-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.jpg` };
+  } }).catch(() => {});
+}
 /* Ajan ya da ayar değilse: sohbet modeline sor (ekler kaynak olarak eklenir) */
 async function sendPlain(t) {
   if (t && needModel()) return;
@@ -2314,6 +2365,7 @@ async function submitText(t, { voice } = {}) {
     await settle();
     const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : (m?.text || '');
   }
+  { const j = await jarvisCmd(t, { voice: true }); if (j !== null) return String(j).replace(/[*_`]/g, ''); }
   if (settingsCmd(t)) {
     await new Promise((r) => setTimeout(r, 600));
     const m = chat.slice(before).reverse().find((x) => x.role !== 'user');
@@ -2323,6 +2375,10 @@ async function submitText(t, { voice } = {}) {
     if (askCard && chat.includes(askCard.m)) { await new Promise((r) => setTimeout(r, 400)); return askCard.speakText(); } /* durum yoklaması bitsin, “tamam”ın hangi tarafı seçeceği söylensin */
     await new Promise((r) => setTimeout(r, 300));
     for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200));
+  } else if (window.defterJarvis?.watching()) {
+    if (needModel()) throw new Error('Önce bir model seç.');
+    if (!visionOk()) { await screenAsk(t); return SEE_HELP.replace(/[*_`]/g, ''); }
+    await screenAsk(t);
   } else {
     if (needModel()) throw new Error('Önce bir model seç.');
     await ask(t, { voice });
@@ -2355,6 +2411,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, visionOk, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

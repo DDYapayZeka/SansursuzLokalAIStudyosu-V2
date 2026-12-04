@@ -274,10 +274,17 @@ async function grab(kind) {
   } finally { s.getTracks().forEach((t) => t.stop()); }
 }
 
+/* Ekran düğmesi: Jarvis varsa canlı izleme aç/kapat (sonuç sohbete yazılır); yoksa tek kare */
+async function screenToggle() {
+  const J = window.defterJarvis; if (!J) return grab('screen');
+  const r = J.watching() ? (J.unwatch(), { text: 'Ekran paylaşımı kapandı; artık ekranını görmüyorum.' }) : await J.watch('screen');
+  if (r?.text) A()?.say?.(r.text);
+  $('#screenBtn')?.classList.toggle('on', J.watching());
+}
 function wire() {
   const att = $('#attBtn'); if (!att || $('#micBtn')) return;
   const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'cmpChip cmpIc'; b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
-  att.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic), mk('screenBtn', IC.screen, 'Ekranı paylaş (tek kare ekler)', () => grab('screen')), mk('camBtn', IC.cam, 'Kamera (tek kare ekler)', () => grab('cam')));
+  att.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic), mk('screenBtn', IC.screen, 'Ekranı paylaş (Jarvis: canlı izler, sorunca o anki ekrana bakar)', screenToggle), mk('camBtn', IC.cam, 'Kamera (tek kare ekler)', () => grab('cam')));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && session && session.state !== VSTATE.idle) stop(); });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();

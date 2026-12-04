@@ -96,10 +96,10 @@ const toggleFav = (id) => { const f = favs(); if (f.has(id)) f.delete(id); else 
 /* ---------- kaynaklar ---------- */
 function browserItems() {
   const cur = A()?.engine; const last = A()?.lastModel?.();
-  return (A()?.presets || []).map((p, i) => { const fit = fits(sizeGB(p.note)); const using = cur?.kind === 'wllama' && cur.label?.includes(p.name.split(' (')[0]); return { fit,
-    key: 'wllama:' + p.file, cat: ['chat'], side: 'local', name: p.name.replace(/\s*\(.*\)$/, ''), id: p.file, icon: IC.chip,
+  return (A()?.presets || []).map((p, i) => { const fit = fits(sizeGB(p.note)); const using = cur?.kind === 'wllama' && cur.label?.includes(p.name.split(' (')[0]) && !p.vision === !/Görür/.test(cur.label || ''); return { fit,
+    key: 'wllama:' + p.file + (p.vision ? ':gorur' : ''), cat: ['chat'], side: 'local', name: p.name.replace(/\s*\(.*\)$/, ''), id: p.file, icon: IC.chip,
     desc: `${p.note}. Ajan olarak tarayıcıda (WebAssembly, GGUF) çalışır; bir kez indirilir, sonra çevrimdışı ve her açılışta kaldığı yerden açılır.`, size: (p.note.match(/≈[\d.,]+\s*[MG]B/) || [''])[0],
-    badges: ['Ajan', i === 1 ? 'Önerilen' : '', 'Tarayıcı · GGUF', fitBadge(fit), using ? 'Kullanılıyor' : last?.url?.endsWith('/' + p.file) ? 'Son model' : ''].filter(Boolean),
+    badges: ['Ajan', i === 1 ? 'Önerilen' : '', p.vision ? 'Görür' : '', 'Tarayıcı · GGUF', fitBadge(fit), using ? 'Kullanılıyor' : last?.url?.endsWith('/' + p.file) ? 'Son model' : ''].filter(Boolean),
     link: `https://huggingface.co/${p.repo}`, featured: fit !== false && i <= 3,
     act: { label: 'İndir ve kullan', run: () => A().loadPreset(p.id) },
   }; });
