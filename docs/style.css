@@ -2301,3 +2301,20 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .snackA:focus-visible,.snackX:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 @keyframes snIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.snack{animation:none}.snack.out{transition:none}.adOpt{transition:none}}
+/* v114 · Dönüştür › Torrent (torrent-ui.js) */
+.tgBody{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.tgMake .hbF>label,.tgRead .hbF>label,.tgRes .hbF>span{font-weight:600}
+.tgSum:empty{display:none}
+.tgMono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
+.tgRes{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;background:var(--btn);border:1px solid var(--line)}
+.tgRes[hidden]{display:none}.tgRes h4{margin:0;font-size:15px}
+.tgDl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13.5px}
+.tgDl dt{color:var(--mu)}.tgDl dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.tgList{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.tgCopy .stIn{min-width:0}
+.tgSteps{display:flex;flex-direction:column;gap:6px;font-size:13.5px}.tgSteps ol{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px;line-height:1.5}
+.tgDet summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:4px 0}
+.tgFiles{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:280px;overflow:auto;font-size:13px}
+.tgFiles li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
+.tgFiles li span{min-width:0;overflow-wrap:anywhere}.tgFiles li small{flex:none;color:var(--mu)}
+@media (max-width:480px){.tgDl{grid-template-columns:minmax(0,1fr)}.tgDl dd{margin-bottom:6px}}

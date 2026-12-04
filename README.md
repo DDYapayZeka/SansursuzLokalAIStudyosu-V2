@@ -224,6 +224,16 @@ E2E_DEVICE=phone node --test tests/e2e/sources.e2e.mjs
 
 Bu test başarılı kaydı ve hata senaryolarını (IndexedDB yazamıyor, DOI servisi 503 / ağ yok / 404, silme hatası) dener; girilen bilginin kaybolmadığını ve hayalet kaynak oluşmadığını doğrular.
 
+### Torrent (kendi dosyaların)
+
+- **Dönüştür › Torrent** (ya da sohbette dosyaları ekleyip “torrent yap”): seçtiğin dosyalardan veya klasörden `.torrent` dosyası ve magnet bağlantısı üretilir. Parmak izleri (SHA-1) tarayıcıda hesaplanır, dosyalar cihazdan çıkmaz. İzleyici, web kaynağı (BEP 19), açıklama ve özel torrent seçilebilir.
+- **Oku:** `.torrent` dosyasının ya da magnet bağlantısının içindeki ad, dosyalar, boyut, bilgi kimliği ve izleyiciler gösterilir. Sohbete `.torrent` ekleyip “içinde ne var” yazmak da olur.
+- Class torrent indirmez ve paylaşmaz (seed etmez). Paylaşmak için üretilen dosyayı bilgisayarındaki torrent istemcisinde (qBittorrent, Transmission…) dosyaların bulunduğu klasörle açarsın. Yalnız paylaşma hakkın olan dosyalar için kullan.
+
+```bash
+node --test tests/e2e/torrent.e2e.mjs
+```
+
 ### Kaynaklar ve atıflar
 
 - Kaynaklar tarayıcının IndexedDB deposunda, yalnız bu cihazda saklanır; ekleme, düzenleme, silme (geri alınabilir), arama ve listeleme bu depo üzerinden çalışır. Yazma başarısız olursa form açık kalır ve hata yazılır.

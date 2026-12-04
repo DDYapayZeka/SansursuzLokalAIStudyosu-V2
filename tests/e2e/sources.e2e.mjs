@@ -7,29 +7,8 @@
    Dış servis çağrıları (Crossref, OpenAlex, yerel sunucu) taklit edilir; testte gerçek ağa çıkılmaz. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { pw, serve } from './helpers.mjs';
 
-const ROOT = fileURLToPath(new URL('../../docs/', import.meta.url));
-let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch {}
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.ico': 'image/x-icon' };
-function serve() {
-  const srv = http.createServer(async (req, res) => {
-    try {
-      const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-      const f = path.join(ROOT, path.normalize(u).replace(/^([/\\])+/, '') || 'index.html');
-      if (!f.startsWith(ROOT)) { res.writeHead(403).end(); return; }
-      const st = await stat(f).catch(() => null);
-      const file = st?.isDirectory() ? path.join(f, 'index.html') : f;
-      const body = await readFile(file);
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }).end(body);
-    } catch { res.writeHead(404).end('yok'); }
-  });
-  return new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv)));
-}
 /* Crossref "work" yanıtı (NumPy makalesinin gerçek künyesi; biçim Crossref REST API belgesinden) */
 const CR = { status: 'ok', message: { DOI: '10.1038/s41586-020-2649-2', type: 'journal-article', title: ['Array programming with NumPy'], author: [{ given: 'Charles R.', family: 'Harris' }, { given: 'K. Jarrod', family: 'Millman' }, { given: 'Stéfan J.', family: 'van der Walt' }], 'container-title': ['Nature'], volume: '585', issue: '7825', page: '357-362', publisher: 'Springer Science and Business Media LLC', issued: { 'date-parts': [[2020, 9, 16]] }, abstract: '<jats:p>Array programming provides a powerful, compact and expressive syntax.</jats:p>' } };
 

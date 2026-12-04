@@ -54,12 +54,27 @@ export function hubMatch(t) {
 }
 
 /* ---------- Stüdyolar yazıyla: "ses stüdyosunu aç", dosyasız "yazıya dök", "<adres> kaynak ekle" ---------- */
-export const STUDIO_NAMES = [[/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
-export const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
+export const STUDIO_NAMES = [[/^torrent/i, 'convert:torrent'], [/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
+export const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|torrent|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
 export const studioOpen = (t) => { const o = t.match(STUDIO_OPEN); return o ? STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1] || null : null; };
 export const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)(?:[ae]r\s*m[ıi]s[ıi]n|[üu]n|sene)?\s*[.!]*$/i;
 export const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
 export const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
+/* ---------- Torrent: ekli dosyalar + "torrent yap", .torrent + "aç / içinde ne var", yapıştırılmış magnet ---------- */
+const ASK = '(?:\\s*(?:[aeıiuü]r\\s*m[ıiuü]s[ıiuü]n|[ae]bilir\\s*m[ıi]s[ıi]n))?';
+export const TORRENT_MAKE = new RegExp(`(?:^|\\s)torrent(?:\\s+dosyası)?\\s*['’]?\\s*(?:y?[ae])?\\s+(?:yap|oluştur|hazırla|üret|çevir|dönüştür)${ASK}\\s*[.!?]*$|(?:^|\\s)torrent\\s+olarak\\s+(?:paylaş|hazırla|kaydet)${ASK}\\s*[.!?]*$`, 'i');
+const TORRENT_INFO = /(?:^|\s)(?:aç|göster|incele|oku|listele|bilgi(?:si|leri|lerini)?|içinde(?:\s+ne)?|ne\s+var|nedir|bu\s+ne|ne\s+bu)(?=[\s.!?]|$)/i;
+const isTorrentF = (f) => /\.torrent$/i.test(f?.name || '') || f?.type === 'application/x-bittorrent';
+/** 'make' | 'info' | 'magnet' | 'studio' | null */
+export function torrentIntent(text, files = []) {
+  const t = String(text || '').trim();
+  if (files.length) {
+    if (files.every(isTorrentF)) return TORRENT_INFO.test(t) || /torrent/i.test(t) ? 'info' : null;
+    return !files.some(isTorrentF) && TORRENT_MAKE.test(t) ? 'make' : null;
+  }
+  if (/magnet:\?/i.test(t)) return t.replace(/magnet:\?\S+/gi, '').trim().length <= 80 ? 'magnet' : null;
+  return TORRENT_MAKE.test(t) ? 'studio' : null;
+}
 export const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
 
 /* ---------- Doğal stüdyo emirleri (ajan eşleşmezse son çare) ---------- */
@@ -90,6 +105,7 @@ export function classify(text, ctx = {}) {
   if (sci) return 'sci:' + sci;
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
+  const tor = torrentIntent(t, files); if (tor) return 'torrent:' + tor;
   if (imgs.length && !CONV_RX.test(t) && !editRequest(t, { hasImage: true }) && ctx.vision) return 'vision';
   if (files.length && CONV_RX.test(t)) return 'convert';
   const hub = hubMatch(t); if (hub) return 'hub:' + hub.kind;
