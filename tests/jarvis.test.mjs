@@ -78,3 +78,30 @@ test('ekran değişimi ve görüntü kodlayıcı (mmproj) seçimi', () => {
   assert.equal(pickMmproj([{ rfilename: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf' }, { rfilename: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf' }]), 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf');
   assert.equal(pickMmproj(['qwen2.5-1.5b-instruct-q4_k_m.gguf']), '');
 });
+
+import { parseNoteTodo, todoAdd, todoFind, todoMarkdown, planSteps, splitItems } from '../docs/jarvis.js';
+test('hızlı not ve yapılacaklar komutları (içerik yazıldığı gibi kalır)', () => {
+  assert.deepEqual(parseJarvis('not al: Ahmet Bey Salı 14:00’te arayacak'), { act: 'note', text: 'Ahmet Bey Salı 14:00’te arayacak' });
+  assert.deepEqual(parseJarvis('Jarvis, Kira ödemesi 5’inde diye not al'), { act: 'note', text: 'Kira ödemesi 5’inde' });
+  assert.deepEqual(parseJarvis('süt al, ekmek al yapılacaklara ekle'), { act: 'todoAdd', text: 'süt al, ekmek al' });
+  assert.deepEqual(parseJarvis('yapılacaklara ekle: Raporu PDF yap'), { act: 'todoAdd', text: 'Raporu PDF yap' });
+  assert.equal(act('yapılacaklar'), 'todoList'); assert.equal(act('yapılacaklarımı göster'), 'todoList'); assert.equal(act('neler yapacaktım'), 'todoList');
+  assert.deepEqual(parseJarvis('2. madde bitti'), { act: 'todoDone', ref: 2 });
+  assert.deepEqual(parseJarvis('1 tamamlandı'), { act: 'todoDone', ref: 1 });
+  assert.deepEqual(parseJarvis('süt al bitti olarak işaretle'), { act: 'todoDone', ref: 'süt al' });
+  assert.deepEqual(parseJarvis('3. maddeyi sil'), { act: 'todoDel', ref: 3 });
+  assert.deepEqual(parseJarvis('tamamlananları sil'), { act: 'todoClear', done: true });
+  assert.deepEqual(parseJarvis('yapılacakları temizle'), { act: 'todoClear', done: false });
+  assert.deepEqual(parseJarvis('Bitirme tezi için plan yap'), { act: 'todoPlan', goal: 'Bitirme tezi' });
+  const long = 'not al: ' + 'uzun not '.repeat(30); assert.equal(parseJarvis(long).act, 'note', 'uzun not da alınır');
+  for (const t of ['not defteri nasıl açılır', 'notlarımı özetle', 'yapılacak çok iş var', 'film bitti mi', 'bu notu beğendim']) assert.equal(parseJarvis(t), null, t);
+});
+test('yapılacak listesi işlemleri', () => {
+  assert.deepEqual(splitItems('süt al, ekmek al; faturayı öde'), ['süt al', 'ekmek al', 'faturayı öde']);
+  assert.deepEqual(splitItems('ar-ge ve tasarım toplantısı'), ['ar-ge ve tasarım toplantısı'], '"ve" bölünmez');
+  let { list, added } = todoAdd([], 'süt al, ekmek al', 1000); assert.equal(added.length, 2);
+  ({ list, added } = todoAdd(list, 'Süt al, fatura öde', 2000)); assert.equal(added.length, 1, 'aynı madde iki kez eklenmez'); assert.equal(list.length, 3);
+  assert.equal(todoFind(list, 2).text, 'ekmek al'); assert.equal(todoFind(list, 'fatura').text, 'fatura öde'); assert.equal(todoFind(list, 9), null);
+  list[0].done = true; assert.equal(todoMarkdown(list), '- [x] süt al\n- [ ] ekmek al\n- [ ] fatura öde');
+  assert.deepEqual(planSteps('İşte plan:\n1. Konu seç\n2. **Kaynak tara**\n- Taslak yaz\n\nUmarım işe yarar'), ['Konu seç', 'Kaynak tara', 'Taslak yaz']);
+});

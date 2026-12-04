@@ -102,11 +102,63 @@ const RULES = [
   ['exitFullscreen', /^tam\s+ekrandan\s+çık$|^tam\s+ekranı\s+kapat$/u],
 ];
 
+/* ---------- hızlı not ve yapılacaklar (Hermes Agent'taki görev planlama fikri; kod alınmadı) ---------- */
+const WAKE_RAW = /^(?:hey\s+)?(?:jarvis|class|asistan)\s*[,:-]?\s*/i;
+const clean = (x) => String(x || '').trim().replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').replace(/[.!]+$/, '').trim();
+/** Not / yapılacak komutları; içerik yazıldığı gibi (büyük harfler korunur) döner. */
+export function parseNoteTodo(text) {
+  const raw = String(text || '').trim().replace(WAKE_RAW, '').replace(/^(?:lütfen)\s+/i, '');
+  const s = stripWake(text);
+  let m;
+  if ((m = /^(?:hızlı\s+)?not\s*(?:al|et|ekle|yaz|düş)?\s*[:,-]\s*([\s\S]+)$/iu.exec(raw)) || (m = /^([\s\S]+?)\s*[,-]?\s*(?:diye\s+)?(?:not\s+(?:al|et|düş)|notlara\s+ekle|nota\s+ekle)$/iu.exec(raw))) {
+    const t = clean(m[1]); return t && !/^(?:bir|bunu|şunu)$/iu.test(t) ? { act: 'note', text: t } : null;
+  }
+  if ((m = /^(?:yapılacaklar(?:a|ıma)?|yapılacaklar\s+listesine|yapılacaklar\s+listeme|görevlere|görevlerime|todo)\s*(?:ekle)?\s*[:,-]\s*([\s\S]+)$/iu.exec(raw))
+    || (m = /^([\s\S]+?)\s+(?:yapılacaklara|yapılacaklarıma|yapılacaklar\s+listesine|yapılacaklar\s+listeme|görevlerime|görevlere)\s+ekle$/iu.exec(raw))
+    || (m = /^(?:yapılacak|görev)\s+ekle\s*[:,-]?\s*([\s\S]+)$/iu.exec(raw))) {
+    const t = clean(m[1]); return t ? { act: 'todoAdd', text: t } : null;
+  }
+  if ((m = /^([\s\S]+?)\s+için\s+(?:bir\s+)?(?:plan|yapılacaklar\s+listesi|adım\s+adım\s+plan)\s+(?:yap|çıkar|hazırla|oluştur)$/iu.exec(raw)) || (m = /^([\s\S]+?)(?:['’]?[ıiuü]|y[ıiuü])?\s+adımlara\s+böl$/iu.exec(raw))) {
+    const t = clean(m[1]); return t ? { act: 'todoPlan', goal: t } : null;
+  }
+  if (/^(?:yapılacaklar(?:ım)?(?:\s+listesi)?(?:ni|nı|ı|mı)?(?:\s+(?:göster|aç|neler|ne|oku))?|görevlerim(?:i\s+göster)?|neler\s+yapacaktım|bugün\s+ne\s+yapacağım|listemi\s+göster)$/u.test(s)) return { act: 'todoList' };
+  if ((m = /^(\d+)\s*(?:\.|numaralı)?\s*(?:iş|görev|madde)?[a-zçğıöşü]*\s+(?:tamam(?:landı)?|bitti|yapıldı|tamamla|işaretle)$/u.exec(s))) return { act: 'todoDone', ref: Number(m[1]) };
+  if ((m = /^([\s\S]+?)\s+(?:tamamlandı|bitti|yapıldı)\s+(?:olarak\s+)?işaretle$/iu.exec(raw))) return { act: 'todoDone', ref: clean(m[1]) };
+  if ((m = /^(\d+)\s*(?:\.|numaralı)?\s*(?:iş|görev|madde)?[a-zçğıöşü]*\s+(?:sil|çıkar)$/u.exec(s))) return { act: 'todoDel', ref: Number(m[1]) };
+  if ((m = /^([\s\S]+?)\s+yapılacaklardan\s+(?:sil|çıkar)$/iu.exec(raw))) return { act: 'todoDel', ref: clean(m[1]).replace(/['’]?(?:y?[ıiuü])$/u, '') };
+  if (/^(?:tamamlananları|bitenleri|yapılanları)\s+(?:sil|temizle)$/u.test(s)) return { act: 'todoClear', done: true };
+  if (/^(?:yapılacakları|yapılacaklar\s+listesini|listeyi)\s+(?:temizle|sil|sıfırla|boşalt)$/u.test(s)) return { act: 'todoClear', done: false };
+  return null;
+}
+/** "süt al, ekmek al; faturayı öde" → üç madde (yalnız virgül/noktalı virgül/satır ile; "ve" bölünmez) */
+export const splitItems = (t) => String(t || '').split(/\s*(?:[,;\n]|^\s*[-*•]\s*)\s*/u).map(clean).filter((x) => x.length > 1).slice(0, 30);
+let seq = 0;
+export function todoAdd(list, text, now = Date.now()) {
+  const have = new Set(list.map((x) => x.text.toLocaleLowerCase('tr')));
+  const add = splitItems(text).filter((t) => !have.has(t.toLocaleLowerCase('tr'))).map((t) => ({ id: `t${now.toString(36)}${(seq++).toString(36)}`, text: t, done: false, at: now }));
+  return { list: [...list, ...add], added: add };
+}
+/** Sıra numarası (1'den) ya da metin parçasıyla madde bulur. */
+export function todoFind(list, ref) {
+  if (typeof ref === 'number') return list[ref - 1] || null;
+  const q = String(ref || '').toLocaleLowerCase('tr').trim(); if (!q) return null;
+  return list.find((x) => x.text.toLocaleLowerCase('tr') === q) || list.find((x) => x.text.toLocaleLowerCase('tr').includes(q)) || list.find((x) => q.includes(x.text.toLocaleLowerCase('tr'))) || null;
+}
+export const todoMarkdown = (list) => list.map((x) => `- [${x.done ? 'x' : ' '}] ${x.text}`).join('\n');
+export const todoSummary = (list) => { const open = list.filter((x) => !x.done).length; return list.length ? `${list.length} madde, ${open} açık` : 'liste boş'; };
+/** Modelin yazdığı plandan maddeler: numaralı/madde işaretli satırlar, en çok 8. */
+export function planSteps(text) {
+  return String(text || '').split('\n').map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•]|\[[ x]\])\s*/u, '').replace(/\*\*/g, '').trim())
+    .filter((l) => l.length > 2 && l.length < 160 && !/:$/.test(l) && !/^(?:umarım|başarılar|iyi\s+çalışmalar|kolay\s+gelsin|bu\s+adımlar|başka\s+bir|herhangi\s+bir|not:)/iu.test(l)).slice(0, 8);
+}
+
 /** Komutsa { act, ... } döner; değilse null (cümle sohbete gider). */
 export function parseJarvis(text) {
   const raw = String(text || '').trim();
-  if (!raw || raw.length > 120 || /\n/.test(raw)) return null;
+  if (!raw) return null;
+  if (raw.length > 120 || /\n/.test(raw)) { if (raw.length > 4000) return null; const nt = parseNoteTodo(raw); return nt && ['note', 'todoAdd'].includes(nt.act) ? nt : null; }
   const s = stripWake(raw); if (!s) return null;
+  const nt = parseNoteTodo(raw); if (nt) return nt;
   const full = norm(raw).replace(/^(?:lütfen|hadi)\s+/u, ''); /* "Jarvis modunu aç": uyandırma sözcüğü komutun parçası */
   for (const [act, rx] of RULES) {
     const m = rx.exec(s) || rx.exec(full); if (!m) continue;
@@ -134,6 +186,8 @@ export const HELP = [
   '- **Koyu temaya geç**, **açık temaya geç**, **tam ekran**',
   '- **Ayarları aç**, **modelleri aç**, **kaynakları aç**, **ana sayfaya dön**, **yeni defter**, **yeni sohbet**',
   '- **5 dakika sonra çayı hatırlat**, **30 saniyelik zamanlayıcı kur**',
+  '- **not al: …** (hızlı not, Notlar’a düşer), **… yapılacaklara ekle**, **yapılacaklar**, **2. madde bitti**, **tamamlananları sil**',
+  '- **… için plan yap**: model hedefi adımlara böler, adımlar yapılacaklara eklenir',
   '- **Saat kaç**, **bugün günlerden ne**, **12 çarpı 7 kaç**',
   '- **en üste çık** / **en alta in**, bir adres + **aç**',
   'Bunların dışındaki her şey (soru, görsel, araştırma, dosya…) sohbete ve ajanlara gider; ajanlar yine önce onay sorar.',

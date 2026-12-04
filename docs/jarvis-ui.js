@@ -145,6 +145,7 @@ async function run(c, { voice = false } = {}) {
     case 'top': case 'bottom': { const m = $('#msgs'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }
     case 'fullscreen': try { await document.documentElement.requestFullscreen(); } catch { return { text: 'Tarayıcı tam ekrana izin vermedi.' }; } return { text: '', quiet: true };
     case 'exitFullscreen': try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* yok say */ } return { text: '', quiet: true };
+    case 'note': case 'todoAdd': case 'todoList': case 'todoDone': case 'todoDel': case 'todoClear': case 'todoPlan': return (await app?.todoOp?.(c)) || { text: 'Not defteri hazır değil.' };
     case 'openUrl': window.open(c.url, '_blank', 'noopener'); return { text: `Açıldı: ${c.url}`, quiet: true };
     default: return null;
   }
@@ -159,6 +160,12 @@ css.textContent = `#jvBox{position:fixed;right:12px;bottom:150px;z-index:60;disp
 #jvBox .jvS{opacity:.75;line-height:1.3}
 #jvBox .jvDot{width:8px;height:8px;border-radius:50%;background:#d93025;flex:none;animation:vcPulse 1.4s ease-in-out infinite}
 #jvBox .jvBtns{display:flex;flex-direction:column;gap:6px}
+.todoList{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.todoList label{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:10px;cursor:pointer}
+.todoList label:hover{background:var(--btn,rgba(127,127,127,.12))}
+.todoList input{margin-top:3px;width:18px;height:18px;flex:none;accent-color:currentColor}
+.todoList .todoN{opacity:.55;min-width:1.6em}
+.todoList li.done span:last-child{text-decoration:line-through;opacity:.6}
 @media (max-width:520px){#jvBox{left:12px;right:12px}#jvBox video{width:88px;height:50px}#jvBox .jvBtns{flex-direction:row;flex-wrap:wrap}}`;
 document.head.append(css);
 
