@@ -229,7 +229,9 @@ export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }
   throw new Error('Video çok uzun sürdü.');
 }
 export async function webSearch(query, set = () => {}, signal) {
-  await need('Web araması'); set('Aranıyor ve sayfalar okunuyor…');
+  /* yerel sunucu yokken: tarayıcıdan Vikipedi (CORS açık, anahtarsız); tüm web değil */
+  if (!(await srvOk())) { set('Vikipedi’de aranıyor (yerel sunucu yok)…'); const { browserSearch } = await import('./agents/webanswer.js'); return browserSearch(query, { signal }); }
+  set('Aranıyor ve sayfalar okunuyor…');
   const j = await J('/api/web-search', { method: 'POST', body: { query, resultLimit: 6, fetchLimit: 4 }, signal }); return j.sources || [];
 }
 /* web sonuçları sohbet mesajı olarak (içerik kısaltılarak saklanır; "Kaynak ekle" düğmesiyle eklenir) */

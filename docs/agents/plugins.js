@@ -120,17 +120,17 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'web.research',
     name: 'Web araştırma ajanı',
-    description: 'İnternet varsa web’de arar, kaynakları not defterine ekler; yoksa yalnızca yerel kaynaklarda arar.',
+    description: 'Web’de arar (yerel sunucu yoksa tarayıcıdan Vikipedi’de), sohbette kaynaklı cevap yazar; kaynaklar tek dokunuşla deftere eklenir.',
     icon: 'WB',
     tags: ['web', 'araştırma', 'arama'],
     triggers: { any: ['web’de ara', 'webde ara', 'internette ara', 'araştır'], rx: [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i] },
     offline: false,
-    harness: 'server',
+    harness: 'auto',
     workflow: {
-      output: 'digest',
+      output: 'answer',
       nodes: [
         node('search', 'web.search', {}, { agent: 'researcher' }),
-        node('digest', 'text.summary', { sources: '{{nodes.search.output.content}}', filename: 'class-arastirma.md' }, { agent: 'writer', dependsOn: ['search'] }),
+        node('answer', 'web.answer', { search: '{{nodes.search.output}}' }, { agent: 'writer', dependsOn: ['search'] }),
       ],
     },
   },
