@@ -104,5 +104,22 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.ok(over[0] <= 0 && over[1] <= 0, `taşma yok (${over})`);
   });
 
+  await t.test('Class başlığı: saniye adın yanında, “Yanıt” sağda; sayaç araç işinde de ilerler', async () => {
+    await page.evaluate(() => window.defterApp.newChat());
+    await page.evaluate(() => { window.__done = null; window.__p = window.defterApp.chatTask({ cmd: 'saniye dene', via: 'Yanıt', label: 'Çalışıyor', run: () => new Promise((res) => { window.__done = res; }) }); });
+    await page.waitForFunction(() => /^[2-9] sn$/.test(document.querySelector('#msgs .msg:last-child .mLiveSec')?.textContent || ''), null, { timeout: 8000 });
+    const live = await page.evaluate(() => {
+      const hd = document.querySelector('#msgs .msg:last-child .mHd');
+      return { inName: !!hd.querySelector('.mNm .mLive'), badgeOut: hd.querySelector(':scope > .mBadge')?.textContent, badgeInName: !!hd.querySelector('.mNm .mBadge'),
+        order: [...hd.children].map((c) => c.className.split(' ')[0]) };
+    });
+    assert.ok(live.inName, 'saniye “Class” yazısının yanında');
+    assert.equal(live.badgeOut, 'Yanıt', '“Yanıt” sağda'); assert.equal(live.badgeInName, false);
+    assert.deepEqual(live.order, ['mAv', 'mWho', 'mBadge', 'mMore']);
+    await page.evaluate(async () => { window.__done({ text: 'Bitti.' }); await window.__p; });
+    const done = await page.evaluate(() => [...document.querySelectorAll('#msgs .msg .mHd')].slice(-2).map((h) => ({ live: !!h.querySelector('.mLive'), nm: h.querySelector('.mNm .mBadge')?.textContent || null, right: h.querySelector(':scope > .mBadge')?.textContent || null })));
+    assert.deepEqual(done, [{ live: false, nm: 'Komut', right: null }, { live: false, nm: null, right: 'Yanıt' }], 'Sen mesajı değişmez; bitince sayaç kalkar');
+  });
+
   assert.deepEqual(errors, [], 'sayfa / konsol hatası olmamalı');
 });
