@@ -17,7 +17,8 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent } from './agents/route.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent } from './agents/route.js';
+import { syncNote } from './srcadd.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify } from './notify.js';
@@ -293,6 +294,7 @@ async function transcribe(blob, { language = 'auto', name = 'ses.wav', onPhase }
   return String(j.transcription?.text || '').trim();
 }
 async function readFile(file) {
+  if (/\.torrent$/i.test(file.name) || file.type === 'application/x-bittorrent') return (await (await import('./srcadd-ui.js')).torrentFileText(file)).text;
   if (DOC_RX.test(file.name)) return readDoc(file);
   if (MEDIA_RX.test(file.name) || /^(audio|video)\//.test(file.type)) return transcribe(file, { name: file.name, onPhase: (t) => toast(`${file.name}: ${t}`) });
   if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return readPdf(file);
@@ -767,6 +769,7 @@ function msgNode(m, i) {
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
+  if (m.offer && !m.live) bd.append(offerNode(m));
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
   if (m.live || m.err || !m.text && !m.atts?.length) return d;
   /* XML: .btt-cm-rx-wrap — seçili tepki rozeti + tepki ekle, sağda Yanıtla */
@@ -930,6 +933,7 @@ async function chatTask({ cmd, via, label, run, signal: external } = {}) {
   const m = { id: uid(), role: 'assistant', via, text: `${label}…`, live: true, at: Date.now() };
   chat.push(m); renderChat();
   const set = (t) => { if (signal.aborted) return; bumpActivity(); m.text = t; const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) n.innerHTML = md(t); };
+  chatSrcDepth++;
   try {
     const r = await raceAbort(run(set, signal), signal);
     delete m.live; Object.assign(m, r || {}); if (!m.text) m.text = label;
@@ -941,15 +945,27 @@ async function chatTask({ cmd, via, label, run, signal: external } = {}) {
     if (!cancelled) throw e;
     return m;
   } finally {
+    chatSrcDepth = Math.max(0, chatSrcDepth - 1);
     if (owns) endTask(ctl);
     if (chat.includes(m)) { renderChat(); persistChat(); }
   }
+}
+/* yanıtın altında "Kaynaklara ekle" (ör. magnet / .torrent bilgisi): tıklanınca kaynak olur, düğme "Kaynaklarda ✓" kalır */
+function offerNode(m) {
+  const o = m.offer;
+  const b = el('button', { type: 'button', className: 'btn sm', textContent: o.added ? 'Kaynaklarda ✓' : o.label || 'Kaynaklara ekle', disabled: !!o.added });
+  b.onclick = async () => {
+    b.disabled = true;
+    try { const s = await addSource(o.title, o.text, o.kind || 'Metin', '', { origin: o.origin, silent: true }); if (!s) { b.disabled = false; return; } o.added = true; b.textContent = 'Kaynaklarda ✓'; notify(`“${o.title}” kaynaklara eklendi.`, { kind: 'ok' }); persistChat(); }
+    catch (e) { b.disabled = false; toast(e?.message || String(e)); }
+  };
+  return el('div', { className: 'offerRow' }, b);
 }
 function webNode(m) {
   const head = el('div'); head.innerHTML = md(m.text || '');
   const rows = (m.web || []).map((r) => {
     const add = el('button', { type: 'button', className: 'btn sm', textContent: r.added ? 'Eklendi ✓' : 'Kaynak ekle', disabled: !!r.added });
-    add.onclick = async () => { await addSource(r.title || r.url, `Kaynak: ${r.url}\n\n${r.content || r.snippet || ''}`, 'Web'); r.added = true; add.textContent = 'Eklendi ✓'; add.disabled = true; persistChat(); };
+    add.onclick = async () => { await addSource(r.title || r.url, `Kaynak: ${r.url}\n\n${r.content || r.snippet || ''}`, 'Web', '', { silent: true }); r.added = true; add.textContent = 'Eklendi ✓'; add.disabled = true; persistChat(); };
     return el('li', { className: 'webRes' }, el('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', textContent: r.title || r.url }), el('small', { textContent: r.url }),
       r.snippet ? el('span', { textContent: r.snippet.slice(0, 220) }) : null, el('div', { className: 'webAct' }, el('em', { textContent: r.content ? `${r.content.length} karakter okundu` : 'yalnızca özet' }), add));
   });
@@ -1169,7 +1185,19 @@ async function addSource(title, text, kind, lang, extra = {}) {
   await saveSrc(s);
   if (nb?.id === s.nbId) { sources.push(s); renderSources(); }
   touchNb();
+  if (!extra?.silent && !chatSrcDepth) queueSrcSync(s);
   return s;
+}
+/* Kaynaklar ↔ sohbet eş zamanlı: pencereden / panelden eklenen kaynaklar sohbete tek satırla yazılır
+   (sohbet işinin içinde eklenenleri o iş zaten yazar). Art arda eklenenler tek mesajda toplanır. */
+let chatSrcDepth = 0, srcSyncQ = [], srcSyncT = 0, srcSyncHold = 0;
+function queueSrcSync(s) { srcSyncQ.push({ nbId: s.nbId, title: s.title, kind: s.kind }); clearTimeout(srcSyncT); if (!srcSyncHold) srcSyncT = setTimeout(flushSrcSync, 500); }
+/* art arda eklemeler (çoklu dosya, keşfette seçilenler) bitince tek sohbet mesajı */
+async function srcBatch(fn) { srcSyncHold++; try { return await fn(); } finally { srcSyncHold--; if (!srcSyncHold && srcSyncQ.length) flushSrcSync(); } }
+function flushSrcSync() {
+  const items = srcSyncQ.filter((x) => x.nbId === nb?.id); srcSyncQ = [];
+  if (!nb || !items.length) return;
+  chat.push({ id: uid(), role: 'assistant', via: 'Kaynaklar', at: Date.now(), text: syncNote(items) }); renderChat(); persistChat();
 }
 const srcEd = mountSrcEdit({ notify, current: () => nb, sources: () => sources, addSource: (...a) => addSource(...a), updateSource });
 $('#addFile').onclick = () => $('#srcDlg').showModal();
@@ -1179,6 +1207,9 @@ async function ingestFiles(files) {
   const out = [];
   if (!files.length) return out;
   if (!nb) { notify('Kaynak eklemek için önce bir not defteri aç.', { kind: 'err' }); return out; }
+  return srcBatch(() => ingestBatch(files, out));
+}
+async function ingestBatch(files, out) {
   for (const [id] of srcJobs) if (srcJobs.get(id).state !== 'busy') srcJobs.delete(id);
   const jobs = files.map((f) => { const j = { id: uid(), nbId: nb.id, name: f.name, state: 'busy', msg: 'Sırada…' }; srcJobs.set(j.id, j); return j; });
   renderSources();
@@ -1188,7 +1219,7 @@ async function ingestFiles(files) {
       toast(`${f.name} okunuyor…`);
       const text = await readFile(f);
       const language = detectLanguage(f.name, text);
-      const kind = /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : language?.label || 'Dosya';
+      const kind = /\.torrent$/i.test(f.name) ? 'Torrent' : /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : language?.label || 'Dosya';
       j.msg = 'Kaydediliyor…'; renderSources();
       const s = await addSource(f.name, text, kind, language?.id);
       if (!s) throw new Error('içinde okunabilir metin bulunamadı');
@@ -1468,7 +1499,7 @@ $('#attBtn').onclick = () => $('#chatFile').click();
 /* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
    Sohbet kutusundaki Bilim düğmesi: Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
    Seçim yalnız bu cihazda hatırlanır. Açıkken yazılan her soru araştırmaya gider (yine onay kartıyla). */
-const sciDeps = { md, showMenu, toast: (t) => toast(t), notify, addSource: (...a) => addSource(...a), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
+const sciDeps = { md, showMenu, toast: (t) => toast(t), notify, addSource: (t, x, k, l, e) => addSource(t, x, k, l, { ...e, silent: true }), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
 function sciPlaceholder() {
   const b = $('#sciBtn'); if (!b) return;
   b.classList.toggle('on', sciMode !== 'off'); b.setAttribute('aria-pressed', String(sciMode !== 'off'));
@@ -1560,7 +1591,7 @@ function toolCmd(t) {
   const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
   return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
 }
-const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Torrent: 'Torrent ajanı', Wayback: 'Wayback ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
+const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Torrent: 'Torrent ajanı', Wayback: 'Wayback ajanı', Kaynak: 'Kaynak ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
 /* take(): bekleyen ekler ancak iş onaylanınca alınır (onay kartı beklerken dosyalar kaybolmasın) */
 function hubChat(t, via, fn, take) {
   return want(HUB_AGENT[via] || via, () => {
@@ -1570,6 +1601,13 @@ function hubChat(t, via, fn, take) {
 }
 function toolChat(t) {
   const C = window.defterHub?.chat;
+  /* kaynak: DOI, "magnet… kaynaklara ekle", künye satırı, .torrent + "kaynak ekle", "kaynakları torrent olarak paylaş" */
+  const si = sourceIntent(t, pending.map((p) => p.file || p));
+  if (si) {
+    if (!nb) { toast('Kaynak eklemek için önce bir not defteri aç.'); return true; }
+    const take = si.kind === 'torrentFile' ? () => { const files = pending.map((p) => p.file || p); pending = []; renderPending(); return files; } : null;
+    return hubChat(t, 'Kaynak', async (set, signal, files) => (await import('./srcadd-ui.js')).chatSource(si, t, set, signal, files || []), take);
+  }
   /* torrent: ekli dosyalardan .torrent + magnet, .torrent dosyasını ya da magnet bağlantısını oku (indirme yok) */
   const tor = torrentIntent(t, pending.map((p) => p.file || p));
   if (tor === 'studio') { if (!window.defterHub) return false; clearQ(); window.defterHub.open('convert:torrent'); return true; }
@@ -2383,6 +2421,7 @@ drop.addEventListener('drop', (e) => ingestFiles([...e.dataTransfer.files]));
 $('#dlgDoi').onclick = () => { $('#srcDlg').close(); srcEd.create(); };
 $('#srcDlg').addEventListener('close', () => { for (const [id, j] of srcJobs) if (j.state !== 'busy') srcJobs.delete(id); renderJobs(); });
 $('#dlgText').onclick = () => { $('#srcDlg').close(); $('#addText').click(); };
+$('#dlgWeb').onclick = () => { $('#srcDlg').close(); window.defterHub?.open?.('web'); };
 
 /* ---------------- Zengin Stüdyo çıktıları ---------------- */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2661,6 +2700,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

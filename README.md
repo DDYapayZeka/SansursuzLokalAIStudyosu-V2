@@ -253,6 +253,19 @@ node --test tests/wayback.test.mjs tests/e2e/wayback.e2e.mjs
 - Künye bilgisi yalnız kullanıcıdan, DOI sorgusundan (Crossref; bulunamazsa OpenAlex) ya da araştırma kipindeki makale kaydından gelir; boş alanlar tahminle doldurulmaz.
 - Kaynakça biçimleri: APA 7, MLA 9, Chicago (yazar-tarih), Harvard, IEEE, ayrıca BibTeX ve RIS dışa aktarımı. Biçimler yaygın kaynak türlerini kapsar; editör, çevirmen ve baskı bilgisi desteklenmez, teslimden önce dergi/kurum kurallarıyla karşılaştırın.
 
+### Kaynak ekle ↔ sohbet (aynı komutlar, eş zamanlı)
+
+- **Kaynak ekle** penceresinde tek bir kutu var. Ne yapıştırırsan yazdıkça ne olduğunu söyler: DOI (künye Crossref’ten, yoksa OpenAlex’ten), magnet (torrentin kimliği ve izleyicileri), `web.archive.org` bağlantısı (arşiv kopyası), web adresi (sayfanın metni), künye satırı (dolu künye formu açılır), uzun metin (not) ya da kısa bir konu (Vikipedi’de / yerel sunucuyla web’de aranır, seçtiklerin tam metniyle eklenir). Dosya alanı `.torrent` dosyalarını da alır (içindekiler listesi kaynak olur; dosyalar indirilmez).
+- Aynı işler sohbette yazıyla yapılır: yalnız bir DOI yapıştırmak ya da **“10.1038/… kaynak ekle”**, **“magnet:… kaynaklara ekle”**, **“künye: Soyad, A. (2020). Başlık. Dergi, 3(1), 1–9.”**, ekli `.torrent` + **“kaynaklara ekle”**. Yalın magnet yapıştırınca bilgisi yazılır ve altında **Kaynaklara ekle** düğmesi çıkar.
+- **Eş zamanlama:** pencereden, dosyayla ya da keşiften eklenen her kaynak sohbete tek satır olarak düşer (art arda eklenenler tek mesajda toplanır); sohbetten eklenenler anında Kaynaklar listesinde görünür.
+- **“Kaynakları torrent olarak paylaş”**: defterdeki açık kaynakların metni (her biri bir `.txt`), `BENIOKU.txt` ve künyesi olanlar için `KAYNAKCA.txt` (APA) bir klasörde toplanır; `.torrent` ve aynı klasörün ZIP’i sohbete düşer. ZIP’i açıp `.torrent`’i torrent istemcinde o klasörün üst klasörüyle açınca paylaşım başlar. Class kendisi paylaşmaz; yalnız paylaşma hakkın olan içerik için kullan.
+- DOI servisi yanıt vermezse ve satırda künye de yazılıysa kaynak yazdığın satırdan eklenir ve bu sohbette belirtilir; yalın DOI’de anlaşılır hata verilir, uydurma kaynak oluşmaz. Künye satırı çözümleyicisi APA benzeri tek satırları okur, okuyamadığı satırda tahmin yürütmez.
+- Testler Crossref ve Vikipedi yanıtlarını taklit eder; canlı servislerle bu akış bu ortamda **doğrulanmadı**.
+
+```bash
+node --test tests/srcadd.test.mjs tests/e2e/srcadd.e2e.mjs
+```
+
 ## Blogger ve başka bir siteye taşıma
 
 Uygulama `docs/` altında bağımsız ESM modüllerinden oluşur; sunucu mantığı opsiyoneldir. Blogger’a taşırken `docs/` klasörü statik olarak yayınlanır, tema şablonuna tek bir kapsayıcı (`<div id="class-root">`) ve `app.js` girişi konur. Veri katmanı IndexedDB, dil metinleri arayüzde Türkçe ve ajan tetikleyicileri düz metin olduğu için çeviri eklenti tetikleyicileri ve `CFG.sys` üzerinden yapılabilir; sunucu uçları (`/api/llm/*`, stüdyo uçları) yalnızca yerel kurulumda gerekir, bulunmadığında tarayıcı içi yedekler çalışır. Bu nedenle özellikleri Blogger sayfasına eklemek için yeniden yazmak yerine modülleri kopyalayıp kök seçicisini değiştirmek yeterlidir.

@@ -36,9 +36,10 @@ test('Kaynak ekle: başarılı kayıt, API/veri hataları, düzenle, ara, sil, k
   await page.evaluate(() => window.defterApp.createNb('E2E defteri'));
   await page.waitForSelector('#srcDlg[open]');
 
-  await t.test('Kaynak ekle penceresi: üç yol ve dosya alanı klavyeyle erişilebilir', async () => {
-    const names = await page.$$eval('#srcDlg .adOpt b', (b) => b.map((x) => x.textContent));
-    assert.deepEqual(names, ['Metin yapıştır', 'Web adresi', 'DOI / künye']);
+  await t.test('Kaynak ekle penceresi: tek akıllı kutu, çipler ve dosya alanı klavyeyle erişilebilir', async () => {
+    const names = await page.$$eval('#srcDlg .adChip', (b) => b.map((x) => x.textContent.trim()));
+    assert.deepEqual(names, ['Metin yapıştır', 'Künyeyi elle gir', 'Web ve arşiv']);
+    assert.equal(await page.getAttribute('#srcOmni', 'aria-label'), 'Adres, DOI, magnet, künye ya da konu');
     assert.equal(await page.getAttribute('#drop', 'role'), 'button');
     assert.equal(await page.getAttribute('#drop', 'tabindex'), '0');
   });

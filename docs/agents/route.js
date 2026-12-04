@@ -5,8 +5,9 @@
 import { trRestore } from './trfix.js';
 import { editRequest, imageRequest, videoRequest } from './intent.js';
 import { sciIntent } from '../scholar.js';
+import { sourceIntent } from '../srcadd.js';
 
-export { trRestore };
+export { trRestore, sourceIntent };
 
 /* ---------- Araçlar: "zihin haritası çıkar", "sesli özet hazırla", "SSS hazırlar mısın"… ---------- */
 export const TOOL_NAT = [
@@ -137,6 +138,7 @@ export function classify(text, ctx = {}) {
   if (sci) return 'sci:' + sci;
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
+  const src = sourceIntent(t, files); if (src) return 'source:' + src.kind;
   const tor = torrentIntent(t, files); if (tor) return 'torrent:' + tor;
   const wb = files.length ? null : waybackIntent(t); if (wb) return 'wayback:' + wb.mode;
   if (imgs.length && !CONV_RX.test(t) && !editRequest(t, { hasImage: true }) && ctx.vision) return 'vision';

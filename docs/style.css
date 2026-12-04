@@ -2329,3 +2329,24 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .wbFail ul{margin:6px 0 0;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
 .wbFail li{display:flex;flex-direction:column;font-size:12.5px;word-break:break-all}.wbFail li small{color:var(--mu);word-break:normal}
 .wbNote{font-size:12.5px}
+/* v116 — Kaynak ekle: tek akıllı kutu + küçük dosya alanı + çipler (sohbetle aynı komutlar) */
+.addDlg{gap:10px}
+.adOmni{display:flex;align-items:flex-end;gap:8px;padding:6px 6px 6px 12px;border:1px solid color-mix(in srgb,var(--mu) 30%,transparent);border-radius:14px;background:var(--p2);transition:border-color .15s,box-shadow .15s}
+.adOmni:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 18%,transparent)}
+.adOmniIc{display:grid;place-items:center;flex:none;width:22px;height:38px;color:var(--mu)}.adOmniIc svg{width:20px;height:20px}
+.addDlg .adOmni textarea{flex:1;min-width:0;min-height:38px;max-height:160px;margin:0;padding:9px 2px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;resize:none;font:inherit;font-size:15px;line-height:1.35;color:var(--tx);overflow-y:auto}
+.adOmni .adGo{flex:none;min-height:38px;padding:0 16px;border-radius:10px}
+.adSt{margin:-2px 2px 0;font-size:12.5px;line-height:1.45;color:var(--mu);min-height:0}.adSt:empty{display:none}
+.adSt[data-k="err"]{color:var(--er)}.adSt[data-k="ok"]{color:var(--ok)}
+.adSt b{color:var(--tx);font-weight:600}
+.addDlg .adDrop{flex-direction:row;justify-content:flex-start;text-align:start;gap:12px;padding:12px 14px}
+.addDlg .adDrop .dropIco{width:38px;height:38px;flex:none;border-radius:10px}
+.adDropTx{display:flex;flex-direction:column;gap:2px;min-width:0}.addDlg .adDrop b{font-size:14px}.addDlg .adDrop small{font-size:11.5px;max-width:none}
+.adChips{display:flex;flex-wrap:wrap;gap:6px}
+.adChip{display:inline-flex;align-items:center;gap:6px;min-height:34px;margin:0;padding:0 12px 0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--tx);font:inherit;font-size:13px;cursor:pointer}
+.adChip:hover{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 8%,transparent)}.adChip:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.adChipIc{display:grid;place-items:center;color:var(--mu)}.adChipIc svg{width:16px;height:16px}
+.adTip{margin:2px 2px 0;font-size:12px;line-height:1.55;color:var(--mu)}.adTip q{quotes:"“" "”";color:var(--tx);white-space:nowrap}
+#srcDlg .dsc[hidden]{display:none}
+/* sohbet: yanıtın altında "Kaynaklara ekle" */
+.offerRow{display:flex;gap:8px;margin-top:8px}

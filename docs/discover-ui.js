@@ -1,4 +1,5 @@
-/* "Kaynak ekle" penceresinde Kaynakları keşfet: konu yaz → web'de bul → seç → kaynak olarak ekle (NotebookLM gibi).
+/* "Kaynak ekle" penceresinde Kaynakları keşfet: akıllı kutuya konu yaz → web'de bul → seç → kaynak olarak ekle (NotebookLM gibi).
+   Kendi giriş kutusu yok: srcadd-ui.js kısa sözü buraya gönderir (window.defterDiscover.search). Sonuç yokken kutu gizlidir.
    Yerel sunucu varsa tüm web'de arar ve sayfaları okur; yoksa tarayıcıdan Vikipedi'de arar, eklerken makalenin tam metnini alır.
    Saf kısım: docs/discover.js. */
 import { discoverQuery, wikiDiscover, existingUrls, mergeResults, wikiPage, wikiFullText, sourceBody, domainOf } from './discover.js';
@@ -9,7 +10,7 @@ const EXT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke=
 
 const css = document.createElement('style');
 css.textContent = `#srcDlg .dsc{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--p2);border:1px solid var(--line)}
-#srcDlg .dscHead{display:flex;flex-direction:column;gap:2px}#srcDlg .dscHead b{font-size:14px}#srcDlg .dscHead small{color:var(--mu);font-size:12px;line-height:1.4}
+#srcDlg .dsc[hidden]{display:none}#srcDlg .dscHead{display:flex;flex-direction:column;gap:2px}#srcDlg .dscHead b{font-size:14px}#srcDlg .dscHead small{color:var(--mu);font-size:12px;line-height:1.4}
 #srcDlg .dscRow{display:flex;gap:8px}#srcDlg .dscRow input{flex:1;min-width:0;background:var(--p)}
 #srcDlg .dscSt{font-size:12.5px;color:var(--mu)}#srcDlg .dscSt:empty{display:none}#srcDlg .dscSt.err{color:var(--er)}#srcDlg .dscSt.ok{color:var(--ok)}
 #srcDlg .dscList{display:flex;flex-direction:column;gap:6px;max-height:min(44vh,420px);overflow:auto;overscroll-behavior:contain}#srcDlg .dscList:empty{display:none}
@@ -22,23 +23,24 @@ css.textContent = `#srcDlg .dsc{display:flex;flex-direction:column;gap:8px;paddi
 #srcDlg .dscOpen{color:var(--mu);display:grid;place-items:center;width:30px;height:30px;border-radius:8px;flex:none}#srcDlg .dscOpen:hover{color:var(--ac);background:var(--p2)}
 #srcDlg .dscFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#srcDlg .dscFoot[hidden]{display:none}
 #srcDlg .dlg .dscFoot label.chk{color:var(--mu);font-size:13px}
-#srcDlg .dscOr{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:12px}#srcDlg .dscOr::before,#srcDlg .dscOr::after{content:"";flex:1;height:1px;background:var(--line)}`;
+#srcDlg .dscHead{flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px}#srcDlg .dscX{font-size:12px;color:var(--mu);background:none;border:0;padding:2px 4px;cursor:pointer}#srcDlg .dscX:hover{color:var(--ac)}`;
 document.head.append(css);
 
 function mount() {
   const dlg = document.getElementById('srcDlg'); const form = dlg?.querySelector('form.dlg'); if (!form || form.querySelector('.dsc')) return;
-  const q = el('input', { type: 'search', id: 'dscQ', placeholder: 'Neyi öğrenmek istiyorsun? (ör. fotosentez)', autocomplete: 'off', enterKeyHint: 'search' });
-  q.setAttribute('aria-label', 'Web’de aranacak konu');
-  const go = el('button', { type: 'button', className: 'btn primary', id: 'dscGo', textContent: 'Bul' });
+  const q = { value: '', focus() { document.getElementById('srcOmni')?.focus(); } }; /* konu akıllı kutudan gelir */
+  const go = { disabled: false };
   const where = el('small', { textContent: '' });
+  const head = el('b', { textContent: 'Bulunan kaynaklar' });
+  const close = el('button', { type: 'button', className: 'dscX', textContent: 'Kapat' });
   const st = el('div', { className: 'dscSt', role: 'status' }); st.setAttribute('aria-live', 'polite');
   const list = el('div', { className: 'dscList' });
   const all = el('input', { type: 'checkbox', className: 'chk', id: 'dscAll' });
   const add = el('button', { type: 'button', className: 'btn primary', id: 'dscAdd', textContent: 'Seçilenleri ekle' });
   const foot = el('div', { className: 'dscFoot', hidden: true }, el('label', { className: 'chk' }, all, 'Tümünü seç'), add);
-  const box = el('section', { className: 'dsc', id: 'dsc' }, el('div', { className: 'dscHead' }, el('b', { textContent: 'Kaynakları keşfet' }), where), el('div', { className: 'dscRow' }, q, go), st, list, foot);
-  const or = el('div', { className: 'dscOr', textContent: 'ya da dosya, metin, adres ekle' });
-  const intro = form.querySelector('p.muted'); (intro || form.querySelector('h3')).after(box, or);
+  const box = el('section', { className: 'dsc', id: 'dsc', hidden: true }, el('div', { className: 'dscHead' }, head, close), where, st, list, foot);
+  box.setAttribute('aria-label', 'Web’de bulunan kaynaklar');
+  const anchor = document.getElementById('srcOmniSt') || form.querySelector('p.muted') || form.querySelector('h3'); anchor.after(box);
 
   let results = [], ctl = null, srv = false, busy = false;
   const say = (t, kind = '') => { st.textContent = t; st.className = 'dscSt' + (kind ? ' ' + kind : ''); };
@@ -61,8 +63,8 @@ function mount() {
   };
   async function refreshWhere() {
     try { srv = !!(await H()?.server?.())?.ok; } catch { srv = false; }
-    where.textContent = srv ? 'Konuyu yaz; web’de bulunan sayfalardan istediklerini seçip kaynak olarak ekle (yerel sunucu sayfaları okur).'
-      : 'Konuyu yaz; Vikipedi’de bulunan makalelerden istediklerini seç, tam metinleriyle kaynak olarak eklensin. Tüm web için bilgisayarda yerel sunucuyu başlat.';
+    where.textContent = srv ? 'Web’de bulunan sayfalar; seçtiklerin okunup kaynak olur (yerel sunucu).'
+      : 'Vikipedi’de bulunan makaleler; seçtiklerin tam metniyle kaynak olur. Tüm web için bilgisayarda yerel sunucuyu başlat.';
   }
   const haveUrls = async () => { try { const d = await A().searchData(); const id = A().current()?.id; return existingUrls((d.sources || []).filter((s) => s.nbId === id)); } catch { return new Set(); } };
 
@@ -71,6 +73,7 @@ function mount() {
     if (!topic) { say('Önce bir konu yaz.', 'err'); q.focus(); return; }
     if (!A()?.current?.()) { say('Kaynak eklemek için önce bir not defteri aç.', 'err'); return; }
     ctl?.abort(); ctl = new AbortController(); const signal = ctl.signal;
+    box.hidden = false; head.textContent = `“${topic}” için kaynaklar`;
     go.disabled = true; results = []; render(); say(`“${topic}” aranıyor…`);
     try {
       await refreshWhere();
@@ -97,8 +100,9 @@ function mount() {
     if (!A()?.current?.()) { say('Kaynak eklemek için önce bir not defteri aç.', 'err'); return; }
     ctl?.abort(); ctl = new AbortController(); const signal = ctl.signal;
     busy = true; go.disabled = true; render(); let n = 0, part = 0;
+    const batch = A().srcBatch || ((f) => f());
     try {
-      for (const r of pick) {
+      await batch(async () => { for (const r of pick) {
         if (signal.aborted) break;
         say(`Ekleniyor ${n + 1}/${pick.length}: ${r.title}`);
         const { text, note } = await fullText(r, signal);
@@ -106,20 +110,20 @@ function mount() {
         await A().addSource(r.title, sourceBody(r, text, note), 'Web');
         r.added = true; r.checked = false; n++; if (note) part++;
         render();
-      }
+      } });
       if (!signal.aborted) say(n ? `${n} kaynak eklendi${part ? ` (${part} tanesinin yalnız bir bölümü okunabildi; kaynağın içinde yazıyor)` : ''}. Sohbet artık bunlara dayanarak cevap verir.` : 'Seçilen sayfalardan okunabilir metin alınamadı.', n ? 'ok' : 'err');
     } catch (e) { say('Eklenemedi: ' + (e?.message || e), 'err'); }
     finally { busy = false; go.disabled = false; render(); }
   };
   all.onchange = () => { for (const r of results) if (!r.added) r.checked = all.checked; render(); };
-  go.onclick = search;
-  /* pencere form method="dialog": Enter onu kapatmasın, arasın */
-  q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } });
-  new MutationObserver(() => {
-    if (dlg.open) { refreshWhere(); return; }
-    ctl?.abort(); busy = false; go.disabled = false; results = []; render(); say('');
-  }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+  const reset = () => { ctl?.abort(); busy = false; go.disabled = false; results = []; render(); say(''); box.hidden = true; };
+  close.onclick = reset;
+  new MutationObserver(() => { if (dlg.open) refreshWhere(); else reset(); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
   refreshWhere();
-  window.defterDiscover = { open: (topic = '') => { if (!dlg.open) dlg.showModal(); if (topic) { q.value = topic; search(); } } };
+  const run = (topic) => { q.value = String(topic || ''); return search(); };
+  window.defterDiscover = {
+    search: run,
+    open: (topic = '') => { if (!dlg.open) dlg.showModal(); const o = document.getElementById('srcOmni'); if (topic) { if (o) o.value = topic; run(topic); } else o?.focus(); },
+  };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
