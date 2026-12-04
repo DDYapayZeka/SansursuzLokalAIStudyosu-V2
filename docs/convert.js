@@ -623,6 +623,14 @@ function tMeta() {
     show(files);
   });
 }
+/* ---------- Torrent: kendi dosyalarından .torrent + magnet; .torrent / magnet oku (torrent-ui.js, ilk açılışta yüklenir) ---------- */
+function tTorrent() {
+  const root = el('div', { className: 'cvTool' }, el('p', { className: 'muted', textContent: 'Yükleniyor…' }));
+  import('./torrent-ui.js').then((m) => m.mountTorrent(root, { el, btn, sec, field, input, check, chips, picker, results, status, bar, sv }))
+    .catch((e) => root.replaceChildren(el('div', { className: 'hbNeed' }, el('b', { textContent: 'Torrent aracı yüklenemedi' }), el('p', { textContent: `${e.message || e}. Sayfayı yenileyip tekrar dene.` }))));
+  return root;
+}
+
 /* ---------- Gelişmiş: yerel sunucu + ffmpeg ---------- */
 const isLocal = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);
 function tAdv() {
@@ -677,12 +685,16 @@ const TOOLS = [
   ['font', 'Yazı tipi', tFont, '<path d="M4 20 10 4h1l6 16M6.5 14h8"/><path d="M17 20h3"/>'],
   ['doc', 'Belge', tDoc, '<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>'],
   ['meta', 'Gizlilik', tMeta, '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>'],
+  ['torrent', 'Torrent', tTorrent, '<path d="M12 3v11M7 9l5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="3" r="0.5"/>'],
   ['adv', 'Gelişmiş', tAdv, '<path d="M4 17 10 11 4 5M12 19h8"/>'],
 ];
 export const ICON = sv('<path d="M4 7h11l-3-3M20 17H9l3 3"/>');
+let cvShow = null;
+/** Dönüştür stüdyosunda bir aracı seçer (ör. "torrent"); panel henüz yoksa ilk açılışta o araç gelir. */
+export function showTool(k) { if (!TOOLS.some((t) => t[0] === k)) return false; lsSet('class-cv-tool', k); cvShow?.(k); return true; }
 export function pConvert() {
   const nav = el('div', { className: 'cvNav hbTabs', role: 'tablist', 'aria-label': 'Dönüştürme araçları' }), body = el('div', { className: 'cvBody' }), made = {};
-  const show = (k) => {
+  const show = cvShow = (k) => {
     if (!TOOLS.some((t) => t[0] === k)) k = 'image'; lsSet('class-cv-tool', k);
     nav.querySelectorAll('.hbTab').forEach((b) => { const on = b.dataset.id === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     const t = TOOLS.find((x) => x[0] === k); body.replaceChildren((made[k] ||= t[2]()));
@@ -691,7 +703,7 @@ export function pConvert() {
   show(lsGet('class-cv-tool', 'image'));
   return el('div', { className: 'hbP cvP' }, nav, body);
 }
-if (typeof window !== 'undefined') window.ClassConvert = { zip, processAudio, subParse, subWrite, exifInfo, stripMeta, sfntToWoff, woffToSfnt, pages, lzw, gifBlob, medianCut };
+if (typeof window !== 'undefined') window.ClassConvert = { showTool, zip, processAudio, subParse, subWrite, exifInfo, stripMeta, sfntToWoff, woffToSfnt, pages, lzw, gifBlob, medianCut };
 
 /* ---------- Sohbetten dönüştürme: dosyayı ekle + "png'ye çevir", "pdf'e dönüştür", "metne çevir", "wav'a çevir" ----------
    Dönüşüm tarayıcıda yapılır; sonuç sohbete dosya olarak düşer. Desteklenmeyen hedef açık hata verir. */

@@ -62,6 +62,7 @@ function imageSize(b, kind) {
 
 /* imza tablosu: [tür, etiket, kategori, test] */
 const SIGS = [
+  ['torrent', 'Torrent dosyası', 'torrent', (b) => /^d\d{1,2}:(?:announce|comment|created by|creation date|encoding|info|nodes|url-list|httpseeds|publisher|title)/.test(ascii(b, 0, 24))],
   ['pdf', 'PDF belgesi', 'doc', (b) => ascii(b, 0, 5) === '%PDF-'],
   ['png', 'PNG görseli', 'image', (b) => has(b, [0x89, 0x50, 0x4e, 0x47])],
   ['jpeg', 'JPEG fotoğrafı', 'image', (b) => has(b, [0xff, 0xd8, 0xff])],
@@ -136,7 +137,7 @@ function textKind(t, ext) {
 }
 /* aynı ailedeki türler uyuşmazlık sayılmaz (Word zaten ZIP'tir, .exe kurulum programı da EXE'dir…) */
 const SAME = [['ftyp', 'mp4', 'm4a', 'mov', 'heic', 'avif', '3gp'], ['zip', 'docx', 'xlsx', 'pptx', 'epub', 'apk', 'jar', 'odf'], ['csv', 'txt'], ['json', 'gltf'], ['xml', 'dae', 'kml', 'gpx', 'fb2'], ['apk', 'apk-alpine'], ['ext4', 'ext3', 'ext2'], ['iso', 'udf'], ['squashfs', 'snap'], ['code', 'makeself']];
-const EXT_KIND = { iso: 'iso', deb: 'deb', rpm: 'rpm', appimage: 'appimage', snap: 'snap', xz: 'xz', zst: 'zst', bz2: 'bz2', tgz: 'gz', txz: 'xz', cab: 'cab', so: 'elf', ko: 'elf', class: 'class', dex: 'dex', lnk: 'lnk', qcow2: 'qcow2', vhd: 'vhd', vhdx: 'vhdx', vdi: 'vdi', dmg: 'dmg', glb: 'glb', gltf: 'gltf', stl: 'stl', ply: 'ply', fbx: 'fbx', blend: 'blend', dwg: 'dwg', dxf: 'dxf', ifc: 'ifc', skp: 'skp', step: 'step', stp: 'step', jpg: 'jpeg', jpeg: 'jpeg', png: 'png', gif: 'gif', webp: 'webp', bmp: 'bmp', pdf: 'pdf', zip: 'zip', mp3: 'mp3', wav: 'wav', ogg: 'ogg', flac: 'flac', mkv: 'mkv', webm: 'mkv', mp4: 'ftyp', m4a: 'ftyp', mov: 'ftyp', heic: 'ftyp', exe: 'exe', dll: 'exe', apk: 'apk', docx: 'docx', xlsx: 'xlsx', pptx: 'pptx', epub: 'epub', jar: 'jar', gz: 'gz', '7z': '7z', rar: 'rar', tar: 'tar', db: 'sqlite', sqlite: 'sqlite', gguf: 'gguf', doc: 'ole', xls: 'ole', ppt: 'ole', psd: 'psd', svg: 'svg', json: 'json', csv: 'csv', html: 'html', htm: 'html', xml: 'xml' };
+const EXT_KIND = { torrent: 'torrent', iso: 'iso', deb: 'deb', rpm: 'rpm', appimage: 'appimage', snap: 'snap', xz: 'xz', zst: 'zst', bz2: 'bz2', tgz: 'gz', txz: 'xz', cab: 'cab', so: 'elf', ko: 'elf', class: 'class', dex: 'dex', lnk: 'lnk', qcow2: 'qcow2', vhd: 'vhd', vhdx: 'vhdx', vdi: 'vdi', dmg: 'dmg', glb: 'glb', gltf: 'gltf', stl: 'stl', ply: 'ply', fbx: 'fbx', blend: 'blend', dwg: 'dwg', dxf: 'dxf', ifc: 'ifc', skp: 'skp', step: 'step', stp: 'step', jpg: 'jpeg', jpeg: 'jpeg', png: 'png', gif: 'gif', webp: 'webp', bmp: 'bmp', pdf: 'pdf', zip: 'zip', mp3: 'mp3', wav: 'wav', ogg: 'ogg', flac: 'flac', mkv: 'mkv', webm: 'mkv', mp4: 'ftyp', m4a: 'ftyp', mov: 'ftyp', heic: 'ftyp', exe: 'exe', dll: 'exe', apk: 'apk', docx: 'docx', xlsx: 'xlsx', pptx: 'pptx', epub: 'epub', jar: 'jar', gz: 'gz', '7z': '7z', rar: 'rar', tar: 'tar', db: 'sqlite', sqlite: 'sqlite', gguf: 'gguf', doc: 'ole', xls: 'ole', ppt: 'ole', psd: 'psd', svg: 'svg', json: 'json', csv: 'csv', html: 'html', htm: 'html', xml: 'xml' };
 
 /** Dosyayı tanır. head: ilk ~64 KB, tail: son ~64 KB (ZIP listesi için; yoksa head kullanılır). */
 export function identify({ name = '', type = '', size = 0, head, tail, chunks = [] } = {}) {
@@ -229,6 +230,16 @@ export async function identifyFile(file, { chunk = HEAD } = {}) {
     info = identify({ ...base, chunks });
   }
   delete info.wants;
+  /* torrent: içindeki ad, dosya sayısı, boyut ve bilgi kimliği (indirmeden) */
+  if (info.kind === 'torrent' && size <= 16 * 1048576) {
+    try {
+      const { parseTorrent, fmtSize } = await import('../torrent.js');
+      const p = await parseTorrent(size <= head.length ? head : await read(0, size));
+      info.details.push(`ad: ${p.name}`, `${p.fileCount} dosya, toplam ${fmtSize(p.length)}`, p.infoHash ? `bilgi kimliği ${p.infoHash}` : 'BitTorrent v2', p.trackers.length ? `${p.trackers.length} izleyici` : 'izleyici yok (DHT)');
+      if (p.private) info.details.push('özel torrent');
+      info.details.push('Class torrent indirmez; içeriği yalnız listeler');
+    } catch (e) { info.details.push(`okunamadı: ${e.message || e}`); }
+  }
   /* ses / video: önizleyicinin çözümleyicisiyle kodek, süre, çözünürlük; tarayıcı çözebilir mi (beyan) */
   if (info.category === 'audio' || info.category === 'video') {
     try {

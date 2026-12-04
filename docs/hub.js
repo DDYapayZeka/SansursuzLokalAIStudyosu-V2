@@ -531,7 +531,10 @@ function hubDialog() {
   H = { d, show }; return H;
 }
 export function openHub(id) {
-  let t = id; if (!t) { try { t = localStorage.getItem('class-hub-tab'); } catch {} } if (!PANELS.some((p) => p.id === t)) t = 'image';
+  let t = id; if (!t) { try { t = localStorage.getItem('class-hub-tab'); } catch {} }
+  /* "convert:torrent" gibi: stüdyo + içindeki araç */
+  const [pid, sub] = String(t || '').split(':'); t = pid; if (sub && pid === 'convert') window.ClassConvert?.showTool?.(sub);
+  if (!PANELS.some((p) => p.id === t)) t = 'image';
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
   if (innerWidth <= 900 && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
   /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
