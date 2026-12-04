@@ -2318,17 +2318,6 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .tgFiles li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
 .tgFiles li span{min-width:0;overflow-wrap:anywhere}.tgFiles li small{flex:none;color:var(--mu)}
 @media (max-width:480px){.tgDl{grid-template-columns:minmax(0,1fr)}.tgDl dd{margin-bottom:6px}}
-/* v115 — Wayback arşivi (Web stüdyosu) */
-.wbBox{display:flex;flex-direction:column;gap:10px}
-.wbKinds{display:flex;flex-wrap:wrap;gap:6px 14px}
-.wbBox .wbKind{display:inline-flex;flex-direction:row;align-items:center;gap:8px;font-size:13.5px;color:var(--fg);min-height:32px;cursor:pointer}
-.wbKind input{width:18px;height:18px;accent-color:var(--ac);margin:0}
-.wbOut{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--btn);border:1px solid var(--line)}
-.wbOut p{margin:0;font-size:13.5px}.wbOut .btn{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wbFail summary{cursor:pointer;font-size:13px;color:var(--mu)}
-.wbFail ul{margin:6px 0 0;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
-.wbFail li{display:flex;flex-direction:column;font-size:12.5px;word-break:break-all}.wbFail li small{color:var(--mu);word-break:normal}
-.wbNote{font-size:12.5px}
 /* v116 — Kaynak ekle: tek akıllı kutu + küçük dosya alanı + çipler (sohbetle aynı komutlar) */
 .addDlg{gap:10px}
 .adOmni{display:flex;align-items:flex-end;gap:8px;padding:6px 6px 6px 12px;border:1px solid color-mix(in srgb,var(--mu) 30%,transparent);border-radius:14px;background:var(--p2);transition:border-color .15s,box-shadow .15s}

@@ -38,7 +38,7 @@ test('Kaynak ekle: başarılı kayıt, API/veri hataları, düzenle, ara, sil, k
 
   await t.test('Kaynak ekle penceresi: tek akıllı kutu, çipler ve dosya alanı klavyeyle erişilebilir', async () => {
     const names = await page.$$eval('#srcDlg .adChip', (b) => b.map((x) => x.textContent.trim()));
-    assert.deepEqual(names, ['Metin yapıştır', 'Künyeyi elle gir', 'Web ve arşiv']);
+    assert.deepEqual(names, ['Metin yapıştır', 'Künyeyi elle gir', 'Web’de ara']);
     assert.equal(await page.getAttribute('#srcOmni', 'aria-label'), 'Adres, DOI, magnet, künye ya da konu');
     assert.equal(await page.getAttribute('#drop', 'role'), 'button');
     assert.equal(await page.getAttribute('#drop', 'tabindex'), '0');

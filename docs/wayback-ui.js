@@ -1,9 +1,11 @@
-/* Wayback indirici: Web stüdyosundaki bölüm ve sohbet işleri.
-   - Sohbet: "example.com'u wayback'ten indir" → arşivdeki sayfalar ZIP olarak sohbete düşer
-             "bu sayfanın arşivini kaynak ekle" / web.archive.org bağlantısı + "kaynak ekle" → arşiv kopyası kaynak olur (künyesiyle)
+/* Wayback indirici: her şey sohbetten yazıyla (ayrı form yok).
+   - "example.com'u wayback'ten indir" → arşivdeki sayfalar ZIP olarak sohbete düşer; tarih, tür, sınır, "en eski", "bağlantıları düzeltme" yazıyla
+   - "example.com wayback'te hangi tarihler var" → yıllara göre kopya listesi
+   - "bu sayfanın arşivini kaynak ekle" / web.archive.org bağlantısı + "kaynak ekle" → arşiv kopyası kaynak olur (künyesiyle)
+   - adres yazılmazsa ("2010 halini indir") sohbetteki son adres kullanılır; "wayback" yazınca kısa yardım
    - Ağ: önce tarayıcıdan doğrudan web.archive.org; olmazsa (CORS/ağ) Class yerel sunucusu (/api/wayback, yalnız arşiv adresleri);
      ikisi de yoksa uydurma sonuç yok, ne yapılacağı söylenir. */
-import { WaybackError, parseTarget, parseWhen, listCaptures, pickSnapshots, downloadSnaps, manifest, zipName, viewUrl, rawUrl, fmtTs, isoDate, tsEnd, KINDS, KIND_IDS, decodeHtml, politeGet } from './wayback.js';
+import { WaybackError, parseTarget, parseWhen, listCaptures, pickSnapshots, downloadSnaps, manifest, zipName, viewUrl, rawUrl, fmtTs, isoDate, tsEnd, KINDS, decodeHtml, politeGet, chatOptions, captureYears, DEF_FILES, MAX_FILES } from './wayback.js';
 
 const A = () => window.defterApp;
 const fmtB = (n) => (n >= 1048576 ? (n / 1048576).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B');
@@ -40,14 +42,14 @@ const kindsLabel = (kinds) => (!kinds ? 'tüm dosyalar' : kinds.map((k) => KINDS
  * Site (ya da bir bölümü) → ZIP. Dönen: { blob, name, files, failed, total, truncated, target, when, text }
  * opts: { text | target, when, kinds, max, rewrite, set, signal }
  */
-export async function downloadSite({ text = '', target = null, when = undefined, kinds = ['pages', 'assets'], max = 150, rewrite = true, scope = 'site', set = () => {}, signal } = {}) {
+export async function downloadSite({ text = '', target = null, when = undefined, kinds = ['pages', 'assets'], max = DEF_FILES, rewrite = true, scope = 'site', pick = 'latest', set = () => {}, signal } = {}) {
   const tg = target || parseTarget(text);
   const per = when === undefined ? (tg.ts ? { ts: tg.ts.slice(0, Math.min(8, tg.ts.length)) } : parseWhen(text)) : when;
   const onWait = (ms, st) => set(`Arşiv yavaşla dedi (HTTP ${st}); ${Math.round(ms / 1000)} sn bekleniyor…`);
   set(`${tg.host} için arşiv listesi alınıyor${per?.ts ? ` (${fmtTs(per.ts)})` : ''}…`);
-  const { rows, truncated: listCut } = await listCaptures(tg, { fetchFn: wbFetch, signal, scope, when: per, kinds: scope === 'page' ? null : kinds, limit: scope === 'page' ? -2000 : 20000, onWait });
+  const { rows, truncated: listCut } = await listCaptures(tg, { fetchFn: wbFetch, signal, scope, when: per, kinds: scope === 'page' ? null : kinds, limit: scope === 'page' && pick !== 'oldest' ? -2000 : 20000, onWait });
   if (!rows.length) throw new WaybackError('NOT_ARCHIVED', per?.ts ? `${tg.host}${tg.root ? '' : tg.path} için ${fmtTs(per.ts)} döneminde arşiv kopyası bulunamadı. Tarihi kaldırıp yeniden dene.` : `${tg.host}${tg.root ? '' : tg.path} Wayback Machine’de arşivlenmemiş görünüyor.`);
-  const near = tg.ts && tg.ts.length >= 8 ? { near: tg.ts } : 'latest';
+  const near = tg.ts && tg.ts.length >= 8 ? { near: tg.ts } : pick === 'oldest' ? 'oldest' : 'latest';
   const { snaps, total, truncated } = pickSnapshots(rows, { pick: near, kinds: scope === 'page' ? null : kinds, max });
   if (!snaps.length) throw new WaybackError('NO_MATCH', `Arşivde ${tg.host} için ${kindsLabel(kinds)} türünde dosya yok.`);
   set(`${snaps.length} dosya indiriliyor…`);
@@ -67,10 +69,12 @@ export async function downloadSite({ text = '', target = null, when = undefined,
   const name = zipName(tg, per);
   const dates = res.files.map((f) => f.snap.timestamp).sort();
   const span = dates.length ? (isoDate(dates[0]) === isoDate(dates.at(-1)) ? fmtTs(dates[0].slice(0, 8)) : `${fmtTs(dates[0].slice(0, 8))} – ${fmtTs(dates.at(-1).slice(0, 8))}`) : '';
+  const used = [scope === 'page' ? 'yalnız bu sayfa' : kindsLabel(kinds), per?.ts ? fmtTs(per.ts) : pick === 'oldest' ? 'en eski kopyalar' : 'en yeni kopyalar', scope === 'page' ? '' : `en çok ${max} dosya`, rewrite ? 'bağlantılar çevrimdışı düzeltildi' : 'bağlantılar olduğu gibi'].filter(Boolean).join(' · ');
   const lines = [
     `**Wayback arşivi · ${tg.host}${tg.root ? '' : tg.path}**`,
-    `${res.files.length} dosya indirildi (${fmtB(res.bytes)})${res.failed.length ? `, ${res.failed.length} dosya alınamadı` : ''}. Arşiv tarihleri: ${span}.`,
-    truncated || listCut ? `Arşivde ${total}${listCut ? '+' : ''} adres var; ilk ${snaps.length} tanesi alındı (sayfalar önce). Daha fazlası için Web stüdyosu › Wayback’te sınırı artır.` : '',
+    `${res.files.length} dosya indirildi (${fmtB(res.bytes)})${res.failed.length ? `, ${res.failed.length} dosya alınamadı (listesi WAYBACK-BILGI.txt’de)` : ''}. Arşiv tarihleri: ${span}.`,
+    `Seçenekler: ${used}.`,
+    truncated || listCut ? `Arşivde ${total}${listCut ? '+' : ''} adres var; ilk ${snaps.length} tanesi alındı (sayfalar önce). Daha fazlası için isteğine “en fazla ${MAX_FILES} dosya” ekle.` : '',
     'Kaynak: Internet Archive, Wayback Machine. Her dosyanın asıl adresi ve arşiv bağlantısı ZIP’teki WAYBACK-BILGI.txt’de.',
   ].filter(Boolean);
   return { blob, name, ...res, total, truncated: truncated || listCut, target: tg, when: per, text: lines.join('\n\n') };
@@ -113,22 +117,27 @@ export async function addArchivedSource({ text = '', url = '', set = () => {}, s
   const r = await politeGet(rawUrl(cap.ts, cap.original), { fetchFn: wbFetch, signal });
   if (!r.ok) throw new WaybackError('HTTP', `Arşiv kopyası açılamadı (HTTP ${r.status}).`);
   const bytes = new Uint8Array(await r.arrayBuffer());
-  const ctype = (r.headers.get('content-type') || cap.mimetype || '').toLowerCase();
+  const d = await archivedSourceData({ bytes, ctype: r.headers.get('content-type') || cap.mimetype || '', ts: cap.ts, original: cap.original, host: tg.host, path: tg.path });
+  const source = await app.addSource(d.title, d.text, 'Web', '', { cite: d.cite, origin: 'wayback' });
+  if (!source) throw new WaybackError('EMPTY', 'Kaynak eklenemedi.');
+  return { source, title: d.title, ts: cap.ts, view: d.view, original: cap.original, note: cap.note, chars: d.chars };
+}
+/** Arşiv kopyasının baytlarından kaynak: { title, text, cite, view, chars } (künye: web sayfası, bağlantı kalıcı arşiv adresi) */
+export async function archivedSourceData({ bytes, ctype = '', ts, original, host, path = '/' }) {
+  ctype = String(ctype).toLowerCase();
   let title = '', body = '';
   if (/html|xhtml/.test(ctype) || (!ctype && /<html/i.test(new TextDecoder().decode(bytes.subarray(0, 600))))) ({ title, text: body } = htmlToText(decodeHtml(bytes, ctype)));
   else {
-    if (!app.readFile) throw new Error('Bu dosya türü burada okunamıyor.');
-    const name = decodeURIComponent((new URL(cap.original).pathname.split('/').pop() || 'arsiv')).replace(/[\\/:*?"<>|]/g, '_') || 'arsiv';
+    const app = A(); if (!app?.readFile) throw new Error('Bu dosya türü burada okunamıyor.');
+    const name = decodeURIComponent((new URL(original).pathname.split('/').pop() || 'arsiv')).replace(/[\\/:*?"<>|]/g, '_') || 'arsiv';
     body = String(await app.readFile(new File([bytes], name, { type: ctype.split(';')[0] || 'application/octet-stream' })) || '').trim();
     title = name;
   }
   if (!body) throw new WaybackError('EMPTY', 'Arşiv kopyasında okunabilir metin bulunamadı.');
-  const shownTitle = `${title || tg.host + tg.path} (arşiv, ${isoDate(cap.ts)})`;
-  const head = `Kaynak: ${cap.original}\nArşiv kopyası: ${view}\nArşiv tarihi: ${fmtTs(cap.ts)}\nInternet Archive, Wayback Machine\n\n`;
+  const view = viewUrl(ts, original);
+  const head = `Kaynak: ${original}\nArşiv kopyası: ${view}\nArşiv tarihi: ${fmtTs(ts)}\nInternet Archive, Wayback Machine\n\n`;
   const today = new Date(); const acc = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const source = await app.addSource(shownTitle, head + body, 'Web', '', { cite: { type: 'web', title: title || tg.host, container: tg.host, url: view, accessed: acc }, origin: 'wayback' });
-  if (!source) throw new WaybackError('EMPTY', 'Kaynak eklenemedi.');
-  return { source, title: shownTitle, ts: cap.ts, view, original: cap.original, note: cap.note, chars: body.length };
+  return { title: `${title || host + path} (arşiv, ${isoDate(ts)})`, text: head + body, cite: { type: 'web', title: title || host, container: host, url: view, accessed: acc }, view, chars: body.length };
 }
 
 /* ---------- sohbet ---------- */
@@ -140,83 +149,91 @@ export function lastUrlIn(messages = []) {
   }
   return '';
 }
-/** intent: { mode: 'site'|'page'|'source', kinds, last } — dönen sohbet mesajı */
+const FILE_EXT = /\.(?:txt|csv|zip|pdf|html?|css|js|json|png|jpe?g|gif|webp|svg|mp3|mp4|torrent|md|docx?|xlsx?)$/i;
+/** "2010 halini indir" gibi adres yazılmamış isteklerde sohbetteki son site: Wayback mesajı başlığı, http adresi ya da yazdığın alan adı */
+export function lastTargetIn(messages = []) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]; const t = String(m?.text || '');
+    const h = t.match(/\*\*Wayback (?:arşivi|kopyaları) · ([^*\s]+)\*\*/); if (h) return h[1];
+    const u = t.match(/https?:\/\/[^\s<>"'()\]]+/gi)?.filter((x) => !/^https?:\/\/(?:web\.)?archive\.org\/(?!web\/)/i.test(x)).pop(); if (u) return u.replace(/[.,;:!?]+$/, '');
+    if (m?.role === 'user') {
+      const d = [...t.matchAll(/(?:^|[\s(«"“'])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s'’]*)?)/gi)].map((x) => x[1]).filter((x) => !FILE_EXT.test(x) && !/archive\.org/i.test(x)).pop();
+      if (d) return d.replace(/[.,;:!?]+$/, '');
+    }
+  }
+  return '';
+}
+export const WAYBACK_HELP = [
+  '**Wayback (Internet Archive) sohbetten çalışır**',
+  '- `example.com’u wayback’ten indir` → sitenin en yeni arşivi ZIP olarak sohbete düşer',
+  '- Tarih: `example.com’un 2015 halini indir` · `Mart 2015` · `01.03.2015` · `en eski halini`',
+  '- `example.com wayback’te hangi tarihler var` → yıllara göre kopya listesi',
+  '- `example.com/yazi’nın arşivini kaynak ekle` → arşiv kopyası künyesiyle kaynak olur (tarih de yazılabilir)',
+  '- Türler: `pdf’leriyle`, `görselleriyle`, `ses ve videolarıyla`, `yalnız sayfaları`, `her şeyiyle`; yalnız `PDF’leri indir` deyince yalnız belgeler',
+  `- Sınır: \`en fazla 500 dosya\` (yazmazsan ${DEF_FILES}, en çok ${MAX_FILES}) · \`bağlantıları düzeltme\` (dosyalar olduğu gibi kalır) · \`yalnız bu sayfayı\``,
+  '- `web.archive.org/web/…` bağlantısı yapıştırıp “indir” ya da “kaynak ekle” yaz.',
+  '- Adres yazmazsan (ör. `2010 halini indir`) sohbetteki son site kullanılır. Çalışırken Durdur ile kesebilirsin.',
+  '',
+  'İçerik asıl sahiplerine aittir; kişisel arşiv, araştırma ve alıntı için kullan.',
+].join('\n');
+
+/** Bir adresin arşivdeki kopya takvimi (günde bir kopya sayılır) → sohbet metni */
+export async function listDates({ text = '', target = null, set = () => {}, signal } = {}) {
+  const tg = target || parseTarget(text);
+  const onWait = (ms, st) => set(`Arşiv yavaşla dedi (HTTP ${st}); ${Math.round(ms / 1000)} sn bekleniyor…`);
+  set(`${tg.host}${tg.root ? '' : tg.path} için kopya takvimi alınıyor…`);
+  const { rows, truncated } = await listCaptures(tg, { fetchFn: wbFetch, signal, scope: 'page', collapse: 'timestamp:8', limit: 20000, onWait });
+  const label = `${tg.host}${tg.root ? '/' : tg.path}`;
+  if (!rows.length) throw new WaybackError('NOT_ARCHIVED', `${label} Wayback Machine’de arşivlenmemiş görünüyor.`);
+  const years = captureYears(rows);
+  const first = years[0].first, last = years.at(-1).last;
+  const day = (ts) => fmtTs(ts.slice(0, 8));
+  const lines = [
+    `**Wayback kopyaları · ${label}**`,
+    `${rows.length.toLocaleString('tr-TR')}${truncated ? '+' : ''} gün kopyalanmış · ilk: ${day(first)} · son: ${day(last)}`,
+    '',
+    ...years.slice(-40).reverse().map((y) => `- **${y.year}** · ${y.count} gün${y.count > 1 ? ` (${day(y.first)} – ${day(y.last)})` : ` (${day(y.first)})`}`),
+    years.length > 40 ? `- … ve ${years.length - 40} yıl daha` : '',
+    '',
+    `İndirmek için: \`${tg.root ? tg.host : label} ${years.at(-1).year} halini indir\` · kaynak yapmak için: \`${tg.root ? tg.host : label} ${years[0].year} arşivini kaynak ekle\``,
+    `En yeni kopya: ${viewUrl(last, rows.find((r) => r.timestamp === last)?.original || tg.url)}`,
+  ].filter((x, i, a) => x !== '' || a[i - 1] !== '');
+  return { text: lines.join('\n'), years, first, last, target: tg };
+}
+
+/** intent: { mode: 'site'|'page'|'source'|'list'|'help', kinds, last } — dönen sohbet mesajı */
 export async function chatWayback(intent, text, set, signal, ctx = {}) {
+  if (intent.mode === 'help') return { text: WAYBACK_HELP };
   try {
+    const opts = chatOptions(text);
+    let target = null, words = opts.rest;
+    if (intent.last) {
+      const prev = intent.mode === 'source' ? lastUrlIn(ctx.messages || []) || lastTargetIn(ctx.messages || []) : lastTargetIn(ctx.messages || []);
+      if (!prev) return { text: `Hangi site? Adresini de yaz: ör. “example.com’un ${parseWhen(words)?.label || '2015'} halini indir”.\n\n${WAYBACK_HELP}`, err: true };
+      target = parseTarget(prev); words = `${prev} ${words}`;
+    }
     if (intent.mode === 'source') {
-      const url = intent.last ? lastUrlIn(ctx.messages || []) : '';
-      if (intent.last && !url) return { text: 'Hangi sayfa? Adresini yaz: ör. “https://example.com/makale arşivini kaynak ekle”.', err: true };
-      const r = await addArchivedSource({ text, url, set, signal });
+      const r = await addArchivedSource({ text: words, url: target ? target.url : '', set, signal });
       return { text: [`**Kaynak eklendi · ${r.title}**`, r.note, `Asıl adres: ${r.original}`, `Arşiv kopyası: ${r.view}`, `${r.chars.toLocaleString('tr-TR')} karakter okundu. Künyesi “web sayfası” olarak hazır; Kaynaklar’dan düzenleyebilirsin.`].filter(Boolean).join('\n\n') };
     }
-    const r = await downloadSite({ text, kinds: intent.kinds === undefined ? ['pages', 'assets'] : intent.kinds, scope: intent.mode === 'page' ? 'page' : 'site', set, signal });
-    return { kind: 'files', text: r.text, files: [{ name: r.name, blob: r.blob, size: r.blob.size }] };
+    if (intent.mode === 'list') return { text: (await listDates({ text: words, target, set, signal })).text };
+    const scope = intent.mode === 'page' ? 'page' : 'site';
+    const r = await downloadSite({ text: words, target, kinds: intent.kinds === undefined ? ['pages', 'assets'] : intent.kinds, scope, max: opts.max || DEF_FILES, rewrite: opts.rewrite !== false, pick: opts.pick || 'latest', set, signal });
+    return { kind: 'files', text: r.text, files: [{ name: r.name, blob: r.blob, size: r.blob.size }], offer: await pageOffer(r).catch(() => null) };
   } catch (e) {
     if (e?.code === 'ABORT') throw e;
     if (e instanceof WaybackError) return { text: e.message, err: true };
     throw e;
   }
 }
-
-/* ---------- Web stüdyosu bölümü ---------- */
-/** H: hub.js yardımcıları { el, btn, field, input, chips, status, bar } */
-export function mountWayback(root, H) {
-  const { el, btn, field, input, chips, status, bar } = H;
-  const st = status(); const pb = bar();
-  const addr = input({ type: 'text', placeholder: 'example.com, https://example.com/blog/ ya da web.archive.org/web/… bağlantısı', inputMode: 'url', autocomplete: 'off', spellcheck: false, 'aria-label': 'Arşivde aranacak adres' });
-  const date = input({ type: 'text', placeholder: 'boş: en yeni kopya · ya da 2015, 2015-03, 01.03.2015', autocomplete: 'off', 'aria-label': 'Arşiv tarihi' });
-  let scope = 'site';
-  const scopeC = chips([['site', 'Tüm site / bölüm'], ['page', 'Yalnız bu sayfa']], scope, (v) => { scope = v; kindsBox.hidden = v === 'page'; maxF.hidden = v === 'page'; });
-  const picked = new Set(['pages', 'assets']);
-  const kindsBox = el('div', { className: 'wbKinds', role: 'group', 'aria-label': 'Dosya türleri' }, ...KIND_IDS.map((k) => {
-    const cb = el('input', { type: 'checkbox', checked: picked.has(k), onchange: () => { if (cb.checked) picked.add(k); else picked.delete(k); } });
-    return el('label', { className: 'wbKind' }, cb, el('span', { textContent: KINDS[k].label }));
-  }));
-  const maxSel = el('select', { className: 'stIn', 'aria-label': 'En çok dosya' }, ...[50, 150, 300, 1000].map((n) => el('option', { value: n, textContent: `${n} dosya`, selected: n === 150 })));
-  const maxF = field('En çok', maxSel, 'arşivi yormamak için az başla');
-  const fix = el('input', { type: 'checkbox', checked: true });
-  const fixL = el('label', { className: 'wbKind' }, fix, el('span', { textContent: 'Bağlantıları çevrimdışı açılacak biçimde düzelt' }));
-  const out = el('div', { className: 'wbOut', hidden: true });
-  let ctl = null;
-  const stop = btn('Durdur', () => ctl?.abort()); stop.hidden = true;
-  const busy = (on) => { go.disabled = on; asSrc.disabled = on; stop.hidden = !on; if (!on) pb.set(null); };
-  const whenOf = () => { const v = date.value.trim(); if (!v) return { ok: true, when: null }; const w = parseWhen(v); return w ? { ok: true, when: w } : { ok: false }; };
-  const err = (e) => { const m = e?.code === 'ABORT' ? 'Durduruldu.' : String(e?.message || e); st.set(m, e?.code === 'ABORT' ? '' : 'err'); };
-  const go = btn('Arşivi indir (ZIP)', async () => {
-    out.hidden = true; let tg;
-    try { tg = parseTarget(addr.value); } catch (e) { st.set(e.message, 'err'); addr.focus(); return; }
-    const w = whenOf(); if (!w.ok) { st.set('Tarihi anlamadım: 2015, 2015-03 ya da 01.03.2015 gibi yaz.', 'err'); date.focus(); return; }
-    if (scope === 'site' && !picked.size) { st.set('En az bir dosya türü seç.', 'err'); return; }
-    ctl = new AbortController(); busy(true);
-    try {
-      const r = await downloadSite({ target: tg, when: tg.ts && !date.value.trim() ? undefined : w.when, kinds: scope === 'page' ? null : KIND_IDS.filter((k) => picked.has(k)), max: +maxSel.value, rewrite: fix.checked, scope, signal: ctl.signal,
-        set: (t) => { st.set(t); const m = t.match(/(\d+)\/(\d+) dosya/); pb.set(m ? (100 * m[1]) / m[2] : 2); } });
-      const url = URL.createObjectURL(r.blob);
-      const failed = r.failed.length ? el('details', { className: 'wbFail' }, el('summary', { textContent: `Alınamayan ${r.failed.length} dosya` }), el('ul', {}, ...r.failed.slice(0, 100).map((x) => el('li', {}, el('span', { textContent: x.snap.original }), el('small', { textContent: x.reason }))))) : null;
-      out.replaceChildren(el('p', { textContent: `${r.files.length} dosya · ${fmtB(r.blob.size)}` }), el('a', { className: 'btn primary', href: url, download: r.name, textContent: `${r.name} indir` }), failed);
-      out.hidden = false; st.set('Hazır. ZIP sohbete de eklendi.', 'ok');
-      A()?.chatFiles?.('Wayback arşivi', [{ name: r.name, blob: r.blob }], 'Wayback');
-    } catch (e) { err(e); } finally { busy(false); ctl = null; }
-  }, 'primary');
-  const asSrc = btn('Bu sayfayı kaynak ekle', async () => {
-    out.hidden = true; let tg;
-    try { tg = parseTarget(addr.value); } catch (e) { st.set(e.message, 'err'); addr.focus(); return; }
-    const w = whenOf(); if (!w.ok) { st.set('Tarihi anlamadım: 2015, 2015-03 ya da 01.03.2015 gibi yaz.', 'err'); date.focus(); return; }
-    if (!A()?.current?.()) { st.set('Kaynak eklemek için önce bir not defteri aç.', 'err'); return; }
-    ctl = new AbortController(); busy(true); pb.set(5);
-    try {
-      const r = await addArchivedSource({ text: `${addr.value} ${date.value}`, url: tg.ts ? addr.value : tg.url, set: (t) => st.set(t), signal: ctl.signal });
-      st.set(`“${r.title}” kaynak olarak eklendi.${r.note ? ' ' + r.note : ''}`, 'ok');
-      out.replaceChildren(el('p', {}, 'Arşiv kopyası: ', el('a', { href: r.view, target: '_blank', rel: 'noopener noreferrer', textContent: fmtTs(r.ts) })));
-      out.hidden = false;
-    } catch (e) { err(e); } finally { busy(false); ctl = null; }
-  });
-  addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
-  root.append(
-    el('p', { className: 'hint' }, 'Internet Archive’ın Wayback Machine’indeki eski kopyaları indirir. Sohbete “example.com’u wayback’ten indir” ya da “bu sayfanın arşivini kaynak ekle” yazman da yeter.'),
-    field('Adres', addr), field('Tarih', date), scopeC, kindsBox, maxF, fixL,
-    el('div', { className: 'stBtns' }, go, asSrc, stop), pb, st, out,
-    el('p', { className: 'hint wbNote' }, 'İçerik asıl sahiplerine aittir; kişisel arşiv, araştırma ve alıntı için kullan. Arşivi yormamak için dosyalar ikişer ikişer, kısa aralarla iner.'),
-  );
-  return root;
+/* indirilen ana sayfa (ya da tek sayfa) için yanıtın altında "Kaynaklara ekle" */
+async function pageOffer(r) {
+  if (!A()?.current?.()) return null;
+  const pages = r.files.filter((f) => /^text\/html|xhtml/i.test(f.snap.mimetype || f.type || ''));
+  const want = r.target.root ? '/' : r.target.path;
+  const f = pages.find((x) => { try { return new URL(x.snap.original).pathname === want; } catch { return false; } }) || pages[0];
+  if (!f) return null;
+  const d = await archivedSourceData({ bytes: f.bytes, ctype: f.snap.mimetype || 'text/html', ts: f.snap.timestamp, original: f.snap.original, host: r.target.host, path: r.target.path });
+  if (d.text.length > 400000) return null;
+  return { label: r.files.length > 1 ? 'Ana sayfayı kaynaklara ekle' : 'Sayfayı kaynaklara ekle', title: d.title, text: d.text, kind: 'Web', origin: 'wayback', cite: d.cite };
 }

@@ -5,6 +5,7 @@
 import { trRestore } from './trfix.js';
 import { editRequest, imageRequest, videoRequest } from './intent.js';
 import { sciIntent } from '../scholar.js';
+import { chatOptions as wbChatOptions } from '../wayback.js';
 import { sourceIntent } from '../srcadd.js';
 
 export { trRestore, sourceIntent };
@@ -83,26 +84,41 @@ const WB_SRC = new RegExp(`(?:^|\\s)(?:kaynak(?:\\s+olarak)?\\s+ekle|kaynağa\\s
 const WB_OPEN = /^(?:wayback|wayback\s+machine|web\s+arşivi|internet\s+arşivi)(?:\s+(?:indirici(?:si|sini|yi)?|stüdyosu(?:nu)?|paneli(?:ni)?|aracı(?:nı)?))?(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
 const WB_SITE = /(?:^|[\s'’])(?:site(?:yi|sini|nin|si)?|tamamını|tümünü|bütününü|komple|tüm\s+(?:site|sayfalar)|bütün\s+(?:site|sayfalar)|sayfaları(?:nı)?)(?![a-zçğıöşü])/i;
 const WB_PAGE = /(?:^|[\s'’])(?:bu\s+)?sayfa(?:yı|sını|nın|sı)?(?![a-zçğıöşü])|(?:^|\s)tek\s+sayfa/i;
-const WB_HOST = /https?:\/\/\S+|(?:^|[\s(«"“'])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/:'’]\S*)?/i;
-/** Dönen: { mode: 'site' | 'page' | 'source' | 'studio', kinds?: string[] | null } ya da null */
+const WB_HOST = /https?:\/\/\S+|(?:^|[\s(«"“'])(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}|localhost)(?:[/:'’]\S*)?/i;
+const WB_LIST = /hangi\s+(?:tarih|yıl|gün|zaman)|ne\s+zaman(?:lar)?\s+(?:arşivlen|kaydedil|kopyalan)|kaç\s+(?:kopya|kez|defa|kere|kayıt)|(?:kopya|kayıt|tarih|sürüm)(?:lar|ler)?(?:ı|i|ını|ini)?\s+(?:listele|göster|sırala|say)|arşiv\s+(?:geçmiş|tarih|kopya|takvim)\S*|(?:geçmiş|takvim)(?:i|ini)\s+(?:göster|listele)/i;
+const WB_HELP = /^(?:wayback|wayback\s+machine|web\s+arşivi|internet\s+arşivi)(?:['’]?(?:i|ı|te|ten|e|a))?\s+(?:nasıl\s+(?:kullanılır|çalışır)|ne\s+yapabilir|yardım|komutlar(?:ı)?)\s*[?.!]*$/i;
+const KIND_WORDS = { assets: /görsel|resim|foto|(?:^|\s)stil|css|betik/i, docs: /pdf|belge|doküman|döküman|makale/i, media: /podcast|mp3|(?:^|\s)ses(?:ler|leri|li)?(?![a-zçğıöşü])|video/i };
+const KIND_ALONG = /(?:pdf|belge|doküman|döküman|makale|görsel|resim|foto|ses|video|podcast|mp3)\S*?(?:y?la|y?le)(?![a-zçğıöşü])|(?:ile|birlikte|dahil|beraber)(?![a-zçğıöşü])/i;
+/** Yazılandan dosya türleri (adres çıkarılmış metinden). "PDF'leri indir" → yalnız belgeler; "PDF'leriyle indir" → sayfalar + belgeler. */
+function wbKinds(t) {
+  if (/her\s+şey|tüm\s+dosya|bütün\s+dosya/i.test(t)) return null;
+  if (/(?:yalnız(?:ca)?|sadece)\s+(?:sayfa|metin|html)/i.test(t)) return ['pages'];
+  const found = Object.keys(KIND_WORDS).filter((k) => KIND_WORDS[k].test(t));
+  if (!found.length) return ['pages', 'assets'];
+  const set = new Set(KIND_ALONG.test(t) ? ['pages', 'assets', ...found] : found);
+  return ['pages', 'assets', 'docs', 'media'].filter((k) => set.has(k));
+}
+/**
+ * Dönen: { mode: 'site' | 'page' | 'source' | 'list' | 'help', kinds?: string[] | null, last?: true } ya da null
+ *  last: adres yazılmamış; sohbetteki son adres kullanılır ("2010 halini indir", "hangi tarihler var")
+ */
 export function waybackIntent(text) {
   const t = String(text || '').trim(); if (!t || t.length > 400) return null;
-  if (WB_OPEN.test(t)) return { mode: 'studio' };
+  if (WB_OPEN.test(t) || WB_HELP.test(t)) return { mode: 'help' };
   const wbUrl = /(?:web\.)?archive\.org\/web\/\S+/i.test(t);
-  if (!wbUrl && !WB_WORD.test(t)) return null;
-  const bare = t.replace(/\s+(?:https?:\/\/|(?:web\.)?archive\.org\/web\/)\S+\s*$/i, '').trim(); /* adres en sonda olabilir: "… kaynak ekle https://…" */
+  const listy = WB_LIST.test(t) && (WB_WORD.test(t) || /arşiv\s+(?:geçmiş|tarih|kopya|takvim)/i.test(t) || wbUrl);
+  if (!wbUrl && !WB_WORD.test(t) && !listy) return null;
+  /* adres en sonda olabilir ("… kaynak ekle https://…"); seçenekler de ("… indir, bağlantıları düzeltme") */
+  const bare = wbChatOptions(t).rest.replace(/\s+(?:https?:\/\/|(?:web\.)?archive\.org\/web\/)\S+\s*$/i, '').replace(/[\s,;]+$/, '').trim();
   const src = WB_SRC.test(bare), dl = !src && WB_DL.test(bare);
-  if (!src && !dl) return null;
+  if (!src && !dl && !listy) return null;
   const rest = t.replace(/(?:https?:\/\/)?(?:web\.)?archive\.org(?!\/web\/)/gi, ' ');
   const host = rest.match(WB_HOST);
   if (src) return host ? { mode: 'source' } : { mode: 'source', last: true }; /* "bu sayfanın arşivini kaynak ekle": sohbetteki son adres */
-  if (!host) return { mode: 'studio' }; /* "wayback'ten indir" ama adres yok: indirici paneli açılır */
-  let kinds = ['pages', 'assets'];
-  if (/pdf|belge(?:ler)?|doküman|döküman|makale/i.test(t)) kinds = ['docs'];
-  else if (/(?:^|\s)(?:görsel|resim|foto)/i.test(t)) kinds = ['assets'];
-  else if (/podcast|mp3|(?:^|\s)ses(?:ler|leri)?(?![a-zçğıöşü])|video/i.test(t)) kinds = ['media'];
-  else if (/(?:yalnız(?:ca)?|sadece)\s+(?:sayfa|metin|html)/i.test(t)) kinds = ['pages'];
-  else if (/her\s+şey|tüm\s+dosya|bütün\s+dosya/i.test(t)) kinds = null;
+  if (listy && !dl) return host ? { mode: 'list' } : { mode: 'list', last: true };
+  const words = host ? rest.replace(host[0], ' ') : rest;
+  const kinds = wbKinds(words);
+  if (!host) return { mode: WB_PAGE.test(t) ? 'page' : 'site', kinds: WB_PAGE.test(t) ? null : kinds, last: true };
   const pathy = (() => { const u = host[0].trim().replace(/^[(«"“']/, ''); const m = u.replace(/^https?:\/\//i, '').replace(/^(?:web\.)?archive\.org\/web\/[^/]*\/+(?:https?:\/+)?/i, '').match(/^[^/]+(\/\S*)?$/); return m?.[1] && m[1] !== '/' ? m[1] : ''; })();
   let scope = WB_SITE.test(t) || (kinds && !kinds.includes('pages')) ? 'site' : WB_PAGE.test(t) ? 'page' : pathy && !/\/$/.test(pathy.replace(/[.,;:!?)'’]+$/, '')) ? 'page' : wbUrl && pathy === '' ? 'page' : 'site';
   if (wbUrl && !WB_SITE.test(t)) scope = 'page';

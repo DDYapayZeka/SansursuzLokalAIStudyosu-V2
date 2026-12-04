@@ -148,21 +148,60 @@ test('liste hataları: erişime kapalı site, 429, iptal', async () => {
   await assert.rejects(W.politeGet('u', { fetchFn: async () => { throw new TypeError('Failed to fetch'); }, wait: noWait, retries: 1 }), { code: 'NETWORK' });
 });
 
-test('sohbet yönlendirmesi: wayback indir / kaynak ekle / panel; başka cümleler etkilenmez', () => {
+test('sohbet yönlendirmesi: wayback indir / kaynak ekle / tarih listesi / yardım; başka cümleler etkilenmez', () => {
   const cases = [
     ["example.com'u wayback'ten indir", 'site'], ["example.com'u wayback'ten indirir misin", 'site'], ["example.com'un 2010 yılındaki halini indir", 'site'],
     ["ornek.edu.tr'deki PDF'leri wayback'ten indir", 'site'], ['https://web.archive.org/web/20150301000000/http://example.com/a.html indir', 'page'],
     ['https://web.archive.org/web/20150301000000/http://example.com/ kaynak ekle', 'source'], ['bu sayfanın arşivini kaynak ekle https://example.com/makale/1', 'source'],
-    ['bu sayfanın arşivini kaynak ekle', 'source'], ['wayback', 'studio'], ["wayback'ten indir", 'studio'],
+    ['bu sayfanın arşivini kaynak ekle', 'source'], ['wayback', 'help'], ['wayback aç', 'help'], ['wayback nasıl kullanılır', 'help'], ["wayback'ten indir", 'site'],
+    ["example.com wayback'te hangi tarihler var", 'list'], ["example.com'un arşiv kopyalarını listele", 'list'], ['example.com ne zaman arşivlenmiş', 'list'], ["wayback'te kaç kopya var", 'list'],
+    ["example.com/makale'yi wayback'ten indir", 'page'], ['2010 halini indir', 'site'], ["example.com'un en eski halini wayback'ten indir", 'site'],
   ];
   for (const [s, mode] of cases) assert.equal(waybackIntent(s)?.mode, mode, s);
   assert.deepEqual(waybackIntent("ornek.edu.tr'deki PDF'leri wayback'ten indir").kinds, ['docs']);
   assert.equal(waybackIntent('bu sayfanın arşivini kaynak ekle').last, true);
-  for (const s of ['https://example.com/x kaynak ekle', 'model indir', 'arşivdeki notlarımı göster', 'wayback machine nedir', '2015 halini anlat', 'example.com aç']) assert.equal(waybackIntent(s), null, s);
+  assert.equal(waybackIntent("wayback'ten indir").last, true, 'adres yoksa sohbetteki son site');
+  assert.equal(waybackIntent("wayback'te hangi tarihler var").last, true);
+  assert.equal(waybackIntent("example.com wayback'te hangi tarihler var").last, undefined);
+  /* türler: "PDF'leri" yalnız belgeler; "PDF'leriyle" sayfalar + belgeler; adres içindeki sözler sayılmaz */
+  assert.deepEqual(waybackIntent("example.com'u pdf'leriyle wayback'ten indir").kinds, ['pages', 'assets', 'docs']);
+  assert.deepEqual(waybackIntent("example.com'un görsellerini ve pdf'lerini wayback'ten indir").kinds, ['assets', 'docs']);
+  assert.deepEqual(waybackIntent("example.com'u ses ve videolarıyla wayback'ten indir").kinds, ['pages', 'assets', 'media']);
+  assert.deepEqual(waybackIntent("example.com'un yalnız sayfalarını wayback'ten indir").kinds, ['pages']);
+  assert.equal(waybackIntent("example.com'u her şeyiyle wayback'ten indir").kinds, null);
+  assert.deepEqual(waybackIntent("videoportal.com'u wayback'ten indir").kinds, ['pages', 'assets'], 'alan adındaki "video" tür sayılmaz');
+  assert.deepEqual(waybackIntent("example.com/makale/ wayback'ten indir").kinds, ['pages', 'assets'], 'yoldaki "makale" tür sayılmaz');
+  for (const s of ['https://example.com/x kaynak ekle', 'model indir', 'arşivdeki notlarımı göster', 'wayback machine nedir', '2015 halini anlat', 'example.com aç', 'kopyaları listele', 'hangi tarihler uygun'])
+    assert.equal(waybackIntent(s), null, s);
   assert.equal(classify("example.com'u wayback'ten indir"), 'wayback:site');
+  assert.equal(classify('wayback'), 'wayback:help');
+  assert.equal(classify("example.com wayback'te hangi tarihler var"), 'wayback:list');
   assert.equal(classify('https://example.com/x kaynak ekle'), 'url');
   assert.equal(classify('qwen modelini indir'), 'hub:download');
   assert.equal(agentKind('Wayback ajanı'), 'convert', 'model gerektirmez: onay kartı yalnız “Tamam” sorar');
+});
+
+test('sohbet seçenekleri: sınır, bağlantılar, en eski; yıl sanılmaz', () => {
+  const o = W.chatOptions("example.com'u en fazla 2000 dosya, bağlantıları düzeltmeden 2015 halini indir");
+  assert.equal(o.max, 1000, 'en çok 1000'); assert.equal(o.rewrite, false); assert.equal(W.parseWhen(o.rest).ts, '2015', '"2000 dosya" yıl sanılmaz');
+  assert.equal(W.chatOptions('example.com 300 dosyayla sınırla').max, 300);
+  assert.equal(W.chatOptions('example.com ilk 20 dosya').max, 20);
+  assert.equal(W.chatOptions("example.com'un en eski halini indir").pick, 'oldest');
+  assert.equal(W.chatOptions("example.com'un ilk halini indir").pick, 'oldest');
+  assert.equal(W.chatOptions('example.com olduğu gibi indir').rewrite, false);
+  assert.deepEqual({ ...W.chatOptions("example.com'u indir"), rest: undefined }, { rest: undefined }, 'seçenek yoksa boş');
+  assert.equal(W.cdxUrl(W.parseTarget('example.com'), { scope: 'page', collapse: 'timestamp:8' }).includes('collapse=timestamp%3A8'), true);
+});
+
+test('kopya takvimi: yıllara göre; adres yazılmayan istek için sohbetteki son site', async () => {
+  const rows = ['20100101000000', '20100612000000', '20150301000000', '20150302000000', '20150303000000', 'bozuk'].map((timestamp) => ({ timestamp }));
+  assert.deepEqual(W.captureYears(rows), [{ year: '2010', count: 2, first: '20100101000000', last: '20100612000000' }, { year: '2015', count: 3, first: '20150301000000', last: '20150303000000' }]);
+  const { lastTargetIn, WAYBACK_HELP } = await import('../docs/wayback-ui.js');
+  assert.equal(lastTargetIn([{ role: 'user', text: "ornek.org'u wayback'ten indir" }, { role: 'assistant', text: '**Wayback arşivi · example.com**\n\nZIP’teki WAYBACK-BILGI.txt’de.' }]), 'example.com', 'en son Wayback mesajının sitesi');
+  assert.equal(lastTargetIn([{ role: 'user', text: "ornek.org'u wayback'ten indir" }, { role: 'assistant', text: 'WAYBACK-BILGI.txt hazır' }]), 'ornek.org', 'dosya adı site sanılmaz');
+  assert.equal(lastTargetIn([{ role: 'assistant', text: 'Asıl adres: https://example.com/a.' }]), 'https://example.com/a');
+  assert.equal(lastTargetIn([{ role: 'user', text: 'merhaba' }]), '');
+  assert.match(WAYBACK_HELP, /hangi tarihler var/); assert.match(WAYBACK_HELP, /en fazla 500 dosya/);
 });
 
 /* ---------- yerel sunucu: /api/wayback yalnız web.archive.org'u aktarır ---------- */

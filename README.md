@@ -234,14 +234,31 @@ Bu test başarılı kaydı ve hata senaryolarını (IndexedDB yazamıyor, DOI se
 node --test tests/e2e/torrent.e2e.mjs
 ```
 
-### Wayback arşivi (Internet Archive)
+### Wayback arşivi (Internet Archive) — her şey sohbetten
 
-- Sohbete **“example.com’u wayback’ten indir”** yazınca arşivdeki sayfalar (ve isteğe göre görsel/stil/betik, PDF/belge, ses/video) ZIP olarak sohbete düşer. Tarih verilebilir: “example.com’un 2015 halini indir”, “Mart 2015”, “01.03.2015”. Yapıştırılmış `web.archive.org/web/…` bağlantısı o kopyayı alır.
-- **“bu sayfanın arşivini kaynak ekle”** (ya da adres / arşiv bağlantısı + “kaynak ekle”): sayfanın arşiv kopyası metniyle kaynak olur; künyesi “web sayfası”, bağlantısı kalıcı arşiv adresi, metnin başında asıl adres ve arşiv tarihi yazar.
-- ZIP’te `WAYBACK-BILGI.txt` ve `wayback-liste.csv` her dosyanın asıl adresini, arşiv zamanını ve arşiv bağlantısını listeler. İndirilen dosyalar arasındaki bağlantılar çevrimdışı açılacak biçimde düzeltilir (sayfanın kodlaması bozulmaz); indirilmeyen aynı site sayfaları arşivdeki kopyaya gider.
-- Ağ: önce tarayıcıdan doğrudan web.archive.org’a gidilir; tarayıcı ulaşamazsa (CORS/ağ) Class yerel sunucusunun `/api/wayback` ucu kullanılır. Bu uç yalnız web.archive.org’un arşiv listesini ve kopyalarını aktarır, yönlendirmeler de arşivde kalmalıdır. Arşivi yormamak için dosyalar ikişer ikişer iner, 429/503’te beklenir.
-- Ayrıntılı ayarlar: Web stüdyosu › Wayback arşivi (sohbete “wayback” yazınca açılır). İçerik asıl sahiplerine aittir; kişisel arşiv, araştırma ve alıntı için kullan.
-- Bu ortamda gerçek web.archive.org denenemedi (ağ kapalı); testler sahte arşivle yapılır. Tarayıcının web.archive.org’a doğrudan (CORS ile) ulaşıp ulaşamadığı **doğrulanmadı**.
+Ayrı bir form yok; Wayback'in her işi sohbete yazılır. Sohbete **“wayback”** yazınca (onay sormadan) kısa yardım gelir.
+
+- **İndir:** “example.com’u wayback’ten indir” → sitenin en yeni arşivi ZIP olarak sohbete düşer.
+  - Tarih: “example.com’un 2015 halini indir”, “Mart 2015”, “01.03.2015”, “en eski halini”.
+  - Türler: “pdf’leriyle”, “görselleriyle”, “ses ve videolarıyla”, “yalnız sayfaları”, “her şeyiyle”. “PDF’leri indir” yalnız belgeleri alır.
+  - Sınır: “en fazla 500 dosya” (yazmazsan 150, en çok 1000). Tek sayfa için: “yalnız bu sayfayı”. Dosyaları olduğu gibi bırakmak için: “bağlantıları düzeltme”.
+  - Yanıt hangi seçeneklerin kullanıldığını yazar. Altındaki **Ana sayfayı kaynaklara ekle** düğmesi indirilen sayfayı künyesiyle kaynak yapar.
+- **Tarihler:** “example.com wayback’te hangi tarihler var” (ya da “arşiv kopyalarını listele”, “ne zaman arşivlenmiş”). Kopyalar yıllara göre listelenir (günde bir kopya sayılır), ilk ve son tarihle birlikte.
+- **Kaynak ekle:** “example.com’un 2015 arşivini kaynak ekle”, “bu sayfanın arşivini kaynak ekle” ya da `web.archive.org/web/…` bağlantısı + “kaynak ekle”.
+  - Sayfanın arşiv kopyası metniyle kaynak olur. Künyesi “web sayfası”, bağlantısı kalıcı arşiv adresi; metnin başında asıl adres ve arşiv tarihi yazar.
+  - Kaynak ekle penceresine arşiv bağlantısı yapıştırmak da olur.
+- **Adres yazmadan:** “2010 halini indir”, “hangi tarihler var” gibi isteklerde sohbetteki son site kullanılır. Hiç adres yoksa sorar.
+- **ZIP içeriği:** `WAYBACK-BILGI.txt` ve `wayback-liste.csv`, her dosyanın asıl adresini, arşiv zamanını ve arşiv bağlantısını listeler. Alınamayan dosyalar da `WAYBACK-BILGI.txt`’de yazılıdır.
+  - İndirilen dosyalar arasındaki bağlantılar çevrimdışı açılacak biçimde düzeltilir; sayfanın kodlaması bozulmaz.
+  - İndirilmeyen aynı site sayfaları arşivdeki kopyaya gider.
+- **Ağ:** Önce tarayıcıdan doğrudan web.archive.org’a gidilir. Tarayıcı ulaşamazsa (CORS/ağ) Class yerel sunucusunun `/api/wayback` ucu kullanılır.
+  - Bu uç yalnız web.archive.org’un arşiv listesini ve kopyalarını aktarır; yönlendirmeler de arşivde kalmalıdır.
+  - Arşivi yormamak için dosyalar ikişer ikişer iner; 429/503’te beklenir.
+  - Yerel ağ / IP adresleri reddedilir.
+- İçerik asıl sahiplerine aittir; kişisel arşiv, araştırma ve alıntı için kullan.
+- Bu ortamda gerçek web.archive.org denenemedi (ağ kapalı); testler sahte arşivle yapılır. Doğrulanmadı:
+  - tarayıcının web.archive.org’a doğrudan (CORS ile) ulaşıp ulaşamadığı;
+  - CDX’in `collapse=timestamp:8` ile gerçek yanıtı.
 
 ```bash
 node --test tests/wayback.test.mjs tests/e2e/wayback.e2e.mjs
