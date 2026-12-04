@@ -2339,3 +2339,12 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 #srcDlg .dsc[hidden]{display:none}
 /* sohbet: yanıtın altında "Kaynaklara ekle" */
 .offerRow{display:flex;gap:8px;margin-top:8px}
+/* v118 Komut şeridi (sohbet kutusunun üstü): Konular şeridiyle aynı düğmeler (.chRail), yazısı span'da.
+   Dokununca komut sohbete gider. Kutuya yazmaya başlayınca ve telefonda klavye açıkken gizlenir; iş sürerken soluk. */
+#panelChat .cmdRail{display:flex;flex:none;width:auto;max-width:100%;min-width:0;flex-direction:row;align-items:center;gap:6px;padding:2px 0 6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;box-sizing:border-box;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+#panelChat .cmdRail::-webkit-scrollbar{display:none}
+#panelChat .cmdRail button{flex:none;scroll-snap-align:start}
+#panelChat .cmdRail button::after{content:none}
+#panelChat .cmdRail button svg{width:15px;height:15px;flex:none}
+#panelChat .cmdRail[aria-busy]{opacity:.55}
+#panelChat:has(#q:not(:placeholder-shown)) .cmdRail,html.kbOpen #panelChat .cmdRail{display:none}

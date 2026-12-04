@@ -434,6 +434,7 @@ function busyUi(on) {
   const s = $('#send'), p = $('#stop'), g = $('#genStop');
   if (s) s.hidden = on;
   if (p) { p.hidden = !on; if (on) p.textContent = 'Durdur'; }
+  $('#cmdRail')?.toggleAttribute('aria-busy', on);
   if (g && !on) g.textContent = 'Durdur';
 }
 function beginTask(label = '') {
@@ -611,15 +612,34 @@ function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides'
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
   if (!chat.length) {
-    /* Araçlar artık düğme değil: örnek cümleye dokununca kutuya yazılır, gönderince ilgili araç/ajan çalışır */
-    const EX = ['zihin haritası çıkar', 'sesli özet hazırla', 'bilgi kartları yap', 'quiz hazırla', 'görsel özet oluştur', 'ana fikirleri çıkar', 'SSS hazırla', 'çalışma rehberi hazırla', 'kaynaklardan özet çıkar', 'deniz kenarında gün batımı videosu oluştur', 'sakin piyano müziği yap', 'bir kedi resmi çiz', 'son cevabı seslendir', "web'de yapay zeka haberleri ara"];
-    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
-    const ex = el('div', { className: 'wEx', role: 'list', ariaLabel: 'Örnek komutlar' });
-    EX.forEach((t) => ex.append(el('button', { type: 'button', className: 'wExB', textContent: t, onclick: () => { q.value = t; q.dispatchEvent(new Event('input')); q.focus(); } })));
-    w.append(ex); box.append(w);
+    /* örnek komutlar artık sohbet kutusunun üstündeki kaydırmalı şeritte (#cmdRail, Konular şeridiyle aynı görünüm) */
+    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Alttaki komut şeridine dokununca komut sohbete gönderilir, cevabı da buraya gelir. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
+    box.append(w);
   }
   chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
+}
+/* Komut şeridi: sohbet kutusunun üstünde, Konular şeridiyle aynı kaydırmalı sıra. Dokununca komut yazılmış gibi sohbete gider
+   (aynı yol: onay kartı, araç/ajan, cevap sohbete). Kutuya yazmaya başlayınca ya da telefonda klavye açıkken gizlenir (CSS). */
+const cic = {
+  video: sic('<rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10.5 5-3v9l-5-3z"/>'),
+  music: sic('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
+  image: sic('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.6"/><path d="m21 16-5-5-8.5 9"/>'),
+  speak: sic('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>'),
+  web: sic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+};
+const CMDS = [['zihin haritası çıkar', SIC.map], ['sesli özet hazırla', SIC.podcast], ['bilgi kartları yap', SIC.cards], ['quiz hazırla', SIC.quiz], ['görsel özet oluştur', SIC.infographic],
+  ['ana fikirleri çıkar', SIC.fikir], ['SSS hazırla', SIC.sss], ['çalışma rehberi hazırla', SIC.rehber], ['kaynaklardan özet çıkar', SIC.ozet], ['deniz kenarında gün batımı videosu oluştur', cic.video],
+  ['sakin piyano müziği yap', cic.music], ['bir kedi resmi çiz', cic.image], ['son cevabı seslendir', cic.speak], ["web'de yapay zeka haberleri ara", cic.web]];
+function sendCmd(t) {
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
+  if (q.value.trim()) { q.focus(); return; } /* yazılmış taslak ezilmez (şerit o sırada zaten gizli) */
+  q.value = t; q.dispatchEvent(new Event('input'));
+  $('#composer').requestSubmit();
+}
+{
+  const rail = $('#cmdRail');
+  if (rail) CMDS.forEach(([t, ic]) => rail.append(el('button', { type: 'button', className: 'cmdB', title: `“${t}” sohbete gönderilir`, ariaLabel: t, innerHTML: ic, onclick: () => sendCmd(t) }, el('span', { textContent: t }))));
 }
 /* Sohbet üst çubuğu: sol ray süzgeçleri (tümü / tepki / alıntı) + mesajlarda ara */
 const chatF = { f: 'all', q: '' };

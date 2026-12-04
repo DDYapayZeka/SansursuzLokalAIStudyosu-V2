@@ -15,6 +15,10 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
 - Model olarak cihazda wllama/WASM, yerel sunucu ya da OpenAI uyumlu API kullanılabilir. Model yoksa çoğu ajan yine çalışır.
 - Mobil cihazlarda varsayılan olarak Qwen2.5 1.5B, 2048 bağlam, 420 token ve CPU modu seçilir; WebGPU kapalı başlar.
 - Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar düz yazıyla tetiklenir (`görsel üret`, `özet çıkar`, `seslendir`, `web’de ara`, `dosya dönüştür`). `/` komut kutusu kaldırıldı; yazdığın cümle ilgili ajana yönlenir. Aynı anda yalnızca tek işlem çalışır; stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; bekleme göstergesi olarak mesaj başlığında küçük dairesel spinner ve saniye sayacı döner, yazının üstüne binmez. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
+- **Komut şeridi:** sohbet kutusunun hemen üstünde, Konular şeridiyle aynı görünümde kaydırmalı bir sıra var (zihin haritası çıkar, sesli özet hazırla, bilgi kartları yap, quiz hazırla, … web’de ara).
+  - Bir komuta dokununca komut yazılıp gönderilmiş gibi sohbete gider: aynı onay kartı, aynı ajan, cevap da sohbete gelir.
+  - Kutuya yazmaya başlayınca ve telefonda klavye açıkken şerit gizlenir; yazdığın taslak ezilmez.
+  - Bir iş sürerken şerit soluk görünür ve dokunuş gönderilmez.
 - iOS/Android dâhil tüm platformlarda sanal klavye, güvenli alan (safe-area), 16 px giriş yazısı ve 44 px dokunma hedefleri desteklenir. Eski tarayıcılarda `<dialog>` için yedek, IndexedDB hatalarında anlaşılır uyarı vardır.
 - Ayarlar > Veri: Chrome/Edge (Windows, Linux, Android) üzerinde bir klasör seçip onu kalıcı depolama alanı yapabilirsin; seçilen klasöre `class-yedek.json` yazılır ve oradan geri yüklenir. iOS Safari/Firefox'ta keyfi klasör seçimi yoktur, OPFS yedeği kullanılır.
 
