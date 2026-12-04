@@ -16,7 +16,7 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
-import { parseJarvis, pickMmproj, screenNote } from './jarvis.js';
+import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
@@ -629,6 +629,7 @@ function msgNode(m, i) {
   else if (m.kind === 'web') bd.append(webNode(m));
   else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
+  else if (m.kind === 'todo') bd.append(todoNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
@@ -1186,6 +1187,56 @@ $('#composer').onsubmit = async (e) => {
   if (t && !pending.length && window.defterJarvis?.watching()) { clearQ(); await screenAsk(t); return; }
   await sendPlain(t);
 };
+/* ---------- Hızlı not ve yapılacaklar (defter başına) ----------
+   Liste kv deposunda "todo:<defter>" olarak durur; Notlar'da da "Yapılacaklar" notu olarak görünür (her değişiklikte güncellenir).
+   Sohbetteki kart canlıdır: kutucuğa dokununca işaretlenir; eski kartlar o anki listeyi gösterir. */
+let todos = [], todosFor = '';
+async function loadTodos() { if (!nb) return []; if (todosFor !== nb.id) { todos = (await DB.get('todo:' + nb.id).catch(() => null)) || []; todosFor = nb.id; } return todos; }
+async function saveTodos(list) {
+  if (!nb) return; todos = list; todosFor = nb.id; await DB.set('todo:' + nb.id, list);
+  const body = list.length ? todoMarkdown(list) : '_Liste boş._';
+  let n = notes.find((x) => x.nbId === nb.id && x.todo);
+  if (n) { n.text = body; n.addedAt = Date.now(); await DB.put('notes', n); } else if (list.length) { n = { id: uid(), nbId: nb.id, title: 'Yapılacaklar', text: body, addedAt: Date.now(), todo: true }; notes.push(n); await DB.put('notes', n); }
+  renderNotes(); renderChat();
+}
+function todoNode(m) {
+  const live = nb && todosFor === nb.id; const list = live ? todos : m.todo || [];
+  const head = el('div'); head.innerHTML = md(m.text || '');
+  if (!list.length) return el('div', { className: 'todoMsg' }, head, el('p', { className: 'muted', textContent: 'Liste boş. “… yapılacaklara ekle” yaz ya da söyle.' }));
+  return el('div', { className: 'todoMsg' }, head, el('ul', { className: 'todoList' }, ...list.map((x, i) => el('li', { className: x.done ? 'done' : '' },
+    el('label', {}, el('input', { type: 'checkbox', checked: x.done, disabled: !live, onchange: async (e) => { const l = todos.map((y) => (y.id === x.id ? { ...y, done: e.target.checked } : y)); await saveTodos(l); } }),
+      el('span', { className: 'todoN', textContent: `${i + 1}.` }), el('span', { textContent: x.text }))))),
+    ...(live ? [] : [el('small', { className: 'muted', textContent: 'Bu kart eski; güncel liste için “yapılacaklar” yaz.' })]));
+}
+const todoCardMsg = (text) => ({ text, extra: { kind: 'todo', todo: todos.map((x) => ({ ...x })) } });
+async function todoOp(c) {
+  if (!nb) return { text: 'Not ve yapılacaklar için önce bir not defteri aç.' };
+  if (c.act === 'note') { await saveNote(c.text.length > 48 ? c.text.slice(0, 46).trimEnd() + '…' : c.text, c.text); return { text: `Not alındı: “${c.text.length > 120 ? c.text.slice(0, 118) + '…' : c.text}”. Notlar’da duruyor.` }; }
+  const list = await loadTodos();
+  if (c.act === 'todoAdd') {
+    const r = todoAdd(list, c.text); await saveTodos(r.list);
+    return todoCardMsg(r.added.length ? `Yapılacaklara eklendi: ${r.added.map((x) => `**${x.text}**`).join(', ')} · ${todoSummary(r.list)}.` : 'Bu madde zaten listede.');
+  }
+  if (c.act === 'todoList') return todoCardMsg(`**Yapılacaklar** · ${todoSummary(list)}`);
+  if (c.act === 'todoDone' || c.act === 'todoDel') {
+    const it = todoFind(list, c.ref); if (!it) return todoCardMsg(`“${c.ref}” listede bulunamadı.`);
+    await saveTodos(c.act === 'todoDone' ? list.map((x) => (x.id === it.id ? { ...x, done: true } : x)) : list.filter((x) => x.id !== it.id));
+    return todoCardMsg(`${c.act === 'todoDone' ? 'Tamamlandı' : 'Silindi'}: **${it.text}** · ${todoSummary(todos)}.`);
+  }
+  if (c.act === 'todoClear') {
+    if (!c.done && list.length && !confirm(`${list.length} maddelik yapılacaklar listesi silinsin mi?`)) return { text: 'Liste silinmedi.' };
+    const n = list.length; await saveTodos(c.done ? list.filter((x) => !x.done) : []);
+    return todoCardMsg(c.done ? `${n - todos.length} tamamlanan madde silindi · ${todoSummary(todos)}.` : 'Liste temizlendi.');
+  }
+  if (c.act === 'todoPlan') {
+    if (needModel()) return { text: 'Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.' };
+    const out = await complete([{ role: 'system', content: 'Kullanıcının hedefini 3-7 kısa, somut, yapılabilir adıma böl. Her satıra bir adım yaz, numaralandır. Açıklama, giriş ya da kapanış cümlesi yazma. Türkçe.' }, { role: 'user', content: c.goal }], { maxTokens: 300, temperature: 0.3 });
+    const steps = planSteps(out); if (!steps.length) return { text: 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.' };
+    const r = todoAdd(list, steps.join('\n')); await saveTodos(r.list);
+    return todoCardMsg(`**${c.goal}** için ${r.added.length} adım yapılacaklara eklendi (model yazdı; gözden geçir):`);
+  }
+  return null;
+}
 /* ---------- Jarvis: anlık komutlar ve ekran/kamera soruları ----------
    Komutlar modele gitmez (docs/jarvis.js çözer, docs/jarvis-ui.js yapar); cevap hemen yazılır ve sesli sohbette söylenir.
    Ekran ya da kamera izlenirken sorulan her soru o anki kareyle birlikte görebilen modele gider; model göremiyorsa bu açıkça söylenir. */
@@ -1196,7 +1247,7 @@ async function jarvisCmd(t, { voice = false } = {}) {
   try { out = await J.run(c, { voice }); } catch (e) { out = { text: String(e?.message || e) }; }
   const text = typeof out === 'string' ? out : out?.text || '';
   if (out?.quiet || !text) { if (text && !voice) toast(text); return text; }
-  if (nb) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text }); renderChat(); persistChat(); }
+  if (nb) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text, ...(out?.extra || {}) }); renderChat(); persistChat(); }
   else if (!voice) toast(text.replace(/[*_`]/g, '').split('\n')[0]);
   return text;
 }
@@ -2068,6 +2119,7 @@ async function openNb(id) {
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
+  loadTodos().then(() => { if (nb === n && chat.some((m) => m.kind === 'todo')) renderChat(); }).catch(() => {});
 }
 function goHome(force = false) {
   if (busy && !force) return;
@@ -2411,6 +2463,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, visionOk, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);
