@@ -101,6 +101,18 @@ export async function shareSourcesTorrent({ set = () => {}, signal } = {}) {
 }
 
 /* ---------- sohbet ---------- */
+/** "doi" / "künye" yazınca: Kaynaklar'da ayrı düğme yok, hepsi yazıyla */
+export const CITE_HELP = [
+  '**DOI ve künyeyle kaynak ekleme sohbetten yapılır**',
+  '- `10.1038/s41586-020-2649-2` → yalnız DOI’yi (ya da doi.org adresini) yapıştır. Künye Crossref’ten, bulunamazsa OpenAlex’ten gelir; özet varsa o da eklenir.',
+  '- `künye: Soyad, A. (2020). Başlık. Dergi, 3(1), 1–9.` → künye satırı okunan alanlarla kaynak olur. Okunamazsa tahmin yürütülmez, form o satırla açılır.',
+  '- DOI bir cümlenin içindeyse sonuna “kaynak ekle” yaz: `… 10.1038/… kaynak ekle`',
+  '- Satırda hem künye hem DOI varsa DOI servisi yanıt vermediğinde kaynak yazdığın satırdan eklenir.',
+  '- `künyeyi elle gir` → alanları tek tek doldurduğun form açılır.',
+  '',
+  'Eklenmiş bir kaynağın künyesini düzeltmek için Kaynaklar’da kaynağın menüsünden **Bilgileri düzenle**’yi seç. Eklenen her kaynak burada da yazılır.',
+].join('\n');
+
 /** si: sourceIntent çıktısı. files: ekli dosyalar (torrentFile için). Dönen sohbet mesajı. */
 export async function chatSource(si, text, set, signal, files = []) {
   const done = (r) => ({ text: [`**Kaynak eklendi · ${r.title}**`, r.note].filter(Boolean).join('\n\n') });

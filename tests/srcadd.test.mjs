@@ -2,7 +2,7 @@
    torrent bilgisinden kaynak metni, sohbete düşen eş zamanlama notu ve yönlendirme sırası. Ağ yok. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectSource, parseReference, sourceIntent, torrentSource, syncNote, sourceFileName } from '../docs/srcadd.js';
+import { detectSource, parseReference, sourceIntent, citeCommand, torrentSource, syncNote, sourceFileName } from '../docs/srcadd.js';
 import { classify } from '../docs/agents/route.js';
 import { agentKind } from '../docs/chatcmd.js';
 import { parseMagnet, makeMagnet } from '../docs/torrent.js';
@@ -68,7 +68,10 @@ test('sourceIntent: sohbette ne kaynak işidir, ne değildir', () => {
   const c = sourceIntent('künye: Yılmaz, A. (2020). Bitkilerde fotosentez. Dergi, 3(1), 1-9.');
   assert.equal(c.kind, 'cite'); assert.equal(c.ref.title, 'Bitkilerde fotosentez');
   assert.equal(sourceIntent('Yılmaz, A. (2020). Bitkilerde fotosentez. Dergi, 3(1), 1-9. kaynak ekle').kind, 'cite');
-  assert.equal(sourceIntent('künye: rastgele bir şey'), null);
+  assert.deepEqual(sourceIntent('künye: rastgele bir şey'), { kind: 'citeForm', title: 'rastgele bir şey' }, 'okunamayan künye satırı tahminle değil formla');
+  assert.deepEqual(sourceIntent('künye: Kuyucaklı Yusuf kaynak ekle'), { kind: 'citeForm', title: 'Kuyucaklı Yusuf' });
+  const kd = sourceIntent('künye: Yılmaz, A. (2020). Bitkilerde fotosentez. Dergi, 3(1), 1-9. https://doi.org/10.1234/abcd.5');
+  assert.equal(kd.kind, 'doi', '"künye:" ile başlayan satırda DOI varsa "kaynak ekle" gerekmez'); assert.equal(kd.ref.title, 'Bitkilerde fotosentez');
   for (const s of ['kaynakları torrent olarak paylaş', 'kaynaklarımı torrent yap', 'kaynaklardan torrent oluştur', 'Kaynakları torrent olarak paylaşır mısın'])
     assert.deepEqual(sourceIntent(s), { kind: 'shareTorrent' }, s);
   assert.deepEqual(sourceIntent('kaynaklara ekle', [F('a.torrent'), F('b.torrent', 'application/x-bittorrent')]), { kind: 'torrentFile' });
@@ -103,6 +106,19 @@ test('syncNote ve sourceFileName', () => {
   assert.equal(sourceFileName('a'.repeat(200), used).length, 84);
 });
 
+test('DOI / künye sohbetten: yardım ve form istekleri, sorular karışmaz', () => {
+  for (const s of ['doi', 'DOI', 'künye', 'Künye', 'DOI / künye', 'doi ile kaynak ekle', "DOI'yle makale ekle", 'künye nasıl girilir?', 'doi nasıl eklenir', 'doi ekler misin', 'künyeyle kaynak ekleme yardım'])
+    assert.equal(citeCommand(s), 'help', s);
+  for (const s of ['künyeyi elle gir', 'elle künye gir', 'künye formunu aç', 'künye formu', 'DOI ya da künye formunu aç'])
+    assert.equal(citeCommand(s), 'form', s);
+  for (const s of ['DOI nedir?', 'künye ne demek', 'bugün doi ile çalıştım', 'kaynak ekle', 'elle gir', 'doing', 'künyeyi düzelt ve özet çıkar', ''])
+    assert.equal(citeCommand(s), null, s);
+  assert.deepEqual(sourceIntent('doi'), { kind: 'citeHelp' });
+  assert.deepEqual(sourceIntent('künyeyi elle gir'), { kind: 'citeForm' });
+  assert.equal(sourceIntent('künye', [F('a.pdf')]), null, 'ekli dosyayla dosya yoluna gider');
+  assert.deepEqual(sourceIntent('10.1038/nphys1170'), { kind: 'doi', value: '10.1038/nphys1170' }, 'DOI yine doğrudan eklenir');
+});
+
 test('yönlendirme: kaynak işleri torrent / Wayback / web / soru yollarıyla karışmaz', () => {
   assert.equal(classify('10.1038/nphys1170'), 'source:doi');
   assert.equal(classify('10.1038/nphys1170 kaynak ekle'), 'source:doi');
@@ -115,5 +131,8 @@ test('yönlendirme: kaynak işleri torrent / Wayback / web / soru yollarıyla ka
   assert.equal(classify('https://web.archive.org/web/20150301000000/http://example.com/makale kaynak ekle'), 'wayback:source');
   assert.equal(classify('https://ornek.org/yazi kaynak ekle'), 'url');
   assert.notEqual(classify('fotosentez nedir'), 'source:doi');
+  assert.equal(classify('künye'), 'source:citeHelp');
+  assert.equal(classify('künyeyi elle gir'), 'source:citeForm');
+  assert.notEqual(classify('DOI nedir?'), 'source:citeHelp');
   assert.equal(agentKind('Kaynak ajanı'), 'convert', 'model gerektirmez; onay kartında yalnız "Tamam"');
 });

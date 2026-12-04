@@ -106,9 +106,26 @@ export function torrentSource(info, { from = 'magnet', magnet = '' } = {}) {
 const ASK = '(?:\\s*(?:[aeıiuü]?r\\s*m[ıiuü]s[ıiuü]n|y?[ae]bilir\\s*m[ıi]s[ıi]n))?';
 const ADD_RX = new RegExp(`(?:^|\\s)(?:kaynak(?:\\s+olarak)?\\s+ekle|kaynağa\\s+ekle|kaynaklara\\s+ekle|kaynaklarıma\\s+ekle|kaynak\\s+yap)${ASK}\\s*[.!?]*$`, 'i');
 const SHARE_RX = /(?:^|\s)(?:kaynak(?:lar[ıi]m[ıi]z?[ıi]?|lar[ıi]m[ıi]|lar[ıi]n[ıi]|lar[ıi])\s+torrent(?:\s+olarak)?\s*(?:['’]?\s*(?:y?[ae]))?\s+(?:paylaş|yap|hazırla|oluştur|dönüştür|çevir)|kaynaklardan\s+torrent\s+(?:yap|oluştur|hazırla)|kaynaklar[ıi](?:mı)?\s+torrentle\s+paylaş)/i;
+/* "doi", "künye", "doi ile kaynak ekle", "künye nasıl girilir" → yardım; "künyeyi elle gir", "künye formunu aç" → boş form.
+   Yalnız bu sözlerden oluşan kısa istekler sayılır: "DOI nedir?" gibi sorular sohbete (modele) gider. */
+const CITE_W = /^(?:do[iı]|künye)(?:y?le|ile|y?[iı]|ler(?:i|le|den)?|den|li|si(?:yle|ni)?|y?e)?$/;
+const CITE_FORM_W = new Set(['elle', 'form', 'formu', 'formunu', 'formuna', 'formla', 'aç', 'açar', 'açın', 'tek', 'alan', 'alanları', 'alanlarını', 'alanlarla', 'manuel']);
+const CITE_OK_W = new Set(['ile', 'ya', 'da', 'yada', 'veya', 've', 'kaynak', 'kaynağı', 'kaynaklar', 'kaynakları', 'kaynağa', 'kaynaklara', 'olarak', 'makale', 'makaleyi', 'makaleler', 'makaleleri', 'yayın', 'yayını', 'bir',
+  'ekle', 'ekleyin', 'eklerim', 'eklenir', 'ekleme', 'eklemek', 'ekleyeyim', 'ekler', 'ekleyebilir', 'ekleyebilirim', 'gir', 'girin', 'girerim', 'girilir', 'girmek', 'gireyim', 'girer', 'yaz', 'yazın', 'yazarım', 'yazılır', 'yazmak',
+  'kullan', 'kullanılır', 'kullanırım', 'nasıl', 'yardım', 'yardımı', 'örnek', 'örneği', 'örnekler', 'örnekleri', 'göster', 'kullanım', 'kullanımı', 'lütfen', 'misin', 'mısın', 'mi', 'mı', 'bana', 'şimdi', 'yapılır', 'yaparım', 'yapmalıyım']);
+/** "help" | "form" | null */
+export function citeCommand(text) {
+  const w = String(text || '').toLocaleLowerCase('tr').replace(/[’'`]/g, '').replace(/[?!.,;:/()–-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!w.length || w.length > 8 || !w.some((x) => CITE_W.test(x))) return null;
+  if (!w.every((x) => CITE_W.test(x) || CITE_FORM_W.has(x) || CITE_OK_W.has(x))) return null;
+  return w.some((x) => CITE_FORM_W.has(x)) ? 'form' : 'help';
+}
+const KUNYE_RX = /^künye\s*[:：]\s*/i;
+
 /**
  * Sohbetteki kaynak isteği. files: ekli dosyalar ({name,type}).
- * Dönen: { kind: 'doi'|'magnet'|'torrentFile'|'cite'|'shareTorrent', value? } ya da null.
+ * Dönen: { kind: 'doi'|'magnet'|'torrentFile'|'cite'|'shareTorrent'|'citeHelp'|'citeForm', value?, ref?, title? } ya da null.
+ *  - citeHelp: DOI / künyeyle eklemenin yazıyla yolları; citeForm: künye formu (title: okunamayan "künye: …" satırı)
  * Web adresi ve arşiv bağlantısı burada değil: onları Web ve Wayback yolları zaten karşılar.
  */
 export function sourceIntent(text, files = []) {
@@ -120,15 +137,21 @@ export function sourceIntent(text, files = []) {
   if (WAYBACK_RX.test(t)) return null;
   const mag = findMagnet(t);
   if (mag) return asked ? { kind: 'magnet', value: mag } : null;
+  /* "künye: …" ile başlayan satır açık bir istektir ("kaynak ekle" gerekmez) */
+  const kunye = KUNYE_RX.test(t) && bare.replace(KUNYE_RX, '').trim() !== '';
+  const line = bare.replace(KUNYE_RX, '').trim();
   const doi = extractDoi(t);
   if (doi && DOI_RX.test(doi)) {
     /* yalnız DOI (ya da doi.org adresi) yapıştırıldıysa da eklenir; cümle içinde geçen DOI ise "kaynak ekle" gerekir */
     const only = /^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/\S+$/i.test(bare);
-    if (asked || only) { const ref = parseReference(bare); return { kind: 'doi', value: cleanDoi(doi), ...(ref ? { ref } : {}) }; }
+    if (asked || only || kunye) { const ref = parseReference(line); return { kind: 'doi', value: cleanDoi(doi), ...(ref ? { ref } : {}) }; }
     return null;
   }
-  if (asked) { const ref = parseReference(/^künye\s*[:：]\s*/i.test(bare) ? bare.replace(/^künye\s*[:：]\s*/i, '') : bare); if (ref) return { kind: 'cite', value: bare, ref }; }
-  if (/^künye\s*[:：]\s*\S/i.test(t)) { const ref = parseReference(t.replace(/^künye\s*[:：]\s*/i, '')); return ref ? { kind: 'cite', value: t, ref } : null; }
+  const cc = citeCommand(t);
+  if (cc) return { kind: cc === 'form' ? 'citeForm' : 'citeHelp' };
+  if (asked || kunye) { const ref = parseReference(line); if (ref) return { kind: 'cite', value: bare, ref }; }
+  /* okunamayan künye satırı tahminle doldurulmaz: form, yazılan satır başlık alanında açılır */
+  if (kunye) return { kind: 'citeForm', title: line.slice(0, 300) };
   return null;
 }
 

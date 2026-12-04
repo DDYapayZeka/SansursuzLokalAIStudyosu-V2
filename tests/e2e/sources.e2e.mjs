@@ -87,7 +87,8 @@ test('Kaynak ekle: başarılı kayıt, API/veri hataları, düzenle, ara, sil, k
 
   await t.test('DOI: Crossref başarılı → alanlar dolar, künyeli kaynak eklenir', async () => {
     doiMode = 'ok';
-    await page.evaluate(() => document.getElementById('addDoi').click());
+    assert.equal(await page.locator('#addDoi').count(), 0, 'Kaynaklar panelinde ayrı DOI / künye düğmesi yok (sohbette “künyeyi elle gir”)');
+    await page.evaluate(() => window.defterApp.srcEdit.create());
     await page.waitForSelector('#srcEditDlg[open]');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'se-doi', 'odak DOI alanında');
     await page.fill('#se-doi', 'https://doi.org/10.1038/s41586-020-2649-2');

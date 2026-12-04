@@ -4,7 +4,8 @@
    - Pencereden / dosyayla eklenen her kaynak sohbete tek satır düşer (art arda eklenenler tek mesajda)
    - Sohbetten: "DOI kaynak ekle", "magnet… kaynaklara ekle", magnet bilgisinin altındaki "Kaynaklara ekle", .torrent + "kaynaklara ekle"
    - "Kaynakları torrent olarak paylaş": .torrent + klasör ZIP sohbete düşer; .torrent içindekiler kaynaklarla aynı
-   - DOI servisi yoksa: künye satırı yazıldıysa satırdan eklenir (not düşülür), yalın DOI'de anlaşılır hata */
+   - DOI servisi yoksa: künye satırı yazıldıysa satırdan eklenir (not düşülür), yalın DOI'de anlaşılır hata
+   - "künye" → onaysız yardım, "künyeyi elle gir" → form (kaydı sohbete yazılır), okunamayan "künye: …" → dolu form; panelde DOI düğmesi yok */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
@@ -219,6 +220,30 @@ test('Kaynak ekle akıllı kutu + sohbet eş zamanlama + kaynakları torrent ola
     assert.doesNotMatch(await status(), /eklendi/);
     assert.equal((await sources()).length, n, 'uydurma kaynak oluşmaz');
     doiDown = false;
+  });
+
+  await t.test('sohbet: “künye” → onaysız yardım; “künyeyi elle gir” formu açar, kaydı sohbete yazılır; okunamayan “künye:” satırı formla açılır', async () => {
+    assert.equal(await page.locator('#addDoi').count(), 0, 'Kaynaklar panelinde ayrı DOI / künye düğmesi yok');
+    await send('künye');
+    await waitChat(/DOI ve künyeyle kaynak ekleme sohbetten yapılır/);
+    assert.equal(await page.locator('.ccAsk').count(), 0, 'yardım için onay sorulmaz');
+    assert.match(await chatText(), /künyeyi elle gir/);
+    await send('künyeyi elle gir');
+    await page.waitForSelector('#srcEditDlg[open]');
+    await waitChat(/Künye formu açıldı\. DOI yazıp/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'se-doi', 'odak DOI alanında');
+    await page.fill('#se-title', 'Elle girilen kaynak'); await page.fill('#se-authors', 'Ak, Z.'); await page.fill('#se-year', '2021');
+    await page.click('#seSave'); await page.waitForSelector('#srcEditDlg', { state: 'hidden' });
+    await waitChat(/Kaynak eklendi: Elle girilen kaynak/);
+    assert.ok((await sources()).some((x) => x.title === 'Elle girilen kaynak' && x.cite?.year === '2021'), 'künyeli kaynak kaydedildi');
+    const n = (await sources()).length;
+    await send('künye: Kuyucaklı Yusuf');
+    await page.waitForSelector('#srcEditDlg[open]');
+    assert.equal(await page.inputValue('#se-title'), 'Kuyucaklı Yusuf', 'yazılan satır başlık alanında');
+    await waitChat(/“Kuyucaklı Yusuf” satırını künye olarak okuyamadım/);
+    assert.equal((await sources()).length, n, 'form kaydedilmeden kaynak oluşmaz (tahmin yok)');
+    if (process.env.SHOT_DIR) { await closeDlg(); await page.screenshot({ path: `${process.env.SHOT_DIR}/doi-chat-${phone ? 'phone' : 'pc'}.png` }).catch(() => {}); }
+    await closeDlg();
   });
 
   await t.test('düzen: pencere taşmaz; çipler ve kutu görünür', async () => {
