@@ -123,15 +123,18 @@ async function apiFetch(path, body, form, signal) {
 const srvOk = async () => !!(await server()).ok;
 /* İşi kim yapsın (sohbetteki onay kartında seçilir, CFG.route[iş] olarak kalır): 'local' = ajan (yerel sunucu ya da
    yerel adresli API: Ollama / LM Studio), 'ai' = yapay zekâ (çevrimiçi API). Seçilen taraf hazır değilse öteki
-   kullanılır ve ilerleme satırında söylenir. Dönen: 'server' | 'api' | '' (hiçbiri yok). */
+   kullanılır ve ilerleme satırında söylenir. Görselde ajanın üçüncü yolu tarayıcının kendisidir (WebGPU, docs/webimage.js).
+   Dönen: 'server' | 'api' | 'browser' | '' (hiçbiri yok). */
+export const browserImageOk = async () => typeof navigator !== 'undefined' && !!navigator.gpu && (await import('./webimage.js')).webImageReady();
 export async function route(kind) {
   const srv = await srvOk(); const api = !!apiCaps()[kind]; const apiLocal = api && isLocalBase(apiC().base);
+  const gpu = kind === 'image' && !srv && (await browserImageOk());
   const want = A()?.CFG?.route?.[kind] || '';
   if (want === 'ai' && api && !apiLocal) return 'api';
-  if (want === 'local') { if (srv) return 'server'; if (apiLocal) return 'api'; }
-  return srv ? 'server' : api ? 'api' : '';
+  if (want === 'local') { if (srv) return 'server'; if (apiLocal) return 'api'; if (gpu) return 'browser'; }
+  return srv ? 'server' : api ? 'api' : gpu ? 'browser' : '';
 }
-const sideNote = (kind, got) => { const want = A()?.CFG?.route?.[kind]; if (!want || !got) return ''; const isAi = got === 'api' && !isLocalBase(apiC().base); return (want === 'ai') === isAi ? '' : (want === 'ai' ? ' (yapay zekâ bağlı değil; ajan yapıyor)' : ' (ajan bağlı değil; yapay zekâ yapıyor)'); };
+const sideNote = (kind, got) => { const want = A()?.CFG?.route?.[kind]; if (!want || !got) return ''; const isAi = got === 'api' && !isLocalBase(apiC().base); /* 'server' ve 'browser' ajandır */ return (want === 'ai') === isAi ? '' : (want === 'ai' ? ' (yapay zekâ bağlı değil; ajan yapıyor)' : ' (ajan bağlı değil; yapay zekâ yapıyor)'); };
 const apiWho = () => (isLocalBase(apiC().base) ? 'Ajan (yerel API)' : 'Yapay zekâ');
 async function apiSpeech(text, voice, signal) {
   const a = apiC(); const r = await apiFetch('/audio/speech', { model: a.m.tts, input: text, voice: voice || a.m.voice || 'alloy', response_format: 'mp3' }, null, signal);
@@ -153,11 +156,22 @@ async function firstModel(url, what, ok = (m) => m.installed !== false, signal) 
 
 export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 0, cfg = 0, seed = -1 }, set = () => {}, signal) {
   const via = await route('image');
-  if (via !== 'server') {
-    if (!via) await need('Görsel stüdyosu', true);
+  if (via === 'browser') {
+    /* sunucu yok (ya da ajan seçildi ve yalnız tarayıcı var): WebGPU'lu tarayıcıda cihazın kendisinde üret (Janus-Pro 1B; ilk seferde model iner) */
+    const wi = await import('./webimage.js');
+    if (!wi.webImageAccepted()) {
+      const go = typeof confirm === 'function' && confirm('Görsel bu cihazda, tarayıcının içinde üretilecek: yerel sunucu, Ollama ya da API anahtarı gerekmez.\n\nİlk seferde Janus-Pro 1B görsel modeli (1 GB’tan büyük) bir kez indirilip tarayıcıda saklanacak; Wi-Fi önerilir. Görsel 384×384 olur.\n\nİndirip başlatılsın mı?');
+      if (!go) throw Object.assign(new Error('Tarayıcıda görsel üretimi başlatılmadı: model indirmesi onaylanmadı.'), { off: true });
+      wi.acceptWebImage();
+    }
+    set('Ajan (tarayıcıda, WebGPU) görsel üretiyor…' + sideNote('image', via));
+    return { img: await wi.webImage(prompt, set, signal), text: prompt, via: 'browser' };
+  }
+  if (via === 'api') {
     set(`${apiWho()} görsel üretiyor…${sideNote('image', via)}`);
     return { img: await apiImage(prompt, signal), text: prompt };
   }
+  if (!via) await need(`Görsel stüdyosu (${typeof navigator !== 'undefined' && navigator.gpu ? 'bu tarayıcıda WebGPU var ama ekran kartına ulaşılamadı' : 'bu tarayıcıda WebGPU yok'}; bu yüzden tarayıcı içinde de üretilemiyor)`, true);
   await need('Görsel stüdyosu');
   set('Ajan (yerel sunucu) görsel modelini hazırlıyor…' + sideNote('image', via), 2);
   let over = false;
@@ -520,7 +534,7 @@ export function openHub(id) {
   /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }
-window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, route, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
+window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, route, browserImage: browserImageOk, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
 
 /* Stüdyolar düğme olarak görünmez: sohbete ne yazılırsa ilgili ajan/üretici çalışır ve sonucu sohbete gönderir.
    Bir stüdyonun ayar paneli gerekirse "ses stüdyosunu aç" gibi yazarak açılır. */

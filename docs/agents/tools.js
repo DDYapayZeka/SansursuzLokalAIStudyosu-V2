@@ -346,9 +346,11 @@ export function registerCoreTools(tools) {
     const server = await ctx.harnesses.pick('server', 'api');
 
     /* Sağlayıcı yoksa sahte görsel üretilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
-    if (!server && !hasApiImage) {
+    /* WebGPU'lu tarayıcı: sunucusuz, cihazda üretim (docs/webimage.js, hubGen.image içinden) */
+    const hasWebImage = Boolean(hubGen?.image) && !!(await hubGen?.browserImage?.());
+    if (!server && !hasApiImage && !hasWebImage) {
       if (/poster/i.test(request)) return tools.run('image.poster', { ...input, prompt: imageSubject(request) || prompt }, ctx);
-      throw Object.assign(new Error('Görsel üretilemedi: bu cihazda çalışan bir görsel modeli yok, bu yüzden sahte görsel gönderilmedi. Ajanla üretmek için Class’ı PC’de yerel sunucuyla (windows.bat / linux.sh / mac.sh) aç ve Stüdyo › Modeller’den SD-Turbo indir; telefon o PC’ye bağlanınca da çalışır. Yapay zekâ ile istersen: sohbete “sağlayıcı seç” yaz, Gemini anahtarını gir.'), { off: true });
+      throw Object.assign(new Error('Görsel üretilemedi: bu tarayıcıda WebGPU (ekran kartı erişimi) yok ve bağlı bir görsel modeli de yok, bu yüzden sahte görsel gönderilmedi. Seçenekler: güncel Chrome ya da Edge’de aç (görsel tarayıcının içinde üretilir, kurulum gerekmez); ya da Class’ı PC’de yerel sunucuyla aç; ya da sohbete “sağlayıcı seç” yazıp Gemini anahtarını gir.'), { off: true });
     }
 
     // Preferred path: defterHub.gen.image handles local auto-start/auto-swap AND OpenAI-compatible API
@@ -360,7 +362,7 @@ export function registerCoreTools(tools) {
         h: Number(input.height) || 512,
         steps: Number(input.steps) || 0,
         cfg: Number(input.cfg) || 0,
-      }, () => {}, ctx.signal);
+      }, (t, p) => ctx.onPhase?.(t, p), ctx.signal);
       const img = String(res?.img || '');
       if (!img) throw new Error('Görsel modeli görsel döndürmedi.');
       return { type: 'data', mime: 'image/png', filename: 'class-gorsel.png', content: img, dataUrl: img, prompt, size: Math.round(img.length * 0.75) };
