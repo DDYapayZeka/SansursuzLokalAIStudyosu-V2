@@ -1,6 +1,7 @@
 /* Bilimsel araştırma mesajı: arama adımları (her sorgu ve sonuç sayısı), yazar-yıl atıf rozetleri (doğrulandı işareti, +N),
    makale kartları (TAM METİN rozeti, DOI, PDF / Kaydet / Atıf / Bağlantı). Veri scholar.js'ten gelir. */
 import { authorYear, authorsShort, verified, citeAPA, citeBibTeX, citeRIS, MODES } from './scholar.js';
+import { fromPaper } from './citation.js';
 
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } k.flat().forEach((c) => c != null && e.append(c)); return e; };
 const S = (d, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -54,8 +55,14 @@ export function paperCard(p, i, deps, m) {
   const bSave = act(p.saved ? 'saved' : 'save', p.saved ? 'Kaydedildi' : 'Kaydet', async () => {
     if (p.saved) return;
     const text = `${citeAPA(p)}\n\n${p.abstract ? `Özet: ${p.abstract}\n\n` : ''}Kaynak: ${p.url}${p.pdfUrl ? `\nPDF: ${p.pdfUrl}` : ''}\nVeri tabanı: ${p.dbs.join(', ')}`;
-    await deps.addSource(`${authorYear(p)} · ${p.title}`.slice(0, 160), text, 'Makale');
-    p.saved = true; bSave.innerHTML = `${SI.saved}<span>Kaydedildi</span>`; bSave.setAttribute('aria-label', 'Kaydedildi'); deps.persist?.();
+    /* künye veri tabanı kaydından (OpenAlex / Europe PMC) gelir; uydurulmaz. Kayıt başarısızsa düğme eski haline döner. */
+    bSave.disabled = true;
+    try {
+      const s = await deps.addSource(p.title.slice(0, 300), text, 'Makale', '', { cite: fromPaper(p) || undefined, abstract: p.abstract || undefined });
+      if (!s) { bSave.disabled = false; return; }
+      p.saved = true; bSave.innerHTML = `${SI.saved}<span>Kaydedildi</span>`; bSave.setAttribute('aria-label', 'Kaydedildi'); deps.persist?.();
+      deps.notify?.(`“${p.title.slice(0, 80)}” künyesiyle kaynaklara eklendi.`, { kind: 'ok' });
+    } catch (e) { bSave.disabled = false; deps.notify?.(`Kaydedilemedi: ${e?.message || e}`, { kind: 'err' }); }
   });
   const bCite = act('cite', 'Atıf', (e) => citeMenu(e.currentTarget, p, deps));
   const bLink = act('link', 'Bağlantı', () => window.open(p.url, '_blank', 'noopener'), p.url ? {} : { disabled: true });

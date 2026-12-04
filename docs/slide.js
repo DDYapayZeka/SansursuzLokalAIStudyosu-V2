@@ -138,7 +138,8 @@ function hubSheet() {
     if (!sheet.classList.contains('on')) { sheet.classList.add('on'); back.classList.add('on'); document.addEventListener('keydown', key, true); setTimeout(() => (src || list ? pe.querySelector('button:not([disabled])') : tabs.querySelector('.on'))?.focus({ preventScroll: true }), 60); }
   }
   function hide() { sheet.classList.remove('on'); back.classList.remove('on'); document.removeEventListener('keydown', key, true); giveBack(); H.cur = ''; delete document.body.dataset.hs; }
-  const key = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.stopPropagation(); back1(); } };
+  /* Esc: önce dolu bir arama/yazı alanı kendini temizlesin (ör. kaynak arama); boşsa ya da alan dışındaysa sayfa geri gider */
+  const key = (e) => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; const t = e.target; if (t?.matches?.('input[type=search],input[type=text],textarea') && t.value) return; e.stopPropagation(); back1(); };
   /* geri: bir stüdyodaysa önce Stüdyo listesine, oradaysa kapat */
   let lastBack = 0; /* aynı Esc hem bu dinleyiciye hem nav.js'e ulaşır: tek adım say */
   const back1 = () => { const t = performance.now(); if (t - lastBack < 120) return; lastBack = t; if (H.home && H.cur !== 'tools') show('tools'); else hide(); };

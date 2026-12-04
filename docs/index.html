@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=111">
+<link rel="stylesheet" href="style.css?v=113">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -91,6 +91,11 @@
     <div class="srcMore">
       <button class="srcAct" id="addText" type="button" title="Metin yapıştır"><i data-ic="paste"></i><span>Metin yapıştır</span></button>
       <button class="srcAct" id="addWeb" type="button" title="Web’den ya da adresten ekle" aria-label="Web’den ya da adresten ekle"><i data-ic="globe"></i><span>Web’den ekle</span></button>
+      <button class="srcAct" id="addDoi" type="button" title="DOI ya da künye ile makale ekle" aria-label="DOI ya da künye ile ekle"><i data-ic="quote"></i><span>DOI / künye</span></button>
+    </div>
+    <div class="srcTools" id="srcTools" hidden>
+      <label class="srcFind"><i data-ic="search"></i><input type="search" id="srcQ" placeholder="Kaynaklarda ara" title="Ad, yazar, yıl, dergi ya da DOI ile ara" aria-label="Kaynaklarda ara (ad, yazar, yıl, dergi, DOI)" autocomplete="off" enterkeyhint="search"></label>
+      <button class="srcBib" id="srcBib" type="button" title="Kaynakça oluştur (APA, MLA, Chicago, Harvard, IEEE, BibTeX, RIS)"><i data-ic="book"></i><span>Kaynakça</span></button>
     </div>
     <label class="selall" hidden><span>Tümünü seç</span><input type="checkbox" id="selAll" class="chk" checked></label>
     <ul class="list" id="srcList" aria-label="Kaynaklar"></ul>
@@ -185,17 +190,21 @@
 </dialog>
 
 
-<!-- Kaynak ekle (yeni not defterinde açılır) -->
-<dialog id="srcDlg">
-  <form method="dialog" class="dlg">
-    <h3>Kaynak ekle</h3>
-    <p class="muted">Not defterin bu kaynaklara dayanarak cevap verir.</p>
-    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Dosyaları bırak ya da seç">
-      <div class="dropIco" data-ic="up"></div><b>Dosyaları buraya bırak</b><span class="muted">ya da seçmek için dokun</span>
+<!-- Kaynak ekle (yeni not defterinde açılır). Kaynaklar tarayıcının kalıcı deposunda (IndexedDB) yalnız bu cihazda saklanır. -->
+<dialog id="srcDlg" aria-labelledby="srcDlgT">
+  <form method="dialog" class="dlg addDlg">
+    <div class="adHead"><h3 id="srcDlgT">Kaynak ekle</h3><button class="ib adX" value="close" title="Kapat (Esc)" aria-label="Kapat"><i data-ic="close"></i></button></div>
+    <p class="muted">Not defterin bu kaynaklara dayanarak cevap verir. Kaynaklar yalnız bu cihazda, tarayıcının deposunda saklanır.</p>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="dropHint">
+      <div class="dropIco" data-ic="up"></div><b>Dosya seç ya da buraya bırak</b>
+      <small id="dropHint">PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, TXT, MD, HTML ve kod dosyaları; yerel sunucuyla ses ve video (yazıya dökülür).</small>
     </div>
-    <p class="hint small">PDF, Word (DOCX), PowerPoint (PPTX), Excel (XLSX), OpenDocument, EPUB, TXT, MD, HTML; yerel sunucuyla ses ve video (yazıya dökülür). Bir sayfayı adresiyle eklemek için “Web / adres”.</p>
-    <div class="row"><button class="btn" type="button" id="dlgFile">Dosya yükle</button><button class="btn" type="button" id="dlgText">Metin yapıştır</button><button class="btn" type="button" id="dlgWeb">Web / adres</button></div>
-    <div class="row end"><button class="btn primary" value="close">Tamam</button></div>
+    <div class="adOpts" role="group" aria-label="Diğer ekleme yolları">
+      <button class="adOpt" type="button" id="dlgText"><span class="adIc" data-ic="paste"></span><span class="adTx"><b>Metin yapıştır</b><small>Not, alıntı ya da makale metni</small></span></button>
+      <button class="adOpt" type="button" id="dlgWeb"><span class="adIc" data-ic="globe"></span><span class="adTx"><b>Web adresi</b><small>Sayfayı adresiyle ekle</small></span></button>
+      <button class="adOpt" type="button" id="dlgDoi"><span class="adIc" data-ic="quote"></span><span class="adTx"><b>DOI / künye</b><small>Makale bilgilerini getir ya da elle gir</small></span></button>
+    </div>
+    <ul class="adJobs" id="srcJobs" aria-label="Eklenen dosyalar" hidden></ul>
   </form>
 </dialog>
 
@@ -233,8 +242,9 @@
 <dialog id="textDlg">
   <form method="dialog" class="dlg">
     <h3 id="textHead">Metin yapıştır</h3>
-    <label>Başlık <input id="textTitle" placeholder="Başlık"></label>
-    <label>Metin <textarea id="textBody" rows="10"></textarea></label>
+    <label>Başlık <input id="textTitle" placeholder="Başlık (boş bırakılırsa “Yapıştırılan metin”)" maxlength="500" autocomplete="off"></label>
+    <label>Metin <textarea id="textBody" rows="10" required aria-required="true" aria-describedby="textErr"></textarea></label>
+    <p class="seFormErr" id="textErr" role="alert" hidden></p>
     <div class="row end"><button class="btn" value="cancel">Vazgeç</button><button class="btn primary" type="button" id="textSave">Ekle</button></div>
   </form>
 </dialog>
@@ -250,12 +260,13 @@
   <form method="dialog" class="dlg">
     <h3 id="citeTitle"></h3>
     <p class="citeMeta" id="citeMeta" hidden></p>
+    <p class="citeRef" id="citeRef" hidden></p>
     <pre class="cite" id="citeBody"></pre>
-    <div class="row end"><button class="btn primary" value="close">Kapat</button></div>
+    <div class="row end"><button class="btn" type="button" id="citeEdit" hidden>Bilgileri düzenle</button><button class="btn primary" value="close">Kapat</button></div>
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=107"></script>
+<script type="module" src="app.js?v=108"></script>
 <script type="module" src="agents/index.js?v=91"></script>
 <script type="module" src="devtask-ui.js?v=3"></script>
 <script type="module" src="models-ui.js?v=9"></script>
@@ -271,7 +282,7 @@
 <script type="module" src="contact.js?v=73"></script>
 <script type="module" src="hub.js?v=94"></script>
 <script type="module" src="dock.js?v=74"></script>
-<script type="module" src="slide.js?v=89"></script>
+<script type="module" src="slide.js?v=90"></script>
 <script type="module" src="storage.js?v=73"></script>
 <script type="module" src="settings.js?v=77"></script>
 <script type="module" src="reveal.js?v=74"></script>

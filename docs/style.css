@@ -2140,7 +2140,7 @@ dialog.pdfDlg .pdfBody{display:flex;flex-direction:column;gap:8px;min-height:0;f
    .dlg içindeki (telefonda alttan açılan sayfa) girdi dolgusu onay kutusunun tikini kaydırıyordu: onay kutusunda dolgu yok. */
 input.chk{padding:0}
 input.chk:indeterminate{background:var(--ac);border-color:var(--ac)}input.chk:indeterminate::after{content:"";width:10px;height:2.4px;border-radius:2px;background:var(--acfg)}
-#panelSources .srcMore{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+#panelSources .srcMore{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#panelSources .srcMore>.srcAct{flex:1 1 auto;white-space:nowrap} /* yazı kısalmaz; sığmayan düğme alt satıra geçer */
 #panelSources .srcAct{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--tx);font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
 #panelSources .srcAct span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #panelSources .srcAct i{display:contents}#panelSources .srcAct svg{width:16px;height:16px;flex:none;color:var(--mu);transition:color .15s}
@@ -2215,3 +2215,89 @@ input.chk:indeterminate{background:var(--ac);border-color:var(--ac)}input.chk:in
  :root:not([data-theme]) .top .nbTitle{color:#1f1f1f}
  :root:not([data-theme]) .top .nbTitle:hover,:root:not([data-theme]) .top .nbTitle:focus{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.08)}
 }
+
+/* v112: bilimsel "Kaynak ekle": ekleme penceresi, arama + kaynakça araç satırı, okunan dosya satırları, künye ve kaynakça pencereleri, bildirimler */
+.addDlg{gap:12px}
+.adHead{display:flex;align-items:center;justify-content:space-between;gap:10px}.adHead h3{font-size:18px}
+.adX{display:grid;place-items:center;flex:none;width:36px;height:36px;margin:-6px -6px -6px 0;padding:0;border:0;border-radius:10px;background:transparent;color:var(--mu);cursor:pointer}
+.adX i{display:contents}.adX svg{width:20px;height:20px}.adX:hover{background:var(--btn);color:var(--tx)}
+.addDlg .drop{padding:24px 16px 20px;border-color:color-mix(in srgb,var(--mu) 38%,transparent)}
+.addDlg .drop b{font-size:15px;font-weight:600;color:var(--tx)}
+.addDlg .drop small{max-width:46ch;color:var(--mu);font-size:12px;line-height:1.5}
+.drop:focus-visible,.adOpt:focus-visible,#panelSources .srcBib:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.adOpts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.adOpt{display:flex;align-items:center;gap:10px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--p2);color:var(--tx);font:inherit;text-align:start;cursor:pointer;transition:border-color .15s,background .15s}
+.adOpt:hover{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 8%,var(--p2))}
+.adIc{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}.adIc svg{width:18px;height:18px}
+.adTx{display:flex;flex-direction:column;gap:2px;min-width:0}.adTx b{font-size:13.5px;font-weight:600}.adTx small{font-size:11.5px;line-height:1.35;color:var(--mu)}
+@media (max-width:600px){.adOpts{grid-template-columns:minmax(0,1fr)}.adOpt{padding:10px 12px}}
+.adJobs{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}.adJobs[hidden]{display:none}
+.adJob{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 10px;border-radius:10px;background:var(--p2);font-size:13px}
+.adJob .adSt{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;font-size:11px;font-weight:800;color:#fff}
+.adJob.ok .adSt{background:var(--ok)}.adJob.err .adSt{background:var(--er)}
+.spT{display:flex;flex-direction:column;gap:1px;min-width:0}
+.spT b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spT small{color:var(--mu);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adJob.err .spT small{color:var(--er);white-space:normal}
+#panelSources .srcTools{display:flex;gap:8px;margin-top:10px}#panelSources .srcTools[hidden]{display:none}
+#panelSources .srcFind{display:flex;flex-direction:row;align-items:center;gap:8px;flex:1;min-width:0;height:38px;margin:0;padding:0 12px;border:1px solid var(--line);border-radius:999px;color:var(--mu);cursor:text}
+#panelSources .srcFind:focus-within{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+#panelSources .srcFind i{display:contents}#panelSources .srcFind svg{width:16px;height:16px;flex:none}
+#panelSources .srcFind input{flex:1;min-width:0;height:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--tx);font:inherit;font-size:13px;outline:none}
+#panelSources .srcBib{display:inline-flex;align-items:center;gap:6px;flex:none;height:38px;margin:0;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--tx);font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:background .15s,color .15s}
+#panelSources .srcBib i{display:contents}#panelSources .srcBib svg{width:16px;height:16px;color:var(--mu)}#panelSources .srcBib:hover{background:var(--btn);color:var(--ac)}#panelSources .srcBib:hover svg{color:inherit}
+:root:not([data-theme="dark"]) #panelSources .srcFind,:root:not([data-theme="dark"]) #panelSources .srcBib{border-color:rgba(0,0,0,.1)}
+@media (max-width:360px){#panelSources .srcBib span{display:none}#panelSources .srcBib{width:38px;justify-content:center;padding:0}}
+#srcList li.srcPend{cursor:default;border-style:dashed;background:transparent;padding:10px 12px}
+#srcList li.srcNone{flex-direction:column;justify-content:center;gap:8px;padding:18px 10px;border-style:dashed;background:transparent;cursor:default;color:var(--mu);font-size:13px;text-align:center}
+#srcList li.srcNone button{min-height:32px;margin:0;padding:0 14px;border:0;border-radius:999px;background:var(--btn);color:var(--tx);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#srcList li.srcNone button:hover{background:var(--btnh);color:var(--ac)}
+.citeRef{margin:-4px 0 10px;padding:10px 12px 10px calc(12px + 1.4em);text-indent:-1.4em;border-radius:10px;background:var(--p2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}.citeRef[hidden]{display:none}
+/* künye penceresi */
+dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
+.seForm{gap:12px}.seIntro{margin:-4px 0 2px;font-size:13px;line-height:1.5}
+.dlg .seF{display:flex;flex-direction:column;gap:4px;min-width:0;margin:0}.seF[hidden]{display:none!important}
+.seL{color:var(--mu);font-size:12.5px;font-weight:500}.seL em{color:var(--er);font-style:normal}
+.seHelp{color:var(--mu);font-size:11.5px;line-height:1.4}
+.seErr{color:var(--er);font-size:12px;font-weight:500}.seErr[hidden]{display:none}
+.dlg [aria-invalid=true]{border-color:var(--er);box-shadow:0 0 0 1px var(--er)}
+.seRow{display:flex;gap:8px}.seRow input{flex:1;min-width:0}.seRow .btn{flex:none}
+.seSt{margin:0;color:var(--mu);font-size:12.5px;line-height:1.45}.seSt:empty{display:none}.seSt.ok{color:var(--ok)}.seSt.err{color:var(--er)}
+.seMore{border-top:1px solid var(--line);padding-top:6px}
+.seMore>summary{padding:6px 0 10px;color:var(--tx);font-size:13.5px;font-weight:600;cursor:pointer}
+.seGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}.seF.wide{grid-column:1/-1}
+.seText textarea{min-height:140px}
+.sePrev{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--p2)}
+.sePrev>b{color:var(--mu);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.sePrevT{margin:6px 0 4px;padding-left:1.4em;text-indent:-1.4em;font-size:13.5px;line-height:1.55;overflow-wrap:anywhere}
+.sePrevIn{color:var(--mu);font-size:12px}
+.seFormErr{margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--er) 12%,transparent);color:var(--er);font-size:13px;line-height:1.45}.seFormErr[hidden]{display:none}
+.seActs{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:12px 18px;background:var(--p);border-top:1px solid var(--line)}
+.btn:has(>.spin){display:inline-flex;align-items:center;gap:8px}.btn .spin{width:14px;height:14px;border-width:2px}
+/* kaynakça penceresi */
+.bibOpts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.bibOpts{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bibOpts>:last-child:nth-child(odd){grid-column:1/-1}.seGrid{gap:10px}}
+@media (max-width:360px){.bibOpts{grid-template-columns:minmax(0,1fr)}}
+.bibList{display:flex;flex-direction:column;gap:10px;max-height:min(48vh,520px);margin:0;padding:12px 14px;overflow:auto;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--p2)}
+.bibList:empty{display:none}
+.bibList li{padding-left:1.6em;text-indent:-1.6em;color:var(--tx);font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+.bibList.code li{padding:0;text-indent:0}
+.bibList pre{margin:0;white-space:pre-wrap;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.bibNote{display:block;margin-top:2px;text-indent:0;color:var(--mu);font-size:11.5px}
+.bibWarn{padding:10px 12px;border:1px solid color-mix(in srgb,#e8a33d 40%,transparent);border-radius:10px;background:color-mix(in srgb,#e8a33d 12%,transparent);color:var(--tx);font-size:13px;line-height:1.45}.bibWarn[hidden]{display:none}
+.bibWarn ul{display:flex;flex-direction:column;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+.bibWarn li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.bibWarn li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bibWarn .btn{flex:none}
+.bibEmpty{margin:0;padding:18px 12px;border:1px dashed var(--line);border-radius:12px;color:var(--mu);font-size:13px;line-height:1.5;text-align:center}.bibEmpty[hidden]{display:none}
+/* bildirimler (açık pencere varken pencerenin içine eklenir) */
+.snackHost{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;flex-direction:column;gap:8px;width:min(460px,calc(100vw - 24px));transform:translateX(-50%);pointer-events:none}
+@media (max-width:900px){body>.snackHost{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
+.snack{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 14px;border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:12px;background:var(--p3);box-shadow:0 10px 30px rgba(0,0,0,.28);color:var(--tx);font-size:13.5px;line-height:1.4;pointer-events:auto;animation:snIn .2s ease-out}
+.snack.ok{border-left-color:var(--ok)}.snack.err{border-left-color:var(--er)}.snack.out{opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
+.snackT{flex:1;min-width:0;overflow-wrap:anywhere}
+.snackA{flex:none;min-height:32px;margin:0;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.snackA:hover{background:color-mix(in srgb,var(--ac) 26%,transparent)}
+.snackX{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:8px;background:none;color:var(--mu);font-size:20px;line-height:1;cursor:pointer}.snackX:hover{background:var(--btn);color:var(--tx)}
+.snackA:focus-visible,.snackX:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@keyframes snIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.snack{animation:none}.snack.out{transition:none}.adOpt{transition:none}}
