@@ -1,6 +1,6 @@
 /* Kaynak bilgileri (künye) ve kaynakça pencereleri.
    - Düzenle: başlık, tür, yazarlar, yıl, dergi/kitap, cilt, sayı, sayfa, yayıncı, DOI, adres, erişim tarihi; "Metin" kaynağında metnin kendisi.
-   - Yeni (DOI / künye): DOI ile Crossref'ten (yoksa OpenAlex'ten) getir ya da elle gir. Kaynak metni künye + özettir; tam metin olmadığı yazılır.
+   - Yeni (sohbette “künyeyi elle gir”, okunamayan “künye: …” satırı ya da Kaynak ekle penceresindeki çip): DOI ile Crossref'ten (yoksa OpenAlex'ten) getir ya da elle gir. Kaynak metni künye + özettir; tam metin olmadığı yazılır.
    - Kaynakça: seçili / tüm kaynaklar ya da tek kaynak; APA 7, MLA 9, Chicago, Harvard, IEEE, BibTeX, RIS; kopyala (biçimli) ya da indir.
    Saf kısım: docs/citation.js. Kayıt app.js'te (IndexedDB): deps.updateSource / deps.addSource hata verirse pencere açık kalır, girilenler kaybolmaz. */
 import { TYPES, STYLES, normalizeCite, validateCite, authorsText, lookupDoi, citeHtml, citeSourceText, bibliography, inText, extractDoi } from './citation.js';

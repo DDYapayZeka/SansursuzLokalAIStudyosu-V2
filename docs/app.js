@@ -1280,7 +1280,6 @@ $('#textSave').onclick = async () => {
 /* Başlıkta Enter pencereyi kapatmasın (form method="dialog"), metne geçsin */
 $('#textTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#textBody').focus(); } });
 $('#selAll').onchange = (e) => setEnabled(srcQuery.trim() ? sources.filter((s) => srcMatch(s, srcQuery)) : sources, e.target.checked);
-$('#addDoi').onclick = () => srcEd.create();
 $('#srcBib').onclick = () => srcEd.openBib();
 $('#srcQ').addEventListener('input', (e) => setSrcQuery(e.target.value));
 $('#srcQ').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); setSrcQuery(''); } });
@@ -1605,6 +1604,17 @@ function toolChat(t) {
   const si = sourceIntent(t, pending.map((p) => p.file || p));
   if (si) {
     if (!nb) { toast('Kaynak eklemek için önce bir not defteri aç.'); return true; }
+    /* "doi" / "künye": onay istemeden yardım; "künyeyi elle gir" ya da okunamayan "künye: …" satırı: form (kaydedince sohbete yazılır) */
+    if (si.kind === 'citeHelp' || si.kind === 'citeForm') {
+      clearQ();
+      const form = si.kind === 'citeForm';
+      chatTask({ cmd: t, via: 'Kaynak', label: 'Kaynak', run: async () => {
+        if (!form) return { text: (await import('./srcadd-ui.js')).CITE_HELP };
+        srcEd.create(si.title ? { title: si.title } : {});
+        return { text: si.title ? `**Künye formu açıldı.** “${si.title.replace(/[*_`]/g, '')}” satırını künye olarak okuyamadım; yazar, yıl ve diğer alanları formda doldur. Kaydedince kaynak eklenir ve burada yazılır.` : '**Künye formu açıldı.** DOI yazıp “Bilgileri getir”e bas ya da alanları elle doldur. Kaydedince kaynak eklenir ve burada yazılır.' };
+      } }).catch(() => {});
+      return true;
+    }
     const take = si.kind === 'torrentFile' ? () => { const files = pending.map((p) => p.file || p); pending = []; renderPending(); return files; } : null;
     return hubChat(t, 'Kaynak', async (set, signal, files) => (await import('./srcadd-ui.js')).chatSource(si, t, set, signal, files || []), take);
   }
