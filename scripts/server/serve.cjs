@@ -922,6 +922,19 @@ function assertNoOtherActiveRuntime(targetType, targetModel, options = {}) {
   console.log(`  [auto-swap] Model otomatik değiştiriliyor: ${runtime.label} (${runtime.model}) -> ${targetType} (${targetName}). Önceki model serbest bırakılıyor.`);
 }
 
+/* Kullanıcının düzeltebileceği hatalar (eksik/yanlış alan: 400, önce yapılması gereken adım: 409) "sunucu hatası" (500) sayılmasın */
+/* Ağ hatalarını (internet yok, site kapalı, zaman aşımı) okunur Türkçe cümleye çevirir; teknik kod parantezde kalır. */
+function netErrorMessage(err) {
+  const code = err?.code || err?.cause?.code || "";
+  const raw = String(err?.message || err || "");
+  const host = (raw.match(/(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\s+([^\s:]+)/) || [])[1] || "";
+  if (/ENOTFOUND|EAI_AGAIN/.test(code + raw)) return `İnternete ulaşılamadı${host ? ` (${host} bulunamadı)` : ""}. Bağlantını kontrol edip yeniden dene.`;
+  if (/ECONNREFUSED/.test(code + raw)) return `Site bağlantıyı reddetti${host ? ` (${host})` : ""}. Biraz sonra yeniden dene.`;
+  if (/ETIMEDOUT|timed? ?out|zaman aşımı|AbortError/i.test(code + raw)) return "Site zamanında yanıt vermedi. Biraz sonra yeniden dene.";
+  if (/ECONNRESET|socket hang up/i.test(code + raw)) return "Bağlantı yarıda koptu. Yeniden dene.";
+  return raw;
+}
+const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 function jsonErrorStatus(err) {
   return Number(err?.statusCode) || (err?.code === "MODEL_ALREADY_ACTIVE" || err?.code === "GENERATION_IN_PROGRESS" ? 409 : 500);
 }
@@ -2872,7 +2885,7 @@ function resolveSpeechModel(value) {
   const raw = String(value || "").trim();
   const model = getSpeechModels().find((item) => item.id === raw || item.filename === raw) ||
     getSpeechModels().find((item) => item.installed);
-  if (!model) throw new Error("Download or import a Whisper, Duyu or Seda model first.");
+  if (!model) throw httpError("Download or import a Whisper, Duyu or Seda model first.", 409);
   const pyEngine = PYTHON_SPEECH_ENGINES[model.engine];
   const modelPath = pyEngine
     ? path.join(SPEECH_MODELS, pyEngine.folder)
@@ -2919,9 +2932,9 @@ function findOmniVoiceWeights() {
 }
 
 function installTtsCatalogModel(modelIdOrFilename) {
-  const raw = String(modelIdOrFilename || "").trim();
+  const raw = typeof modelIdOrFilename === "string" ? modelIdOrFilename.trim() : "";
   const catalogModel = TTS_MODEL_CATALOG.find((model) => model.id === raw || model.filename === raw);
-  if (!catalogModel) throw new Error(`Bilinmeyen TTS modeli: ${raw || "(boş)"}`);
+  if (!catalogModel) throw httpError(`Bilinmeyen TTS modeli: ${raw || "(boş)"}`);
   if (catalogModel.supported === false) {
     throw new Error(`${catalogModel.name} bu sürümde entegre değil.`);
   }
@@ -3194,7 +3207,7 @@ function synthesizeTts(text, options = {}) {
   return new Promise((resolve, reject) => {
     const cleanedText = String(text || "").trim();
     if (!cleanedText) {
-      reject(new Error("Enter text to synthesize."));
+      reject(httpError("Enter text to synthesize."));
       return;
     }
     if (cleanedText.length > 5000) {
@@ -5516,7 +5529,7 @@ async function startOpenVinoWorker(settings = {}) {
 }
 
 async function generateWithOpenVino(body) {
-  if (!openvinoReady || !openvinoPort) throw new Error("OpenVINO NPU worker is not ready. Load an OpenVINO NPU model first.");
+  if (!openvinoReady || !openvinoPort) throw httpError("OpenVINO NPU worker is not ready. Load an OpenVINO NPU model first.", 409);
   const steps = Math.max(1, Math.min(8, Number(body.steps) || 4));
   generationState = { active: true, step: 0, steps, speed: "", decoding: false };
   try {
@@ -5766,7 +5779,7 @@ async function startLlm(settings = {}) {
   const filename = path.basename(rawModel);
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
-    throw new Error("Select a downloaded GGUF text model first.");
+    throw httpError("Select a downloaded GGUF text model first.");
   }
   if (!filename.toLowerCase().endsWith(".gguf")) {
     throw new Error("Text generation requires a .gguf model.");
@@ -5831,7 +5844,7 @@ async function startLlmWithBackend(settings = {}, backend) {
   const filename = path.basename(String(settings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
-    throw new Error("Select a downloaded GGUF text model first.");
+    throw httpError("Select a downloaded GGUF text model first.");
   }
   if (!filename.toLowerCase().endsWith(".gguf")) {
     throw new Error("Text generation requires a .gguf model.");
@@ -7852,18 +7865,21 @@ function getModelInfo(filename) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    let bytes = 0;
+    let bytes = 0, tooLarge = false;
     req.on("data", chunk => {
+      if (tooLarge) return;
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       bytes += buf.length;
       if (bytes > MAX_JSON_BODY_BYTES) {
-        reject(new Error(`Request body is too large. Limit is ${Math.round(MAX_JSON_BODY_BYTES / (1024 * 1024))} MB.`));
-        req.destroy();
+        /* bağlantı yanıt gittikten sonra kapatılır (readJsonBody); hemen koparınca istemci 413 yerine "bağlantı koptu" görüyordu */
+        tooLarge = true; chunks.length = 0;
+        reject(Object.assign(new Error(`Request body is too large. Limit is ${Math.round(MAX_JSON_BODY_BYTES / (1024 * 1024))} MB.`), { tooLarge: true }));
         return;
       }
       chunks.push(buf);
     });
     req.on("end", () => {
+      if (tooLarge) return;
       try {
         const text = Buffer.concat(chunks).toString("utf8");
         resolve(JSON.parse(text || "{}"));
@@ -7875,13 +7891,22 @@ function readBody(req) {
   });
 }
 
+/* Uçlar "if (!body) return;" ile çıkar: null dönüyorsa yanıt burada GÖNDERİLMİŞ olmalı. Gövde düz bir JSON nesnesi
+   değilse (null, dizi, sayı, metin) 400 döner; eskiden null gövde uçtan yanıtsız çıkıp isteği sonsuza dek asılı bırakıyordu. */
 async function readJsonBody(req, res) {
+  let body;
   try {
-    return await readBody(req);
+    body = await readBody(req);
   } catch (err) {
-    json(res, err.message.includes("too large") ? 413 : 400, { ok: false, error: err.message });
+    if (err.tooLarge) { res.setHeader("Connection", "close"); res.on("finish", () => req.destroy()); }
+    json(res, err.tooLarge ? 413 : 400, { ok: false, error: err.message });
     return null;
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    json(res, 400, { ok: false, error: "İstek gövdesi bir JSON nesnesi olmalı ({ ... })." });
+    return null;
+  }
+  return body;
 }
 
 function safeOutputName(value) {
@@ -7934,7 +7959,7 @@ function sanitizeChatConversationForStorage(conversation = {}) {
 
 function getChatConversationPath(id) {
   const safeId = safeOutputName(id);
-  if (!safeId) throw new Error("A chat id is required.");
+  if (!safeId) throw httpError("A chat id is required.");
   const filePath = path.join(CHAT_HISTORY, `${safeId}.json`);
   if (!pathInside(filePath, CHAT_HISTORY)) {
     throw new Error("Invalid chat id.");
@@ -7989,7 +8014,7 @@ function deleteChatConversation(id) {
 function saveGeneratedOutput(imageDataUrl, metadata = {}) {
   const match = String(imageDataUrl || "").match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
   if (!match) {
-    throw new Error("Expected a real base64 PNG, JPEG, or WebP image data URL");
+    throw httpError("Expected a real base64 PNG, JPEG, or WebP image data URL");
   }
 
   const mime = match[1];
@@ -8410,7 +8435,7 @@ function saveProvidersConfig(cfg) {
 }
 
 // -- HTTP Server ---------------------------------------------------------------
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -9398,9 +9423,10 @@ const server = http.createServer(async (req, res) => {
   if (req.url === "/api/audio/delete" && req.method === "POST") {
     try {
       const body = await readJsonBody(req, res);
-      const filename = body?.filename;
-      const type = body?.type;
-      if (!filename) return json(res, 400, { ok: false, error: "Dosya adı gereklidir." });
+      if (!body) return;
+      const filename = body.filename;
+      const type = body.type;
+      if (!filename || typeof filename !== "string") return json(res, 400, { ok: false, error: "Dosya adı gereklidir." });
 
       const targetDir = type === "tts" ? TTS_OUTPUTS : AUDIO_OUTPUTS;
       const cleanName = path.basename(filename);
@@ -10637,7 +10663,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       return json(res, 200, { ok: true, deleted });
     } catch (err) {
       console.error("  [api] Sohbet kaydi silinemedi:", err);
-      return json(res, 500, { ok: false, error: err.message || String(err) });
+      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
     }
   }
 
@@ -10698,7 +10724,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       const result = await runExclusiveLlmOperation(() => benchmarkLlmModel(body));
       return json(res, 200, result);
     } catch (err) {
-      return json(res, 500, { ok: false, error: err.message || String(err) });
+      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
     }
   }
 
@@ -10923,7 +10949,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       }
       return json(res, 200, { ok: true, message: "TTS model manifest installed", filename: model.filename, model });
     } catch (err) {
-      return json(res, 500, { ok: false, error: err.message || String(err) });
+      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
     }
   }
 
@@ -11503,7 +11529,7 @@ async function benchmarkLlmModel(settings = {}) {
   const filename = path.basename(String(settings.model || llmSettings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
-    throw new Error("Select a downloaded GGUF text model before benchmarking.");
+    throw httpError("Select a downloaded GGUF text model before benchmarking.", 409);
   }
 
   const previous = {
@@ -11644,16 +11670,20 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/web-search" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
+    const query = body.query ?? body.q ?? "";
+    if (typeof query !== "string" || !query.trim()) return json(res, 400, { ok: false, error: "Aranacak bir metin yazın (query)." });
+    if (query.length > 500) return json(res, 400, { ok: false, error: "Arama metni en çok 500 karakter olabilir." });
+    const clampInt = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
     try {
-      const result = await comprehensiveWebSearch(body.query || body.q || "", {
-        timeFilter: body.timeFilter || body.time_filter || "any",
-        resultLimit: body.resultLimit || body.limit || 5,
-        fetchLimit: body.fetchLimit || 3,
+      const result = await comprehensiveWebSearch(query.trim(), {
+        timeFilter: typeof (body.timeFilter || body.time_filter) === "string" ? (body.timeFilter || body.time_filter) : "any",
+        resultLimit: clampInt(body.resultLimit ?? body.limit, 1, 20, 5),
+        fetchLimit: clampInt(body.fetchLimit, 0, 10, 3),
         cacheDir: WEB_SEARCH_CACHE,
       });
       return json(res, 200, { ok: true, ...result });
     } catch (err) {
-      return json(res, 500, { ok: false, error: err.message || String(err) });
+      return json(res, 502, { ok: false, error: netErrorMessage(err), code: err.code || "" });
     }
   }
 
@@ -11914,7 +11944,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       const page = await fetchPageContent(target, { timeoutMs: 15000, maxBytes: 2 * 1024 * 1024 });
       return json(res, 200, { ok: true, url: target, title: page.title || target, text: String(page.text || "").slice(0, 400000) });
     } catch (err) {
-      return json(res, 502, { ok: false, error: err.message || String(err) });
+      return json(res, err.statusCode || 502, { ok: false, error: netErrorMessage(err), code: err.code || "" });
     }
   }
 
@@ -12008,6 +12038,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     console.log("  [api] Restart backend request:", body);
+    if (body.model != null && typeof body.model !== "string") return json(res, 400, { ok: false, error: "Geçersiz görsel model adı." });
     const newSettings = {};
     if (body.model) {
       if (body.backend_type === "openvino-npu") {
@@ -12377,7 +12408,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     try {
       return json(res, 200, await generateWithOpenVino(body));
     } catch (err) {
-      return json(res, 500, { ok: false, error: err.message || String(err) });
+      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
     }
   }
 
@@ -12637,7 +12668,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 200, { ok: true, output: { ...saved, url: `/api/output-file?filename=${encodeURIComponent(saved.image)}` } });
     } catch (err) {
       console.error("  [api] Failed to save output:", err);
-      return json(res, 500, { ok: false, error: err.message });
+      return json(res, jsonErrorStatus(err), { ok: false, error: err.message });
     }
   }
 
@@ -12790,7 +12821,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     const { filename } = body;
-    if (!filename) return json(res, 400, { error: "Filename is required" });
+    if (!filename || typeof filename !== "string") return json(res, 400, { error: "Filename is required" });
     
     const openvinoModel = findOpenVinoModel(filename);
     const safeFilename = path.basename(filename);
@@ -12840,7 +12871,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // -- Static frontend files -------------------------------------------------
   const requestPath = safeDecode(String(req.url || "/").split("?")[0], "/");
   let filePath = path.join(DIST, requestPath === "/" ? "index.html" : requestPath);
-  if (!pathInside(filePath, DIST) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  let isFile = false;
+  try { isFile = pathInside(filePath, DIST) && fs.statSync(filePath).isFile(); } catch { isFile = false; }
+  if (!isFile) {
+    /* uzantılı bir dosya istenip yoksa gerçekten 404: eksik .js/.css/.png yerine index.html dönmek modül hatası doğuruyordu */
+    if (/\.[a-z0-9]{1,8}$/i.test(requestPath) && !/\.html?$/i.test(requestPath)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+      res.end("Bulunamadı: " + requestPath.slice(0, 200));
+      return;
+    }
     filePath = path.join(DIST, "index.html");
   }
 
@@ -12861,6 +12900,16 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     });
     res.end(data);
   });
+}
+
+/* Bir uçta yakalanmayan hata isteği yanıtsız (asılı) bırakıyordu; artık 500 + açıklama döner, sunucu çalışmaya devam eder. */
+function failRequest(req, res, err) {
+  console.error(`  [api] ${req.method} ${String(req.url || "").split("?")[0]} beklenmeyen hata:`, err && err.stack ? err.stack : err);
+  if (res.headersSent) { if (!res.writableEnded) res.end(); return; }
+  json(res, 500, { ok: false, error: `Sunucu bu isteği işlerken hata verdi: ${err?.message || err}` });
+}
+const server = http.createServer((req, res) => {
+  Promise.resolve().then(() => handleRequest(req, res)).catch((err) => failRequest(req, res, err));
 });
 
 server.timeout = 0; // Disable socket timeout for large model uploads/downloads
