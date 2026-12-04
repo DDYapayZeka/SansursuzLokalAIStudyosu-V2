@@ -17,7 +17,7 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent } from './agents/route.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify } from './notify.js';
@@ -1560,7 +1560,7 @@ function toolCmd(t) {
   const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
   return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
 }
-const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Torrent: 'Torrent ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
+const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Torrent: 'Torrent ajanı', Wayback: 'Wayback ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
 /* take(): bekleyen ekler ancak iş onaylanınca alınır (onay kartı beklerken dosyalar kaybolmasın) */
 function hubChat(t, via, fn, take) {
   return want(HUB_AGENT[via] || via, () => {
@@ -1577,6 +1577,10 @@ function toolChat(t) {
     const take = tor === 'magnet' ? null : () => { const files = pending.map((p) => p.file || p); pending = []; renderPending(); return files; };
     return hubChat(t, 'Torrent', async (set, signal, files) => (await import('./torrent-ui.js')).chatTorrent(tor, t, files || [], set, signal), take);
   }
+  /* wayback: "example.com'u wayback'ten indir" → arşiv ZIP'i sohbete; "… arşivini kaynak ekle" → arşiv kopyası künyesiyle kaynak olur */
+  const wb = pending.length ? null : waybackIntent(t);
+  if (wb?.mode === 'studio') { if (!window.defterHub) return false; clearQ(); window.defterHub.open('web:wayback'); return true; }
+  if (wb) return hubChat(t, 'Wayback', async (set, signal) => (await import('./wayback-ui.js')).chatWayback(wb, t, set, signal, { messages: chat.slice(0, -2) }));
   /* ekli fotoğraf + düzenleme isteği görsel soruya gitmez; fotoğraf düzenleme ajanı yapar */
   if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t) && !editRequest(t, { hasImage: true })) {
     const takeImgs = () => { const imgs = pending.filter((p) => p.img).map((p) => p.file); pending = pending.filter((p) => !p.img); renderPending(); return imgs; };
@@ -2657,6 +2661,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

@@ -234,6 +234,19 @@ Bu test başarılı kaydı ve hata senaryolarını (IndexedDB yazamıyor, DOI se
 node --test tests/e2e/torrent.e2e.mjs
 ```
 
+### Wayback arşivi (Internet Archive)
+
+- Sohbete **“example.com’u wayback’ten indir”** yazınca arşivdeki sayfalar (ve isteğe göre görsel/stil/betik, PDF/belge, ses/video) ZIP olarak sohbete düşer. Tarih verilebilir: “example.com’un 2015 halini indir”, “Mart 2015”, “01.03.2015”. Yapıştırılmış `web.archive.org/web/…` bağlantısı o kopyayı alır.
+- **“bu sayfanın arşivini kaynak ekle”** (ya da adres / arşiv bağlantısı + “kaynak ekle”): sayfanın arşiv kopyası metniyle kaynak olur; künyesi “web sayfası”, bağlantısı kalıcı arşiv adresi, metnin başında asıl adres ve arşiv tarihi yazar.
+- ZIP’te `WAYBACK-BILGI.txt` ve `wayback-liste.csv` her dosyanın asıl adresini, arşiv zamanını ve arşiv bağlantısını listeler. İndirilen dosyalar arasındaki bağlantılar çevrimdışı açılacak biçimde düzeltilir (sayfanın kodlaması bozulmaz); indirilmeyen aynı site sayfaları arşivdeki kopyaya gider.
+- Ağ: önce tarayıcıdan doğrudan web.archive.org’a gidilir; tarayıcı ulaşamazsa (CORS/ağ) Class yerel sunucusunun `/api/wayback` ucu kullanılır. Bu uç yalnız web.archive.org’un arşiv listesini ve kopyalarını aktarır, yönlendirmeler de arşivde kalmalıdır. Arşivi yormamak için dosyalar ikişer ikişer iner, 429/503’te beklenir.
+- Ayrıntılı ayarlar: Web stüdyosu › Wayback arşivi (sohbete “wayback” yazınca açılır). İçerik asıl sahiplerine aittir; kişisel arşiv, araştırma ve alıntı için kullan.
+- Bu ortamda gerçek web.archive.org denenemedi (ağ kapalı); testler sahte arşivle yapılır. Tarayıcının web.archive.org’a doğrudan (CORS ile) ulaşıp ulaşamadığı **doğrulanmadı**.
+
+```bash
+node --test tests/wayback.test.mjs tests/e2e/wayback.e2e.mjs
+```
+
 ### Kaynaklar ve atıflar
 
 - Kaynaklar tarayıcının IndexedDB deposunda, yalnız bu cihazda saklanır; ekleme, düzenleme, silme (geri alınabilir), arama ve listeleme bu depo üzerinden çalışır. Yazma başarısız olursa form açık kalır ve hata yazılır.
