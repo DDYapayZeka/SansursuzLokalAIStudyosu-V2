@@ -149,3 +149,17 @@ export function agentKind(name) {
   if (/model|sistem/i.test(n)) return 'system';
   return 'text';
 }
+
+/* Sohbete şerit düşüren istekler: "komutlar" → komut şeridi, "konular" → önceki sohbetler şeridi (modele gitmez).
+   Yalnız kısa, kalıba tam uyan cümleler: "konular hakkında bilgi ver" gibi istekler sohbete gider. */
+const SLIDE_RX = [
+  ['cmds', /^(?:komutlar(?:ı\s+(?:göster|listele|aç))?|komut\s+listesi|komut\s+şeridi|hangi\s+komutlar\s+var|komutlar\s+neler)$/u],
+  ['topics', /^(?:konular(?:ı\s+(?:göster|listele|aç))?|konu\s+listesi|eski\s+(?:sohbetler|konular)(?:ı|i)?(?:\s+(?:göster|listele|aç))?|sohbet\s+geçmişi(?:ni\s+(?:göster|aç))?|geçmiş\s+sohbetler(?:i\s+(?:göster|aç))?)$/u],
+];
+/** "cmds" | "topics" | null */
+export function slideIntent(text) {
+  const t = String(text || '').toLocaleLowerCase('tr').replace(/[.!?…]+$/u, '').replace(/\s+/g, ' ').trim().replace(/^(?:lütfen|hadi)\s+/u, '');
+  if (!t || t.length > 40) return null;
+  for (const [k, rx] of SLIDE_RX) if (rx.test(t)) return k;
+  return null;
+}

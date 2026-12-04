@@ -10,7 +10,7 @@ import { sheetize, phone } from './sheet.js';
 import { createAgent } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
-import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName } from './chatcmd.js';
+import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
@@ -434,7 +434,6 @@ function busyUi(on) {
   const s = $('#send'), p = $('#stop'), g = $('#genStop');
   if (s) s.hidden = on;
   if (p) { p.hidden = !on; if (on) p.textContent = 'Durdur'; }
-  $('#cmdRail')?.toggleAttribute('aria-busy', on);
   if (g && !on) g.textContent = 'Durdur';
 }
 function beginTask(label = '') {
@@ -612,15 +611,16 @@ function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides'
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
   if (!chat.length) {
-    /* örnek komutlar artık sohbet kutusunun üstündeki kaydırmalı şeritte (#cmdRail, Konular şeridiyle aynı görünüm) */
-    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Alttaki komut şeridine dokununca komut sohbete gönderilir, cevabı da buraya gelir. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
-    box.append(w);
+    /* boş sohbette komutlar sohbetin içinde, Konular şeridiyle aynı kaydırmalı sırada; dokununca sohbete gider */
+    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aşağıdaki komutlara dokununca komut sohbete gönderilir, cevabı da buraya gelir; sonra yine görmek için üstteki <b>Komutlar</b>’a dokun ya da “komutlar” yaz. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
+    w.append(cmdSlide()); box.append(w);
   }
   chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
-/* Komut şeridi: sohbet kutusunun üstünde, Konular şeridiyle aynı kaydırmalı sıra. Dokununca komut yazılmış gibi sohbete gider
-   (aynı yol: onay kartı, araç/ajan, cevap sohbete). Kutuya yazmaya başlayınca ya da telefonda klavye açıkken gizlenir (CSS). */
+/* Komutlar ve Konular sohbetin içinde: üstteki Komutlar / Konular'a dokununca ya da "komutlar" / "konular" yazınca
+   sohbete kaydırmalı bir şerit düşer (Konular şeridiyle aynı görünüm, .chRail). Komuta dokununca komut yazılmış gibi
+   gönderilir (aynı onay kartı / ajan yolu, cevap sohbete); konuya dokununca o sohbet açılır. Sabit bir yerde durmaz. */
 const cic = {
   video: sic('<rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10.5 5-3v9l-5-3z"/>'),
   music: sic('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
@@ -633,13 +633,40 @@ const CMDS = [['zihin haritası çıkar', SIC.map], ['sesli özet hazırla', SIC
   ['sakin piyano müziği yap', cic.music], ['bir kedi resmi çiz', cic.image], ['son cevabı seslendir', cic.speak], ["web'de yapay zeka haberleri ara", cic.web]];
 function sendCmd(t) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
-  if (q.value.trim()) { q.focus(); return; } /* yazılmış taslak ezilmez (şerit o sırada zaten gizli) */
+  if (q.value.trim()) { toast('Kutuda yazdığın bir şey var; önce onu gönder ya da sil.'); q.focus(); return; } /* taslak ezilmez */
   q.value = t; q.dispatchEvent(new Event('input'));
   $('#composer').requestSubmit();
 }
-{
-  const rail = $('#cmdRail');
-  if (rail) CMDS.forEach(([t, ic]) => rail.append(el('button', { type: 'button', className: 'cmdB', title: `“${t}” sohbete gönderilir`, ariaLabel: t, innerHTML: ic, onclick: () => sendCmd(t) }, el('span', { textContent: t }))));
+const slideBtn = (label, ic, onclick, extra = {}) => el('button', { type: 'button', className: 'cmdB', innerHTML: ic || '', onclick, ...extra }, el('span', { textContent: label }));
+function cmdSlide() {
+  return el('div', { className: 'chRail mSlide', role: 'toolbar', ariaLabel: 'Komutlar: dokununca sohbete gönderilir' },
+    ...CMDS.map(([t, ic]) => slideBtn(t, ic, () => sendCmd(t), { title: `“${t}” sohbete gönderilir`, ariaLabel: t })));
+}
+const topicLabel = (t) => { t = String(t || 'Sohbet'); return t.length > 34 ? t.slice(0, 32).trimEnd() + '…' : t; };
+function topicSlide(m) {
+  const list = m.topics || [];
+  return el('div', { className: 'chRail mSlide', role: 'toolbar', ariaLabel: 'Konular: dokununca o sohbet açılır' },
+    slideBtn('Yeni sohbet', IC.plus, () => newChat(), { title: 'Açık sohbet Konular’a taşınır, yeni sohbet başlar' }),
+    ...list.map((it) => slideBtn(topicLabel(it.title), IC.chat, () => openTopic(it), { title: `${it.title} · ${fmtDate(it.at)} · ${it.n} mesaj`, ariaLabel: `${it.title}, ${it.n} mesaj` })),
+    ...(list.length ? [slideBtn('Düzenle', IC.edit, () => openHist(), { title: 'Konuları silmek için listeyi aç' })] : []));
+}
+function slideNode(m) {
+  const head = el('div'); head.innerHTML = md(m.text || '');
+  return el('div', { className: 'slideMsg' }, head, m.kind === 'topics' ? topicSlide(m) : cmdSlide());
+}
+/** Sohbete şerit düşür: kind "cmds" | "topics"; cmd: kullanıcının yazdığı (ya da dokunduğu) */
+async function postSlide(kind, cmd) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return ''; }
+  let text, extra = {};
+  if (kind === 'topics') {
+    const h = await loadHist(nb.id);
+    extra = { topics: h.map((x) => ({ id: x.id, title: x.title, at: x.at, n: x.n })) };
+    text = h.length ? `**Konular** · ${h.length} eski sohbet. Dokununca o sohbet açılır; açık sohbet Konular’a taşınır.` : '**Konular** · henüz eski sohbet yok. **Yeni sohbet** ile başlayınca açık sohbet buraya taşınır.';
+  } else text = '**Komutlar** · dokununca komut sohbete gönderilir, cevabı da buraya gelir. Kendi cümlenle yazman da yeter.';
+  chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: cmd || (kind === 'topics' ? 'konular' : 'komutlar') });
+  chat.push({ id: uid(), role: 'assistant', via: kind === 'topics' ? 'Konular' : 'Komutlar', at: Date.now(), kind, text, ...extra });
+  renderChat(); persistChat(); setTab('chat');
+  return kind === 'topics' ? 'Konuları sohbete yazdım.' : 'Komutları sohbete yazdım.';
 }
 /* Sohbet üst çubuğu: sol ray süzgeçleri (tümü / tepki / alıntı) + mesajlarda ara */
 const chatF = { f: 'all', q: '' };
@@ -650,7 +677,7 @@ function updateChatRail() {
   const c = $('#chCount'); if (c) c.textContent = String(chat.length);
 }
 function applyChatFilter() { [...$('#msgs').children].forEach((n, i) => { if (chat[i] && n.classList.contains('msg')) n.hidden = !chatVisible(chat[i]); }); updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else openHist(); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
+$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else postSlide(a.dataset.act === 'cmds' ? 'cmds' : 'topics'); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
 $('#chSearch').addEventListener('input', (e) => { chatF.q = e.target.value.trim(); applyChatFilter(); });
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
 const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
@@ -786,6 +813,7 @@ function msgNode(m, i) {
   else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (m.kind === 'todo') bd.append(todoNode(m));
+  else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
@@ -901,6 +929,18 @@ function histDlg() {
   document.body.append(d); fsInit(d); fsGrip(d);
   HD = { d, list, sub: d.querySelector('.histSub') }; return HD;
 }
+/* Konuyu aç: önce kimliğiyle, yoksa başlık + tarihle (konu açılıp yeniden arşivlenince kimliği değişir) */
+async function openTopic(it) {
+  if (!nb) return false;
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return false; }
+  const a = await loadHist(nb.id);
+  let k = a.findIndex((x) => x.id === it.id); if (k < 0) k = a.findIndex((x) => x.title === it.title && x.at === it.at);
+  if (k < 0) { toast('Bu konu artık Konular’da yok (açılmış ya da silinmiş olabilir).'); return false; }
+  const pick = a.splice(k, 1)[0];
+  await DB.set(histKey(nb.id), a); await archiveCurrent();
+  chat = pick.msgs || []; cancelReply(); await persistChat(); renderChat(); updateHistN(); setTab('chat');
+  return true;
+}
 async function openHist() {
   if (!nb) return; const H = histDlg(); const h = await loadHist(nb.id);
   H.sub.textContent = `${nb.title || 'Bu defter'} · ${h.length ? h.length + ' eski sohbet' : 'henüz eski sohbet yok'}`;
@@ -911,11 +951,7 @@ async function openHist() {
     const del = el('button', { type: 'button', className: 'x', title: 'Sil', ariaLabel: `${it.title} sohbetini sil`, innerHTML: IC.trash || '×' });
     del.onclick = async (e) => { e.stopPropagation(); const a = await loadHist(nb.id); a.splice(k, 1); await DB.set(histKey(nb.id), a); updateHistN(); openHist(); };
     const li = el('li', { className: 'histItem', tabIndex: 0, role: 'button' }, el('span', { className: 'hiIc', innerHTML: IC.chat || '' }), el('span', { className: 't' }, el('b', { textContent: it.title }), el('small', { textContent: `${fmtDate(it.at)} · ${it.n} mesaj` })), del);
-    const go = async () => {
-      if (busy) return; const a = await loadHist(nb.id); const pick = a.splice(k, 1)[0]; if (!pick) return;
-      await DB.set(histKey(nb.id), a); await archiveCurrent();
-      chat = pick.msgs || []; cancelReply(); await persistChat(); renderChat(); updateHistN(); H.d.close(); setTab('chat');
-    };
+    const go = async () => { if (await openTopic(it)) H.d.close(); };
     li.onclick = go; li.onkeydown = (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(); } };
     rows.push(li);
   });
@@ -1417,6 +1453,7 @@ $('#composer').onsubmit = async (e) => {
   const sw = t ? parseSideSwitch(t) : '';
   if (sw && waiting) { clearQ(); waiting.go(sw); return; }
   if (sw) { clearQ(); await switchSide(sw, t); return; }
+  { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && !pending.length && (await jarvisCmd(t)) !== null) return;
   if (t && settingsCmd(t)) return;
   if (t && naturalCmd(t)) return;
@@ -2689,6 +2726,7 @@ async function submitText(t, { voice } = {}) {
     await settle();
     const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : (m?.text || '');
   }
+  { const sl = slideIntent(t); if (sl) return postSlide(sl, t); }
   { const j = await jarvisCmd(t, { voice: true }); if (j !== null) return String(j).replace(/[*_`]/g, ''); }
   if (settingsCmd(t)) {
     await new Promise((r) => setTimeout(r, 600));

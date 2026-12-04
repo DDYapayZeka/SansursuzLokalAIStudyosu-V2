@@ -113,3 +113,13 @@ test('taraf değiştirme: "ajanla değil yapay zekâ ile devam et" ve benzerleri
   /* soru, tek kelime ve anlamsız karşıtlık komut sayılmaz */
   for (const t of ['yapay zeka ile devam etmek ne demek?', 'ajan nedir', 'yapay zekâ', 'devam et', 'ajanla değil ajanla devam et', 'kedi değil yapay zeka ile devam et', 'yapay zeka ile devam et ve özetle']) assert.equal(parseSideSwitch(t), '', t);
 });
+
+test('sohbete şerit düşüren istekler: "komutlar" / "konular" (modele gitmez), cümleler karışmaz', async () => {
+  const { slideIntent } = await import('../docs/chatcmd.js');
+  for (const s of ['komutlar', 'Komutlar', 'komutları göster', 'Komutları listele.', 'komut listesi', 'hangi komutlar var?', 'lütfen komutları aç'])
+    assert.equal(slideIntent(s), 'cmds', s);
+  for (const s of ['konular', 'Konular!', 'konuları göster', 'eski sohbetler', 'eski sohbetleri aç', 'sohbet geçmişi', 'sohbet geçmişini göster', 'geçmiş sohbetler'])
+    assert.equal(slideIntent(s), 'topics', s);
+  for (const s of ['konular hakkında bilgi ver', 'bu konular zor', 'komutlar nasıl çalışıyor anlat', 'zihin haritası çıkar', 'komut', '', 'konuları özetle'])
+    assert.equal(slideIntent(s), null, s);
+});
