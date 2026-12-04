@@ -4,7 +4,10 @@
    - ZIP içindeki dosya adları listelenir (merkez dizin okunur; açmadan).
    - Görsel boyutu (PNG, JPEG, GIF, WebP) başlıktan okunur.
    - Metin dosyalarında içerik türü sezilir (JSON, CSV, HTML, XML, Markdown, kod).
-   - Uzantı ile içerik uyuşmuyorsa söylenir ("adı .jpg ama içi PNG"). */
+   - Uzantı ile içerik uyuşmuyorsa söylenir ("adı .jpg ama içi PNG").
+   - ISO, kurulum programları / SFX, Linux programları ve paketleri, disk görüntüleri, 3B model ve CAD: ../sysfile.js
+   - Ses/video kodekleri (H.264, HEVC, AV1, VP9, Opus, AAC, FLAC…), süre, çözünürlük: ../probe.js (önizleyiciyle aynı çözümleyici) */
+import { sysSniff, sysText, panorama, HEAD } from '../sysfile.js';
 
 const ascii = (b, o, n) => { let s = ''; for (let i = o; i < o + n && i < b.length; i++) s += String.fromCharCode(b[i]); return s; };
 const u16be = (b, o) => (b[o] << 8) | b[o + 1];
@@ -74,7 +77,7 @@ const SIGS = [
   ['flac', 'FLAC ses', 'audio', (b) => ascii(b, 0, 4) === 'fLaC'],
   ['mkv', 'WebM / MKV video', 'video', (b) => has(b, [0x1a, 0x45, 0xdf, 0xa3])],
   ['ftyp', '', '', (b) => ascii(b, 4, 4) === 'ftyp'],
-  ['exe', 'Windows programı (EXE/DLL)', 'program', (b) => ascii(b, 0, 2) === 'MZ'],
+  ['exe', 'Windows programı (EXE/DLL)', 'program', (b) => ascii(b, 0, 2) === 'MZ' && b.length > 0x40 && ascii(b, u32le(b, 0x3c), 4) === 'PE\0\0'],
   ['elf', 'Linux programı (ELF)', 'program', (b) => has(b, [0x7f, 0x45, 0x4c, 0x46])],
   ['macho', 'macOS programı (Mach-O)', 'program', (b) => [[0xcf, 0xfa, 0xed, 0xfe], [0xce, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe]].some((s) => has(b, s))],
   ['wasm', 'WebAssembly modülü', 'program', (b) => has(b, [0, 0x61, 0x73, 0x6d])],
@@ -131,16 +134,24 @@ function textKind(t, ext) {
   if (/^(?:#{1,6} |[-*] |\d+\. )/m.test(s) && /\n/.test(s)) return ['md', 'Markdown metni', 'text'];
   return ['txt', 'Düz metin', 'text'];
 }
-const EXT_KIND = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', gif: 'gif', webp: 'webp', bmp: 'bmp', pdf: 'pdf', zip: 'zip', mp3: 'mp3', wav: 'wav', ogg: 'ogg', flac: 'flac', mkv: 'mkv', webm: 'mkv', mp4: 'ftyp', m4a: 'ftyp', mov: 'ftyp', heic: 'ftyp', exe: 'exe', dll: 'exe', apk: 'apk', docx: 'docx', xlsx: 'xlsx', pptx: 'pptx', epub: 'epub', jar: 'jar', gz: 'gz', '7z': '7z', rar: 'rar', tar: 'tar', db: 'sqlite', sqlite: 'sqlite', gguf: 'gguf', doc: 'ole', xls: 'ole', ppt: 'ole', psd: 'psd', svg: 'svg', json: 'json', csv: 'csv', html: 'html', htm: 'html', xml: 'xml' };
+/* aynı ailedeki türler uyuşmazlık sayılmaz (Word zaten ZIP'tir, .exe kurulum programı da EXE'dir…) */
+const SAME = [['ftyp', 'mp4', 'm4a', 'mov', 'heic', 'avif', '3gp'], ['zip', 'docx', 'xlsx', 'pptx', 'epub', 'apk', 'jar', 'odf'], ['csv', 'txt'], ['json', 'gltf'], ['xml', 'dae', 'kml', 'gpx', 'fb2'], ['apk', 'apk-alpine'], ['ext4', 'ext3', 'ext2'], ['iso', 'udf'], ['squashfs', 'snap'], ['code', 'makeself']];
+const EXT_KIND = { iso: 'iso', deb: 'deb', rpm: 'rpm', appimage: 'appimage', snap: 'snap', xz: 'xz', zst: 'zst', bz2: 'bz2', tgz: 'gz', txz: 'xz', cab: 'cab', so: 'elf', ko: 'elf', class: 'class', dex: 'dex', lnk: 'lnk', qcow2: 'qcow2', vhd: 'vhd', vhdx: 'vhdx', vdi: 'vdi', dmg: 'dmg', glb: 'glb', gltf: 'gltf', stl: 'stl', ply: 'ply', fbx: 'fbx', blend: 'blend', dwg: 'dwg', dxf: 'dxf', ifc: 'ifc', skp: 'skp', step: 'step', stp: 'step', jpg: 'jpeg', jpeg: 'jpeg', png: 'png', gif: 'gif', webp: 'webp', bmp: 'bmp', pdf: 'pdf', zip: 'zip', mp3: 'mp3', wav: 'wav', ogg: 'ogg', flac: 'flac', mkv: 'mkv', webm: 'mkv', mp4: 'ftyp', m4a: 'ftyp', mov: 'ftyp', heic: 'ftyp', exe: 'exe', dll: 'exe', apk: 'apk', docx: 'docx', xlsx: 'xlsx', pptx: 'pptx', epub: 'epub', jar: 'jar', gz: 'gz', '7z': '7z', rar: 'rar', tar: 'tar', db: 'sqlite', sqlite: 'sqlite', gguf: 'gguf', doc: 'ole', xls: 'ole', ppt: 'ole', psd: 'psd', svg: 'svg', json: 'json', csv: 'csv', html: 'html', htm: 'html', xml: 'xml' };
 
 /** Dosyayı tanır. head: ilk ~64 KB, tail: son ~64 KB (ZIP listesi için; yoksa head kullanılır). */
-export function identify({ name = '', type = '', size = 0, head, tail } = {}) {
+export function identify({ name = '', type = '', size = 0, head, tail, chunks = [] } = {}) {
   const b = head instanceof Uint8Array ? head : new Uint8Array(head || []);
-  const ext = (String(name).match(/\.([a-z0-9]{1,6})$/i)?.[1] || '').toLowerCase();
+  const ext = (String(name).match(/\.([a-z0-9]{1,12})$/i)?.[1] || '').toLowerCase();
   const out = { name, ext, size, sizeLabel: fmtBytes(size), kind: 'bin', label: 'Bilinmeyen ikili dosya', category: 'binary', details: [] };
   if (!b.length) { Object.assign(out, { kind: 'empty', label: 'Boş dosya', category: 'empty' }); return out; }
-  const sig = SIGS.find(([, , , test]) => test(b));
-  if (sig) {
+  const sys = sysSniff(b, { name, size, tail: tail instanceof Uint8Array ? tail : null, chunks });
+  const sig = sys ? null : SIGS.find(([, , , test]) => test(b));
+  if (sys) {
+    Object.assign(out, { kind: sys.kind, label: sys.label, category: sys.category });
+    out.details.push(...sys.details);
+    for (const k of ['wants', 'entries', 'sfx', 'installer']) if (sys[k]) out[k] = sys[k];
+    if (['program', 'package'].includes(sys.category) || sys.sfx) out.details.push('çalıştırılabilir: Class bunu çalıştırmaz, yalnız türünü söyler');
+  } else if (sig) {
     let [kind, label, category] = sig;
     if (kind === 'ftyp') {
       const brand = ascii(b, 8, 4);
@@ -163,21 +174,24 @@ export function identify({ name = '', type = '', size = 0, head, tail } = {}) {
     }
     const dim = category === 'image' ? imageSize(b, kind) : null;
     if (dim?.width) { out.width = dim.width; out.height = dim.height; out.details.push(`${dim.width}×${dim.height} piksel`); }
+    if (category === 'image') { const pn = panorama(b, out.width, out.height); if (pn) { if (pn.pano) out.pano = pn.pano; if (pn.motion) out.motion = true; out.details.push(pn.detail); } }
     if (kind === 'pdf') { out.details.push(`PDF ${ascii(b, 5, 3)}`); }
     if (kind === 'exe' || kind === 'apk' || kind === 'elf' || kind === 'macho') out.details.push('çalıştırılabilir: Class bunu çalıştırmaz, yalnız türünü söyler');
   } else {
     const t = textOf(b);
     if (t != null) {
-      const [kind, label, category] = textKind(t, ext);
+      const st = sysText(t, name);
+      const [kind, label, category] = st ? [st.kind, st.label, st.category] : textKind(t, ext);
       Object.assign(out, { kind, label, category, text: true });
+      if (st) out.details.push(...st.details);
       const lines = t.split(/\r?\n/).length;
       out.details.push(`${lines}${b.length < size ? '+' : ''} satır`);
     }
   }
   /* uzantı ile içerik uyuşmazlığı */
   const want = EXT_KIND[ext];
-  const same = (a, k) => a === k || (a === 'ftyp' && ['mp4', 'm4a', 'mov', 'heic', 'avif', '3gp'].includes(k)) || (a === 'zip' && ['docx', 'xlsx', 'pptx', 'epub', 'apk', 'jar', 'odf'].includes(k)) || (['docx', 'xlsx', 'pptx', 'apk', 'jar', 'epub'].includes(a) && k === 'zip');
-  if (want && !same(want, out.kind) && !(want === 'csv' && out.kind === 'txt') && !(want === 'json' && out.kind === 'json')) {
+  const same = (a, k) => a === k || SAME.some((g) => g.includes(a) && g.includes(k));
+  if (want && !same(want, out.kind)) {
     out.mismatch = true; out.details.push(`dikkat: adı .${ext} ama içi ${out.label}`);
   }
   return out;
@@ -188,10 +202,45 @@ export function describeFile(info) {
   return `${info.name} — ${info.label}, ${info.sizeLabel}${info.details.length ? ` (${info.details.join('; ')})` : ''}`;
 }
 
-/** Tarayıcıda: File/Blob'un başını ve sonunu okuyup tanır */
-export async function identifyFile(file, { chunk = 65536 } = {}) {
+/** probe.js izlerinden kısa kodek satırı: "H.264 (AVC) 1920×1080 30 fps + AAC stereo 48 kHz, süre 3:25" */
+export function mediaLine(i, kind) {
+  if (!i) return '';
+  const CH = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1' };
+  const tr = (i.tracks || []).filter((t) => t.type === 'video' || t.type === 'audio').slice(0, 4).map((t) => (t.type === 'video'
+    ? [t.codec, t.width && `${t.width}×${t.height}`, t.fps && `${Math.round(t.fps * 100) / 100} fps`, t.hdr].filter(Boolean).join(' ')
+    : [t.codec, t.channels && (CH[t.channels] || `${t.channels} kanal`), t.sampleRate && `${Math.round(t.sampleRate / 100) / 10} kHz`].filter(Boolean).join(' ')));
+  const d = i.duration ? Math.round(i.duration) : 0;
+  const dur = d ? `süre ${d >= 3600 ? `${Math.floor(d / 3600)}:${String(Math.floor((d % 3600) / 60)).padStart(2, '0')}` : Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}` : '';
+  const tags = [i.tags?.artist, i.tags?.title].filter(Boolean).join(' — ');
+  return [tr.length ? `kodek: ${tr.join(' + ')}` : '', dur, tags && `etiket: ${tags}`, kind === 'video' && i.audioOnly ? 'yalnız ses izi var' : ''].filter(Boolean).join(', ');
+}
+
+/** Tarayıcıda: File/Blob'un başını ve sonunu okuyup tanır; gerekirse birkaç küçük parça daha okur (ISO kök klasörü, kurulum programı eki…). */
+export async function identifyFile(file, { chunk = HEAD } = {}) {
   const size = file.size || 0;
-  const head = new Uint8Array(await file.slice(0, Math.min(size, chunk)).arrayBuffer());
-  const tail = size > chunk ? new Uint8Array(await file.slice(Math.max(0, size - chunk)).arrayBuffer()) : head;
-  return identify({ name: file.name || '', type: file.type || '', size, head, tail });
+  const read = async (o, n) => new Uint8Array(await file.slice(o, Math.min(size, o + n)).arrayBuffer());
+  const head = await read(0, Math.min(size, chunk));
+  const tail = size > chunk ? await read(Math.max(0, size - 65536), 65536) : head;
+  const base = { name: file.name || '', type: file.type || '', size, head, tail };
+  const chunks = [];
+  let info = identify(base);
+  for (let round = 0; round < 2 && info.wants?.length; round++) {
+    for (const w of info.wants.slice(0, 4)) chunks.push({ offset: w.offset, bytes: await read(w.offset, w.length) });
+    info = identify({ ...base, chunks });
+  }
+  delete info.wants;
+  /* ses / video: önizleyicinin çözümleyicisiyle kodek, süre, çözünürlük; tarayıcı çözebilir mi (beyan) */
+  if (info.category === 'audio' || info.category === 'video') {
+    try {
+      const { sniff, probe, codecQuery } = await import('../probe.js');
+      const s = sniff(head, info.name, info.type);
+      const i = await probe(read, size, s);
+      const line = mediaLine(i, info.category); if (line) info.details.push(line);
+      if (typeof document !== 'undefined') {
+        const bad = (i.tracks || []).filter((t) => t.type === 'video' || t.type === 'audio').filter((t) => { const q = codecQuery(t); if (!q) return false; try { return !document.createElement(t.type === 'audio' ? 'audio' : 'video').canPlayType(q); } catch { return false; } });
+        if (bad.length) info.details.push(`bu tarayıcı çözemeyebilir: ${bad.map((t) => t.codec).join(', ')} (dönüştürücüyle MP4/H.264'e çevrilebilir)`);
+      }
+    } catch { /* ayrıntı okunamadı: tür yine de bilinir */ }
+  }
+  return info;
 }

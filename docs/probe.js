@@ -5,6 +5,8 @@
    codec, profil, çözünürlük, süre, kare hızı, bit hızı, kanal ve etiketleri çıkarır.
    "Tarayıcı oynatabilir mi" kararı burada verilmez: preview.js canPlayType beyanını ve gerçek oynatma sonucunu ayrı gösterir. */
 
+import { sysSniff } from './sysfile.js';
+
 /* ---------- bayt yardımcıları ---------- */
 const asc = (u, a, n) => { let s = ''; for (let i = a; i < a + n && i < u.length; i++) s += String.fromCharCode(u[i]); return s; };
 const has = (u, a, s) => asc(u, a, s.length) === s;
@@ -24,10 +26,12 @@ const ODF = { 'application/vnd.oasis.opendocument.text': ['odt', 'OpenDocument m
 const TEXT_EXT = { md: ['md', 'text/markdown', 'Markdown'], markdown: ['md', 'text/markdown', 'Markdown'], csv: ['csv', 'text/csv', 'CSV tablo'], tsv: ['tsv', 'text/tab-separated-values', 'TSV tablo'], json: ['json', 'application/json', 'JSON'], geojson: ['json', 'application/geo+json', 'GeoJSON'], ipynb: ['json', 'application/x-ipynb+json', 'Jupyter defteri'], srt: ['srt', 'application/x-subrip', 'SRT altyazı'], vtt: ['vtt', 'text/vtt', 'WebVTT altyazı'], ass: ['sub', 'text/x-ssa', 'ASS altyazı'], ssa: ['sub', 'text/x-ssa', 'SSA altyazı'], html: ['html', 'text/html', 'HTML sayfası'], htm: ['html', 'text/html', 'HTML sayfası'], xml: ['xml', 'application/xml', 'XML'], svg: ['svg', 'image/svg+xml', 'SVG vektör görsel'], rtf: ['rtf', 'application/rtf', 'RTF belge'], ics: ['text', 'text/calendar', 'Takvim (iCalendar)'], vcf: ['text', 'text/vcard', 'Kartvizit (vCard)'], log: ['text', 'text/plain', 'Günlük (log)'], txt: ['text', 'text/plain', 'Düz metin'] };
 
 /** İlk baytlara bakıp türü söyler. Dönen: { kind, sub, mime, fmt, ext, mismatch } */
-export function sniff(u, name = '', mime = '') {
+export function sniff(u, name = '', mime = '', size = 0) {
   const e = ext(name);
   const R = (kind, m, fmt, sub = '') => ({ kind, sub, mime: m, fmt, ext: e });
-  const r = sniffRaw(u, e, mime, R);
+  /* ISO, kurulum programı / SFX, ELF, Linux paketleri, disk görüntüleri, 3B / CAD: sysfile.js (ajanla aynı tanıyıcı) */
+  let y = null; try { y = u.length ? sysSniff(u, { name, size: size || u.length }) : null; } catch { y = null; }
+  const r = y ? { ...R(y.sub === 'gz' || y.category === 'archive' ? 'archive' : y.category === 'model3d' ? 'model3d' : 'binary', y.mime, y.label, y.sub), sys: y } : sniffRaw(u, e, mime, R);
   r.mismatch = mismatch(r, e);
   return r;
 }
