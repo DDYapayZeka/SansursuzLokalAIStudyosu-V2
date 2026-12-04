@@ -78,7 +78,7 @@ export function parseTarget(input) {
   const wb = raw.match(/(?:https?:\/\/)?(?:web\.)?archive\.org\/web\/\S+/i);
   let cand = '', ts = '';
   if (wb) { const r = fromWaybackUrl(wb[0].replace(/[.,;:!?)\]»”'’]+$/, '')); if (r) { cand = r.original; ts = r.ts; } }
-  if (!cand && /(?:^|[\s/])(?:localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?=[:/\s]|$)/i.test(raw)) throw new WaybackError('LOCAL_TARGET', 'Yerel ağ ve IP adresleri Wayback arşivinde bulunmaz; bir web sitesi adresi yaz.');
+  if (!cand && /(?:^|[\s/])(?:localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?=[:/\s'’]|$)/i.test(raw)) throw new WaybackError('LOCAL_TARGET', 'Yerel ağ ve IP adresleri Wayback arşivinde bulunmaz; bir web sitesi adresi yaz.');
   if (!cand) {
     const m = raw.match(/https?:\/\/[^\s<>"']+/i) || raw.match(/(?:^|[\s(«"“'])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s<>"']*)?)/i);
     if (!m) throw new WaybackError('BAD_TARGET', 'Arşivde aranacak bir site ya da sayfa adresi yaz (ör. example.com ya da https://example.com/blog/).');
@@ -135,7 +135,7 @@ const kindsMime = (kinds) => {
  * CDX sorgu adresi. scope 'site': adresin altındaki her şey (önek), 'page': yalnız o adres.
  * when: { ts } — yalnız o döneme ait kopyalar (yıl/ay/gün). limit: en çok satır (eksi: son N satır).
  */
-export function cdxUrl(target, { scope = 'site', when = null, kinds = null, limit = 20000 } = {}) {
+export function cdxUrl(target, { scope = 'site', when = null, kinds = null, limit = 20000, collapse = 'digest' } = {}) {
   const u = new URL(target.url);
   const host = u.hostname.replace(/^www\./i, '');
   let q;
@@ -144,7 +144,7 @@ export function cdxUrl(target, { scope = 'site', when = null, kinds = null, limi
   const p = new URLSearchParams({ url: q, matchType: scope === 'page' ? 'exact' : 'prefix', output: 'json', fl: 'timestamp,original,mimetype,statuscode,digest,length' });
   p.append('filter', 'statuscode:200');
   const mt = scope === 'page' ? '' : kindsMime(kinds); if (mt) p.append('filter', `mimetype:(?:${mt})`);
-  p.set('collapse', 'digest');
+  p.set('collapse', collapse);
   if (when?.ts) { p.set('from', when.ts); p.set('to', when.ts); }
   /* eksi sınır: son N kayıt (CDX sunucusu bunu destekler); tek sayfanın en yeni kopyası için fastLatest */
   const lim = Math.max(-150000, Math.min(150000, limit | 0)) || 1;
@@ -320,8 +320,8 @@ export async function politeGet(url, { fetchFn, signal, retries = 3, wait = dela
 }
 const statusWhy = (st) => st === 404 ? 'arşivde bu kopya açılamadı (HTTP 404)' : st === 403 ? 'arşiv bu dosyaya erişimi kapatmış (HTTP 403)' : st === 429 ? 'arşiv çok fazla istek dedi (HTTP 429); biraz sonra yeniden dene' : `HTTP ${st}`;
 /** CDX listesini getirir ve çözer. Hatalar: EXCLUDED, RATE, CDX_HTTP, BAD_CDX, NETWORK, NO_ACCESS */
-export async function listCaptures(target, { fetchFn, signal, scope = 'site', when = null, kinds = null, limit = 20000, onWait } = {}) {
-  const url = cdxUrl(target, { scope, when, kinds, limit });
+export async function listCaptures(target, { fetchFn, signal, scope = 'site', when = null, kinds = null, limit = 20000, collapse = 'digest', onWait } = {}) {
+  const url = cdxUrl(target, { scope, when, kinds, limit, collapse });
   const r = await politeGet(url, { fetchFn, signal, onWait });
   const body = await r.text();
   if (r.status === 403 || /AdministrativeAccessControlException|Blocked Site/i.test(body)) throw new WaybackError('EXCLUDED', `${target.host} Wayback Machine’de erişime kapalı (site sahibinin isteğiyle çıkarılmış olabilir).`);
@@ -408,4 +408,32 @@ export function sniffCharset(bytes, contentType = '') {
 export function decodeHtml(bytes, contentType = '') {
   const cs = sniffCharset(bytes, contentType);
   try { return new TextDecoder(cs).decode(bytes); } catch { return new TextDecoder('utf-8').decode(bytes); }
+}
+
+/* ---------- sohbet: seçenekler ve kopya takvimi ---------- */
+const MAX_RX = /(?:en\s+(?:fazla|çok)|ilk|sınır(?:ı)?\s*[:=]?|max(?:imum)?)\s*(\d{1,6})\s*(?:dosya|sayfa|adres|tane)?|(\d{1,6})\s*(?:dosya|sayfa|adres|tane)(?:\s*(?:yla|yle|ile|la|le))?\s*(?:sınırla|kadar|yeter)/i;
+const RAW_RX = /bağlantı(?:ları|lar|lara)?\s*(?:düzeltme|dokunma|değiştirme|elleme)|olduğu\s+gibi|ham\s+(?:hali(?:yle)?|olarak)/i;
+const OLD_RX = /en\s+eski|(?:^|\s)ilk\s+(?:hali|halini|kopya(?:sı|sını)?|sürüm(?:ü|ünü)?)(?![a-zçğıöşü])/i;
+export const MAX_FILES = 1000, DEF_FILES = 150;
+/**
+ * Sohbette yazılan Wayback seçenekleri. Dönen: { max?, rewrite?, pick?: 'oldest', rest }
+ *  rest: seçenek sözleri çıkarılmış metin (tarih ararken "en fazla 2000 dosya" yıl sanılmasın)
+ */
+export function chatOptions(text) {
+  const t = String(text || ''); const o = {}; let rest = t;
+  const m = t.match(MAX_RX);
+  if (m) { o.max = Math.max(1, Math.min(MAX_FILES, +(m[1] || m[2]))); rest = rest.replace(m[0], ' '); }
+  if (RAW_RX.test(t)) { o.rewrite = false; rest = rest.replace(RAW_RX, ' '); }
+  if (OLD_RX.test(t)) { o.pick = 'oldest'; rest = rest.replace(OLD_RX, ' '); }
+  return { ...o, rest };
+}
+/** Kopya listesi (günde bir) → yıllara göre: [{ year, count, first, last }] (eskiden yeniye) */
+export function captureYears(rows) {
+  const by = new Map();
+  for (const r of rows || []) {
+    const ts = String(r.timestamp || ''); if (!/^\d{14}$/.test(ts)) continue;
+    const y = ts.slice(0, 4); const e = by.get(y) || { year: y, count: 0, first: ts, last: ts };
+    e.count++; if (ts < e.first) e.first = ts; if (ts > e.last) e.last = ts; by.set(y, e);
+  }
+  return [...by.values()].sort((a, b) => a.year.localeCompare(b.year));
 }

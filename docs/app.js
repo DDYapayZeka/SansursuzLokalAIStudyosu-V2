@@ -956,7 +956,7 @@ function offerNode(m) {
   const b = el('button', { type: 'button', className: 'btn sm', textContent: o.added ? 'Kaynaklarda ✓' : o.label || 'Kaynaklara ekle', disabled: !!o.added });
   b.onclick = async () => {
     b.disabled = true;
-    try { const s = await addSource(o.title, o.text, o.kind || 'Metin', '', { origin: o.origin, silent: true }); if (!s) { b.disabled = false; return; } o.added = true; b.textContent = 'Kaynaklarda ✓'; notify(`“${o.title}” kaynaklara eklendi.`, { kind: 'ok' }); persistChat(); }
+    try { const s = await addSource(o.title, o.text, o.kind || 'Metin', '', { origin: o.origin, cite: o.cite || undefined, silent: true }); if (!s) { b.disabled = false; return; } o.added = true; b.textContent = 'Kaynaklarda ✓'; notify(`“${o.title}” kaynaklara eklendi.`, { kind: 'ok' }); persistChat(); }
     catch (e) { b.disabled = false; toast(e?.message || String(e)); }
   };
   return el('div', { className: 'offerRow' }, b);
@@ -1617,7 +1617,12 @@ function toolChat(t) {
   }
   /* wayback: "example.com'u wayback'ten indir" → arşiv ZIP'i sohbete; "… arşivini kaynak ekle" → arşiv kopyası künyesiyle kaynak olur */
   const wb = pending.length ? null : waybackIntent(t);
-  if (wb?.mode === 'studio') { if (!window.defterHub) return false; clearQ(); window.defterHub.open('web:wayback'); return true; }
+  /* "wayback" / "wayback nasıl kullanılır": onay istemeden kısa yardım (ayrı form yok, her şey yazıyla) */
+  if (wb?.mode === 'help') {
+    if (!nb) { toast('Wayback için önce bir not defteri aç.'); return true; }
+    clearQ(); chatTask({ cmd: t, via: 'Wayback', label: 'Wayback', run: async () => ({ text: (await import('./wayback-ui.js')).WAYBACK_HELP }) }).catch(() => {});
+    return true;
+  }
   if (wb) return hubChat(t, 'Wayback', async (set, signal) => (await import('./wayback-ui.js')).chatWayback(wb, t, set, signal, { messages: chat.slice(0, -2) }));
   /* ekli fotoğraf + düzenleme isteği görsel soruya gitmez; fotoğraf düzenleme ajanı yapar */
   if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t) && !editRequest(t, { hasImage: true })) {
