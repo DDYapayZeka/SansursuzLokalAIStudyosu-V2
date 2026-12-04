@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=118">
+<link rel="stylesheet" href="style.css?v=119">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -124,7 +124,8 @@
         <button type="button" data-f="rp" data-t="Alıntılar" title="Alıntılı yanıtlar" aria-label="Alıntılı yanıtlar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><path d="M6.5 8v8.5a1.5 1.5 0 0 0 1.5 1.5H14M6.5 12H14"/></svg></button>
               <span class="chSep" aria-hidden="true"></span>
         <button type="button" data-act="new" data-t="Yeni" title="Yeni sohbet" aria-label="Yeni sohbet"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-        <button type="button" data-act="hist" data-t="Konular" title="Konular: önceki sohbetler" aria-label="Konular (önceki sohbetler)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><b id="histN" hidden>0</b></button>
+        <button type="button" data-act="hist" data-t="Konular" title="Konular: önceki sohbetler sohbete şerit olarak düşer" aria-label="Konular (önceki sohbetler, sohbete şerit olarak düşer)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><b id="histN" hidden>0</b></button>
+        <button type="button" data-act="cmds" data-t="Komutlar" title="Komutlar: şerit sohbete düşer, dokununca komut gönderilir" aria-label="Komutlar (sohbete şerit olarak düşer)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"/></svg></button>
       </div>
       <div class="genBar" id="genBar" hidden><span class="spin" aria-hidden="true"></span><span id="genText" role="status"></span><button class="btn sm" id="genStop" type="button">Durdur</button></div>
       <div class="msgs" id="msgs" aria-live="polite"></div>
@@ -132,7 +133,6 @@
     <div class="hint small" id="ctxInfo" role="status"></div>
     <div class="replyBar" id="replyBar" hidden></div>
     <div class="attList" id="attList" hidden></div>
-    <div class="chRail cmdRail" id="cmdRail" role="toolbar" aria-label="Komutlar: dokununca sohbete gönderilir"></div>
     <form class="composer" id="composer">
       <div class="cmpRow">
         <span class="cmpIc" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg></span>
@@ -271,7 +271,7 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=115"></script>
+<script type="module" src="app.js?v=116"></script>
 <script type="module" src="agents/index.js?v=91"></script>
 <script type="module" src="devtask-ui.js?v=3"></script>
 <script type="module" src="models-ui.js?v=9"></script>
