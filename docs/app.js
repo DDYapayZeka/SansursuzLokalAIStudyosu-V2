@@ -747,9 +747,14 @@ function liveBadge() {
 function msgHead(m, me, i) {
   const more = el('button', { type: 'button', className: 'mMore', title: 'Mesaj işlemleri', ariaLabel: 'Mesaj işlemleri', ariaHaspopup: 'menu', innerHTML: IC.more });
   more.onclick = (e) => { e.stopPropagation(); msgMenu(more, m, i); };
+  const badge = el('span', { className: 'mBadge', textContent: m.via || (m.kind === 'slides' ? 'Slayt' : me ? (m.cmd ? 'Komut' : 'Soru') : 'Yanıt') });
+  const pin = m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : '';
+  /* Class mesajında saniye sayacı adın yanında, "Yanıt" etiketi sağda (yer değiştirdiler); Sen mesajı aynı kalır */
+  const nm = me ? el('div', { className: 'mNm' }, el('b', { textContent: 'Sen' }), badge, pin)
+    : el('div', { className: 'mNm' }, el('b', { textContent: 'Class' }), ...(m.live ? [liveBadge()] : []), pin);
   return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
-    el('div', { className: 'mWho' }, el('div', { className: 'mNm' }, el('b', { textContent: me ? 'Sen' : 'Class' }), el('span', { className: 'mBadge', textContent: m.via || (m.kind === 'slides' ? 'Slayt' : me ? (m.cmd ? 'Komut' : 'Soru') : 'Yanıt') }), m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''), el('time', { className: 'mTi', textContent: msgWhen(m.at) })),
-    ...(m.live && !me ? [liveBadge()] : []), more);
+    el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgWhen(m.at) })),
+    ...(me ? [] : [badge]), more);
 }
 /* Mesaj işlemleri: sabitle, sesli oku, düzenle, yeniden üret, sil */
 let speakingId = null;
@@ -989,6 +994,9 @@ async function chatTask({ cmd, via, label, run, signal: external } = {}) {
   const m = { id: uid(), role: 'assistant', via, text: `${label}…`, live: true, at: Date.now() };
   chat.push(m); renderChat();
   const set = (t) => { if (signal.aborted) return; bumpActivity(); m.text = t; const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) n.innerHTML = md(t); };
+  /* araç / ajan işinde saniye sayacı işin başından beri geçen süreyi sayar (model cevabında son sözcükten beri geçen süre) */
+  const t0 = Date.now();
+  const tick = setInterval(() => { const n = $(`#msgs .msg[data-mid="${m.id}"] .mLiveSec`); if (n) n.textContent = `${Math.round((Date.now() - t0) / 1000)} sn`; }, 1000);
   chatSrcDepth++;
   try {
     const r = await raceAbort(run(set, signal), signal);
@@ -1001,6 +1009,7 @@ async function chatTask({ cmd, via, label, run, signal: external } = {}) {
     if (!cancelled) throw e;
     return m;
   } finally {
+    clearInterval(tick);
     chatSrcDepth = Math.max(0, chatSrcDepth - 1);
     if (owns) endTask(ctl);
     if (chat.includes(m)) { renderChat(); persistChat(); }
