@@ -3,6 +3,7 @@ import { imageRequest, videoRequest, editRequest, isImageFile } from './intent.j
 import { editImage, describe as describeEdits } from './photoedit.js';
 import { fileRequest, FORMATS, convertText, cleanModelOutput, validate, formatPrompt, fileName, toCsv, mdToText } from './filemake.js';
 import { createPerf } from '../perf.js';
+import { searchTerms, browserSearch, answerMessages, cleanAnswer, sourceDigest } from './webanswer.js';
 import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
 
 const localPerf = createPerf({ fetchImpl: null });
@@ -545,14 +546,42 @@ export function registerCoreTools(tools) {
   });
 
   tools.register('web.search', async (input, ctx) => {
+    const query = searchTerms(input.query || '');
     const server = await ctx.harnesses.pick('server', 'api');
     if (server) {
-      const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: input.query, resultLimit: Number(input.limit) || 5, limit: Number(input.limit) || 5 }) });
+      const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, resultLimit: Number(input.limit) || 5, limit: Number(input.limit) || 5, fetchLimit: 4 }) });
       const rows = result?.results || result?.sources || [];
-      return { type: 'web', mime: '', filename: 'class-web.md', content: rows, text: result?.context || rows.map((r) => `- [${r.title || r.url}](${r.url}) ${truncate(r.snippet || r.content, 180)}`).join('\n'), size: 0 };
+      return { type: 'web', mime: '', filename: '', query, content: rows, text: rows.length ? `“${query}” için ${rows.length} web kaynağı` : `“${query}” için web’de sonuç yok.`, size: 0, via: 'server' };
     }
-    const local = retrieve(ctx, input.query || '', 5);
-    return { type: 'web', mime: '', filename: 'class-web.md', content: local, text: local.length ? `Çevrimdışı: kaynaklarında eşleşen ${local.length} parça bulundu.\n\n` + local.map((r, i) => `**${i + 1}. ${r.title}**\n${truncate(r.text, 300)}`).join('\n\n') : 'Çevrimdışı ve kaynaklarında eşleşme yok. İnternet varken web araması yapıp sonucu kaynak olarak ekleyebilirsin.', size: 0, offline: true };
+    /* yerel sunucu yok: tarayıcıdan Vikipedi (CORS açık, anahtar gerekmez). Tüm web değil; bunu cevapta açıkça söyleriz. */
+    const search = input.searchFn || (typeof globalThis.fetch === 'function' ? (q) => browserSearch(q, { signal: ctx.signal }) : null);
+    if (search && input.browser !== false) {
+      try {
+        const rows = await search(query);
+        if (rows?.length) return { type: 'web', mime: '', filename: '', query, content: rows, text: `“${query}” için Vikipedi’de ${rows.length} kaynak (yerel sunucu yokken yalnız Vikipedi aranır)`, size: 0, via: 'wikipedia' };
+      } catch (err) { if (ctx.signal?.aborted) throw err; }
+    }
+    const local = retrieve(ctx, query, 5);
+    return { type: 'web', mime: '', filename: '', query, content: local.map((r) => ({ title: r.title, url: r.url || '', snippet: truncate(r.text, 200), content: r.text })), text: local.length ? `İnternete ulaşılamadı; kaynaklarında eşleşen ${local.length} parça var.` : 'İnternete ulaşılamadı ve kaynaklarında eşleşme yok.', size: 0, offline: true, via: 'local' };
+  });
+
+  /* Kaynaklı cevap: sohbette doğrudan yazı + numaralı kaynak kartları (dosya değil) */
+  tools.register('web.answer', async (input, ctx) => {
+    const search = input.search || {};
+    const sources = (input.sources || search.content || []).filter((r) => r && (r.content || r.snippet)).slice(0, 6);
+    const question = searchTerms(input.query || search.query || '');
+    const note = search.via === 'wikipedia' ? '\n\n_Yerel sunucu bağlı değil: tüm web yerine Vikipedi arandı._' : search.via === 'local' ? '\n\n_İnternete ulaşılamadı: yalnız defterdeki kaynaklara bakıldı._' : '';
+    const done = (text) => ({ type: 'web', mime: '', filename: '', content: sources, text: text + note, size: 0 });
+    if (!sources.length) return done(sourceDigest(question, []));
+    const isDemo = ctx.bridge?.engine?.kind === 'demo';
+    const harness = isDemo ? null : await ctx.harnesses.pick('any', 'llm');
+    if (harness) {
+      try {
+        const out = cleanAnswer(await harness.complete(answerMessages(question, sources), { maxTokens: 500 }), sources.length);
+        if (out && !/^Demo kipi/i.test(out)) return done(`**${question}**\n\n${out}`);
+      } catch (err) { if (ctx.signal?.aborted) throw err; }
+    }
+    return done(sourceDigest(question, sources));
   });
 
   tools.register('nlm.status', async (input, ctx) => {
