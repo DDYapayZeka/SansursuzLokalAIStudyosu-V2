@@ -41,7 +41,8 @@ function ensureUi() {
 function label(e) { return (e.getAttribute('aria-label') || e.title || e.textContent || e.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 60); }
 function announce(t) { ensureUi(); live.textContent = ''; setTimeout(() => (live.textContent = t), 30); }
 function updateDot(e) {
-  ensureUi(); if (!e || S.pointer) { dot.classList.remove('on'); return; }
+  /* yazı alanında nokta yazının (ve yer tutucunun) üstüne biner; orada odak çerçevesi ve imleç zaten yeterli */
+  ensureUi(); if (!e || S.pointer || editable(e)) { dot.classList.remove('on'); return; }
   const r = e.getBoundingClientRect(); dot.style.left = Math.max(8, r.left + 6) + 'px'; dot.style.top = r.top + r.height / 2 + 'px'; dot.classList.add('on');
 }
 function pick(e) { if (!e) return false; S.cur = e; try { e.focus({ preventScroll: true }); } catch {} e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); S.pointer = false; updateDot(e); announce(label(e)); return true; }
@@ -96,14 +97,15 @@ const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 
 const editable = (e) => e && (e.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && e.type !== 'checkbox' && e.type !== 'radio'));
 document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  S.pointer = false; const a = document.activeElement; const k = ev.key;
-  if (k === 'Tab') { setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } }, 0); return; }
+  const a = document.activeElement; const k = ev.key;
+  if (k === 'Tab') { S.pointer = false; setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } }, 0); return; }
   if (editable(a)) {
     if (k === 'Escape') { if (a.closest && a.closest('dialog')) return; ev.preventDefault(); a.blur(); return; }
     if (a.tagName === 'SELECT') return;
-    const d = DIRS[k]; if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.cur = a; a.blur(); move(d); }
-    return;
+    const d = DIRS[k]; if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; a.blur(); move(d); }
+    return; /* yazı yazmak klavyeyle gezinme sayılmaz (dokunup yazan kişide odak noktası çıkmasın) */
   }
+  S.pointer = false;
   const now = Date.now(); if (now - S.last < CFG.keyRepeat) return;
   if (DIRS[k]) { if (a && /^(SELECT)$/.test(a.tagName)) return; ev.preventDefault(); S.last = now; move(DIRS[k]); return; }
   if (k === 'Backspace' || (k === 'Escape' && !document.querySelector('dialog[open]') && !$('.menu'))) { if (goBack()) ev.preventDefault(); return; }
