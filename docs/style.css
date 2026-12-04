@@ -616,7 +616,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .mHd{display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .mAv{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px;color:var(--acfg);background:linear-gradient(135deg,var(--ac),color-mix(in srgb,var(--ac) 55%,#000))}
 .mAv.u{background:linear-gradient(135deg,#4a4e55,#2d2d30);color:#fffdfc}
-.mWho{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;flex:1}
+.mWho{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;flex:1}
 .mNm{display:flex;align-items:center;gap:10px;min-width:0}.mNm b{font-size:15px;font-weight:700;letter-spacing:.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mBadge{flex:none;padding:3px 10px;border-radius:12px;background:rgba(127,127,127,.2);color:var(--mu);font-size:12.5px;font-weight:500}
 .mTi{font-size:12.5px;color:var(--mu)}
