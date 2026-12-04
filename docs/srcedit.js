@@ -207,13 +207,13 @@ export function mountSrcEdit(deps) {
     mode = { kind: 'new' }; abstract = ''; origin = null;
     head.textContent = 'DOI ya da künye ile kaynak ekle';
     intro.textContent = 'DOI yazıp “Bilgileri getir”e bas (Crossref, bulunamazsa OpenAlex) ya da bilgileri elle gir. Bu kaynak künye ve varsa özet içerir; tam metin için makalenin PDF’ini ayrıca ekle.';
-    fill({ type: 'article' }, ''); inp.doi.value = opts.doi || '';
+    fill(opts.cite ? { type: 'article', ...opts.cite } : { type: 'article' }, opts.title || opts.cite?.title || ''); inp.doi.value = opts.doi || opts.cite?.doi || '';
     wrap.text.hidden = true; inp.text.value = '';
     doiSt.className = 'seSt'; doiSt.textContent = '';
     clearErrs(); setBusy(false); meta.open = true;
     if (!dlg.open) dlg.showModal();
     snap = state();
-    if (opts.doi) fetchDoi(); else inp.doi.focus();
+    if (opts.doi) fetchDoi(); else if (opts.cite) inp.title.focus(); else inp.doi.focus();
   }
 
   /* ------------ Kaynakça penceresi ------------ */

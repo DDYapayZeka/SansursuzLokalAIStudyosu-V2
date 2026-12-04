@@ -3,6 +3,7 @@
    - Oku: .torrent dosyasının ya da magnet bağlantısının içindeki bilgiler.
    Class torrent indirmez, paylaşmaz (seed etmez): paylaşım, .torrent bir torrent istemcisinde açılınca başlar. */
 import { createTorrent, parseTorrent, parseMagnet, makeMagnet, findMagnet, filesToEntries, splitLines, validateOptions, shareSteps, fmtSize, MAX_TORRENT_BYTES } from './torrent.js';
+import { torrentSource } from './srcadd.js';
 
 const VER = { v1: 'BitTorrent v1', v2: 'BitTorrent v2', hybrid: 'Karma (v1 + v2)' };
 const dateTr = (d) => (d ? d.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -196,18 +197,22 @@ function infoText(p, title) {
 /** kind: 'make' | 'info' | 'magnet'. Dönen nesne sohbet görevinin sonucudur. */
 export async function chatTorrent(kind, text, files, set, signal) {
   if (kind === 'magnet') {
-    const m = parseMagnet(findMagnet(text) || text);
-    return { text: `${infoText(m, 'Magnet bağlantısı')}\n\nMagnet yalnız kimliği taşır; dosya listesi bir torrent istemcisi eşlere bağlanınca görünür. Class torrent indirmez.` };
+    const uri = findMagnet(text) || text; const m = parseMagnet(uri);
+    const { title, text: body } = torrentSource(m, { from: 'magnet', magnet: uri });
+    return { text: `${infoText(m, 'Magnet bağlantısı')}\n\nMagnet yalnız kimliği taşır; dosya listesi bir torrent istemcisi eşlere bağlanınca görünür. Class torrent indirmez.`, offer: { title, text: body, kind: 'Torrent', origin: 'magnet' } };
   }
   if (kind === 'info') {
-    const out = [];
+    const out = []; let offer = null;
     for (const f of files.filter(isTorrentFile).slice(0, 5)) {
       set(`${f.name} okunuyor…`);
       if (f.size > MAX_TORRENT_BYTES) throw new Error(`${f.name}: torrent dosyası çok büyük.`);
-      out.push(infoText(await parseTorrent(new Uint8Array(await f.arrayBuffer())), 'Torrent dosyası'));
+      const info = await parseTorrent(new Uint8Array(await f.arrayBuffer()));
+      out.push(infoText(info, 'Torrent dosyası'));
+      if (!offer) offer = { ...torrentSource(info, { from: 'file' }), kind: 'Torrent', origin: 'torrent' };
     }
     if (!out.length) throw new Error('Okunacak .torrent dosyası yok.');
-    return { text: `${out.join('\n\n---\n\n')}\n\nClass torrent indirmez; dosyayı bilgisayarındaki torrent istemcisinde açabilirsin.` };
+    /* birden çok dosyada "Kaynaklara ekle" yalnız ilkini ekler; hepsi için "kaynaklara ekle" yazıp gönder */
+    return { text: `${out.join('\n\n---\n\n')}\n\nClass torrent indirmez; dosyayı bilgisayarındaki torrent istemcisinde açabilirsin.${out.length > 1 ? ' Hepsini kaynak yapmak için dosyaları ekleyip “kaynaklara ekle” yaz.' : ''}`, offer: out.length === 1 ? offer : null };
   }
   if (!files?.length) throw new Error('Torrent yapılacak dosya yok: önce dosyaları ekle (📎), sonra “torrent yap” yaz.');
   const { entries, single, folder } = filesToEntries(files);

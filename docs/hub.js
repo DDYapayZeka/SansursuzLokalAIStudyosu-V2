@@ -408,7 +408,7 @@ function pWeb() {
       await task(`/ara ${cut(qq)}`, 'Web', 'Aranıyor', async (set, signal) => {
         const src = await webSearch(qq, set, signal);
         list.replaceChildren(...src.map((r) => { const cb = el('input', { type: 'checkbox', checked: !!r.content }); const row = el('label', { className: 'hbRes' }, cb, el('span', {}, el('b', { textContent: r.title || r.url }), el('small', { textContent: r.url }), el('span', { textContent: (r.snippet || '').slice(0, 220) }), el('em', { textContent: r.content ? `${r.content.length} karakter içerik okundu` : 'yalnızca özet' }))); row._r = r; row._cb = cb; return row; }));
-        if (src.length) list.append(el('div', { className: 'stBtns' }, btn('Seçilenleri kaynak ekle', async () => { let n = 0; for (const row of list.querySelectorAll('.hbRes')) if (row._cb.checked) { const r = row._r; await A().addSource(r.title || r.url, `Kaynak: ${r.url}\n\n${r.content || r.snippet || ''}`, 'Web'); n++; } st.set(`${n} kaynak eklendi.`, 'ok'); }, 'primary')));
+        if (src.length) list.append(el('div', { className: 'stBtns' }, btn('Seçilenleri kaynak ekle', async () => { let n = 0; await (A().srcBatch || ((f) => f()))(async () => { for (const row of list.querySelectorAll('.hbRes')) if (row._cb.checked) { const r = row._r; await A().addSource(r.title || r.url, `Kaynak: ${r.url}\n\n${r.content || r.snippet || ''}`, 'Web'); n++; } }); st.set(`${n} kaynak eklendi.`, 'ok'); }, 'primary')));
         st.set(src.length ? `${src.length} sonuç.` : 'Sonuç bulunamadı.', src.length ? 'ok' : 'err');
         return webMsg(qq, src);
       }, st);
@@ -425,7 +425,7 @@ function pWeb() {
       if (s.ok) { const j = await J('/api/fetch-url', { method: 'POST', body: { url: u } }); title = j.title; text = j.text; }
       else { const r = await fetch(u); const h = new DOMParser().parseFromString(await r.text(), 'text/html'); h.querySelectorAll('script,style,nav,footer,header,aside').forEach((n) => n.remove()); title = h.title || u; text = (h.body?.innerText || h.body?.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); }
       if (!text) throw new Error('Sayfada okunabilir metin bulunamadı.');
-      await A().addSource(title, `Kaynak: ${u}\n\n${text}`, 'Web'); st.set(`“${title}” kaynak olarak eklendi.`, 'ok'); url.value = '';
+      await A().addSource(title, `Kaynak: ${u}\n\n${text}`, 'Web', '', { silent: true }); st.set(`“${title}” kaynak olarak eklendi.`, 'ok'); url.value = '';
       if (A()?.current?.()) A().chatTask({ via: 'Web', label: 'Kaynak eklendi', run: async () => ({ text: `**Kaynak eklendi:** [${title.replace(/[[\]]/g, '')}](${u}) · ${text.length} karakter` }) }).catch(() => {});
     } catch (e) { st.set(srvState?.ok ? 'Eklenemedi: ' + e.message : 'Tarayıcı bu siteyi doğrudan okuyamadı (CORS). Yerel sunucuyla açınca her site eklenebilir.', 'err'); }
     finally { addUrl.disabled = false; }

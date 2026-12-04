@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=115">
+<link rel="stylesheet" href="style.css?v=116">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -86,7 +86,7 @@
     <div class="row two">
       <button class="pillAct" id="addFile"><i data-ic="plus"></i><span>Kaynak ekle</span></button>
       <button class="pillAct" id="addNote" hidden><i data-ic="plus"></i><span>Not oluştur</span></button>
-      <input type="file" id="fileInput" accept=".pdf,.txt,.md,.markdown,.csv,.html,.htm,.json,.rb,.rake,.gemspec,.py,.pyw,.java,.js,.mjs,.cjs,.jsx,.ts,.tsx,.go,.docx,.pptx,.xlsx,.odt,.odp,.ods,.epub,text/*,audio/*,video/*" multiple hidden>
+      <input type="file" id="fileInput" accept=".pdf,.txt,.md,.markdown,.csv,.html,.htm,.json,.rb,.rake,.gemspec,.py,.pyw,.java,.js,.mjs,.cjs,.jsx,.ts,.tsx,.go,.docx,.pptx,.xlsx,.odt,.odp,.ods,.epub,.torrent,application/x-bittorrent,text/*,audio/*,video/*" multiple hidden>
     </div>
     <div class="srcMore">
       <button class="srcAct" id="addText" type="button" title="Metin yapıştır"><i data-ic="paste"></i><span>Metin yapıştır</span></button>
@@ -194,17 +194,22 @@
 <dialog id="srcDlg" aria-labelledby="srcDlgT">
   <form method="dialog" class="dlg addDlg">
     <div class="adHead"><h3 id="srcDlgT">Kaynak ekle</h3><button class="ib adX" value="close" title="Kapat (Esc)" aria-label="Kapat"><i data-ic="close"></i></button></div>
-    <p class="muted">Not defterin bu kaynaklara dayanarak cevap verir. Kaynaklar yalnız bu cihazda, tarayıcının deposunda saklanır.</p>
-    <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="dropHint">
-      <div class="dropIco" data-ic="up"></div><b>Dosya seç ya da buraya bırak</b>
-      <small id="dropHint">PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, TXT, MD, HTML ve kod dosyaları; yerel sunucuyla ses ve video (yazıya dökülür).</small>
+    <div class="adOmni">
+      <span class="adOmniIc" data-ic="plus" aria-hidden="true"></span>
+      <textarea id="srcOmni" rows="1" placeholder="Adres, DOI, magnet, künye ya da konu yaz…" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Adres, DOI, magnet, künye ya da konu" aria-describedby="srcOmniSt"></textarea>
+      <button class="btn primary adGo" type="button" id="srcOmniGo">Ekle</button>
     </div>
-    <div class="adOpts" role="group" aria-label="Diğer ekleme yolları">
-      <button class="adOpt" type="button" id="dlgText"><span class="adIc" data-ic="paste"></span><span class="adTx"><b>Metin yapıştır</b><small>Not, alıntı ya da makale metni</small></span></button>
-      <button class="adOpt" type="button" id="dlgWeb"><span class="adIc" data-ic="globe"></span><span class="adTx"><b>Web adresi</b><small>Sayfayı adresiyle ekle</small></span></button>
-      <button class="adOpt" type="button" id="dlgDoi"><span class="adIc" data-ic="quote"></span><span class="adTx"><b>DOI / künye</b><small>Makale bilgilerini getir ya da elle gir</small></span></button>
+    <p class="adSt" id="srcOmniSt" role="status" aria-live="polite"></p>
+    <div class="drop adDrop" id="drop" tabindex="0" role="button" aria-describedby="dropHint">
+      <div class="dropIco" data-ic="up"></div><span class="adDropTx"><b>Dosya seç ya da buraya bırak</b><small id="dropHint">PDF, Word, PowerPoint, Excel, EPUB, metin, kod, .torrent · yerel sunucuyla ses ve video</small></span>
+    </div>
+    <div class="adChips" role="group" aria-label="Diğer ekleme yolları">
+      <button class="adChip" type="button" id="dlgText"><span class="adChipIc" data-ic="paste"></span>Metin yapıştır</button>
+      <button class="adChip" type="button" id="dlgDoi"><span class="adChipIc" data-ic="quote"></span>Künyeyi elle gir</button>
+      <button class="adChip" type="button" id="dlgWeb"><span class="adChipIc" data-ic="globe"></span>Web ve arşiv</button>
     </div>
     <ul class="adJobs" id="srcJobs" aria-label="Eklenen dosyalar" hidden></ul>
+    <p class="adTip">Sohbete de yazabilirsin: <q>10.1038/… kaynak ekle</q>, <q>magnet:… kaynaklara ekle</q>, <q>kaynakları torrent olarak paylaş</q>. Eklediğin her kaynak sohbette de görünür; kaynaklar yalnız bu cihazda saklanır.</p>
   </form>
 </dialog>
 
@@ -266,7 +271,7 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=110"></script>
+<script type="module" src="app.js?v=111"></script>
 <script type="module" src="agents/index.js?v=91"></script>
 <script type="module" src="devtask-ui.js?v=3"></script>
 <script type="module" src="models-ui.js?v=9"></script>
@@ -280,12 +285,13 @@
 <script type="module" src="translate.js?v=74"></script>
 <script type="module" src="hero.js?v=73"></script>
 <script type="module" src="contact.js?v=73"></script>
-<script type="module" src="hub.js?v=96"></script>
+<script type="module" src="hub.js?v=97"></script>
 <script type="module" src="dock.js?v=74"></script>
 <script type="module" src="slide.js?v=90"></script>
 <script type="module" src="storage.js?v=73"></script>
 <script type="module" src="settings.js?v=77"></script>
 <script type="module" src="reveal.js?v=74"></script>
-<script type="module" src="discover-ui.js?v=1"></script>
+<script type="module" src="discover-ui.js?v=2"></script>
+<script type="module" src="srcadd-ui.js?v=1"></script>
 </body>
 </html>
