@@ -102,3 +102,31 @@ test('bulanıklık düz renkli görüntüyü değiştirmez, keskin kenarı yumu�
   assert.deepEqual(cropBox(900, 1600, '16:9'), { x: 0, y: 547, w: 900, h: 506 });
   assert.equal(describe([{ op: 'gray' }, { op: 'rotate', deg: 90 }]), 'siyah beyaz · 90° döndürüldü');
 });
+
+test('rötuş istekleri: nesne / yazı silme, yazı değiştirme, genişletme (Türkçe karaktersiz yazım dahil)', async () => {
+  const { retouchRequest, editRequest } = await import('../docs/agents/intent.js');
+  const R = (t) => retouchRequest(t);
+  assert.deepEqual(R('öndeki nesneyi kaldır'), { kind: 'erase', target: 'object' });
+  assert.deepEqual(R('arkadaki adamı sil'), { kind: 'erase', target: 'object' });
+  assert.deepEqual(R('kabloları kaldırır mısın'), { kind: 'erase', target: 'object' });
+  assert.deepEqual(R('fotoğraftaki yazıyı sil'), { kind: 'erase', target: 'text' });
+  assert.deepEqual(R('yaziyi sil'), { kind: 'erase', target: 'text' });
+  assert.deepEqual(R('logoyu kaldır'), { kind: 'erase', target: 'text' });
+  assert.deepEqual(R('yazıyı "İndirim %50" yap'), { kind: 'text', newText: 'İndirim %50', oldText: '' });
+  assert.deepEqual(R('"SALE" yazısını "İNDİRİM" yap'), { kind: 'text', newText: 'İNDİRİM', oldText: 'SALE' });
+  assert.deepEqual(R('yazıyı Merhaba yap'), { kind: 'text', newText: 'Merhaba', oldText: '' });
+  assert.deepEqual(R('yazıyı deistir'), { kind: 'text', newText: '', oldText: '' });
+  assert.deepEqual(R('fotoyu expend et'), { kind: 'expand', ratio: '', pct: 0, sides: [] });
+  assert.deepEqual(R('16:9 genişlet'), { kind: 'expand', ratio: '16:9', pct: 0, sides: [] });
+  assert.deepEqual(R('kare olarak genişlet'), { kind: 'expand', ratio: '1:1', pct: 0, sides: [] });
+  assert.deepEqual(R('sağa doğru %50 genişlet'), { kind: 'expand', ratio: '', pct: 50, sides: ['right'] });
+  /* rötuş olmayanlar */
+  assert.equal(R('arka planı kaldır'), null); /* görsel modeli yolu */
+  assert.equal(R('yazıyı ingilizceye çevir'), null);
+  assert.equal(R('fotoğraf hakkında şiir yaz'), null);
+  assert.equal(R('yazı nedir'), null);
+  /* düzenleme yönlendiricisi: rötuş fotoğraf varken düzenleme sayılır, fotoğraf yokken sayılmaz */
+  assert.deepEqual(editRequest('logoyu kaldır', { hasImage: true }).retouch, { kind: 'erase', target: 'text' });
+  assert.equal(editRequest('logoyu kaldır', { hasImage: false }), null);
+  assert.equal(editRequest('arka planı kaldır', { hasImage: true }).generative, true);
+});

@@ -32,6 +32,9 @@ test('sunucu /api/images/edit: geçersiz fotoğraf 400, model yokken 503 (sahte 
   const empty = await post('/api/images/edit', { prompt: 'arka planı deniz yap' });
   assert.equal(empty.status, 400); assert.equal(empty.j.code, 'BAD_IMAGE');
 
+  const badMask = await post('/api/images/edit', { prompt: 'yazıyı sil', image: 'data:image/png;base64,iVBORw0KGgo=', mask: '<<<' });
+  assert.equal(badMask.status, 400); assert.equal(badMask.j.code, 'BAD_MASK');
+
   const none = await post('/api/images/edit', { prompt: 'arka plani deniz yap', image: 'data:image/png;base64,iVBORw0KGgo=', width: 512, height: 512 });
   if (none.j.code !== 'NO_LOCAL_IMAGE_MODEL') { t.skip(`bu makinede yerel görsel modeli var (${none.j.code || none.status})`); return; }
   assert.equal(none.status, 503); assert.equal(none.j.ok, false); assert.match(none.j.error, /SD-Turbo/);

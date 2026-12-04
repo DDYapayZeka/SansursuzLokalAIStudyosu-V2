@@ -16,7 +16,10 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
+import { researchNode, SI as SCI_IC } from './research-ui.js';
+import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
@@ -395,6 +398,8 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
 
 /* ---------------- Durum ---------------- */
 let notebooks = [], nb = null, sources = [], notes = [], outputs = [], chat = [], busy = false, abortCtl = null;
+/* bilimsel araştırma kipi: 'off' | 'fast' | 'deep' (yalnız bu cihazda hatırlanır) */
+let sciMode = (() => { try { const v = localStorage.getItem('class-sci'); return v === 'fast' || v === 'deep' ? v : 'off'; } catch { return 'off'; } })();
 const activeTasks = new Set();
 let bumpActivity = () => {};
 function busyUi(on) {
@@ -444,6 +449,7 @@ function renderSources() {
   $('#selAll').checked = sources.length > 0 && on === sources.length;
   $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
   $('#q').placeholder = on ? 'Soru sorun ya da bir iş yazın (ör. görsel üret, özet çıkar)' : 'Bir şey sorun ya da görsel üretin';
+  sciPlaceholder();
   renderSideTags();
 }
 function renderNotes() { renderOutputs(); }
@@ -615,6 +621,7 @@ function msgNode(m, i) {
   if (mm.audio || mm.video || mm.img) bd.append(mediaCard(mm));
   if (m.kind === 'slides') bd.append(slidesNode(m));
   else if (m.kind === 'web') bd.append(webNode(m));
+  else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
@@ -1169,6 +1176,53 @@ async function sendPlain(t) {
   await ask(t, { reply: rq, atts, fileCtx });
 }
 $('#attBtn').onclick = () => $('#chatFile').click();
+
+/* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
+   Sohbet kutusundaki Bilim düğmesi: Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
+   Seçim yalnız bu cihazda hatırlanır. Açıkken yazılan her soru araştırmaya gider (yine onay kartıyla). */
+const sciDeps = { md, showMenu, toast: (t) => toast(t), addSource: (...a) => addSource(...a), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
+function sciPlaceholder() {
+  const b = $('#sciBtn'); if (!b) return;
+  b.classList.toggle('on', sciMode !== 'off'); b.setAttribute('aria-pressed', String(sciMode !== 'off'));
+  b.querySelector('span').textContent = sciMode === 'deep' ? 'Derin +' : 'Bilim';
+  b.classList.toggle('deep', sciMode === 'deep');
+  b.title = sciMode === 'off' ? 'Bilimsel araştırma kipi (kapalı)' : `Bilimsel araştırma: ${sciMode === 'deep' ? 'Derin +' : 'Hızlı'}`;
+  b.setAttribute('aria-label', b.title);
+  if (sciMode === 'off') return;
+  const last = [...chat].reverse().find((m) => m.role !== 'user' && !m.card);
+  $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma: bilimsel bir soru sor…' : 'Bilimsel bir soru sor…';
+}
+function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }
+{ const b = $('#sciBtn'); if (b) { b.querySelector('i').outerHTML = SCI_IC.flask; b.onclick = () => showMenu(b, [
+  { label: 'Kapalı', sub: 'Normal sohbet', run: () => setSciMode('off') },
+  { label: 'Hızlı araştırma', sub: '2 arama · OpenAlex · makale özetleri', run: () => setSciMode('fast') },
+  { label: 'Derin +', sub: '3 sorgu · OpenAlex + Europe PMC · açık erişim tam metin', run: () => setSciMode('deep') },
+], { title: 'Bilimsel araştırma' }); sciPlaceholder(); } }
+const slimPaper = (p) => ({ ...p, abstract: String(p.abstract || '').slice(0, 1500) });
+async function sciAsk(t, mode = 'fast') {
+  const { research } = await import('./scholar.js');
+  const hasModel = ['wllama', 'server', 'openai'].includes(engine.kind);
+  const prev = [...chat].reverse().find((m) => m.kind === 'research' && !m.err && !m.live);
+  const history = prev ? [{ role: 'user', content: String(prev.sci?.question || '').slice(0, 300) }, { role: 'assistant', content: plain(prev.text).slice(0, 700) }] : [];
+  const budget = Math.round(Math.max(2500, Math.min(24000, (engine.nctx || 4096) * 2.2)));
+  return chatTask({ cmd: t, via: 'Bilimsel araştırma', label: `${SCI_MODES[mode].label} araştırma`, run: async (set, signal) => {
+    const m = chat[chat.length - 1];
+    m.kind = 'research'; m.text = ''; m.sci = { mode, question: t, steps: [], papers: [], phase: 'plan' };
+    const paint = () => { const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) { n.replaceChildren(researchNode(m, sciDeps)); const b = $('#msgs'); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 160) b.scrollTop = b.scrollHeight; } };
+    let raf = 0; const later = () => { bumpActivity(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (m.live) paint(); }); };
+    paint();
+    const stream = hasModel ? async (msgs, o) => { let txt = ''; await chatStream(msgs, { signal: o.signal, maxTokens: Math.max(700, CFG.maxTokens || 0), onToken: (x) => { txt += x; m.text = txt; later(); }, onUsage: (u) => usage.add({ ...u, kind: 'araştırma', label: engine.label || CFG.engine }) }); return txt; } : null;
+    const r = await research(t, {
+      mode, signal, budget, history, context: prev?.sci?.question || '',
+      fetchFn: (u, o) => fetch(u, o),
+      complete: hasModel ? (msgs, o) => complete(msgs, { ...o, signal }) : null, stream,
+      onStep: (st, steps) => { m.sci.steps = steps.map((x) => ({ ...x })); later(); },
+      onPhase: (ph) => { m.sci.phase = ph; if (ph === 'write') m.text = ''; later(); },
+      onPapers: (ps) => { m.sci.papers = ps; later(); },
+    });
+    return { kind: 'research', text: r.answer, sci: { mode, question: t, steps: r.steps, papers: r.papers.map(slimPaper), bad: r.bad, refsDropped: r.refsDropped, wrote: r.wrote, used: r.used, fullTextUsed: r.fullTextUsed, model: r.wrote ? (engine.label || CFG.engine || 'model') : '' } };
+  } }).finally(() => sciPlaceholder());
+}
 $('#chatFile').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addPending(f); };
 { const pc = $('#panelChat'); let dn = 0;
   pc.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { dn++; pc.classList.add('dropOn'); } });
@@ -1212,52 +1266,12 @@ function redo(t) {
   ask(t);
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
-const NAT = [
-  [/^(?:görsel|resim|fotoğraf|illüstrasyon|çizim)\s+(?:üret|oluştur|çiz|yap)\s*[:,-]?\s*(.*)$/i, 'image'],
-  [/^(.{3,}?)\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?)\s+(?:çiz|oluştur|üret|yap)\s*[.!]*$/i, 'image'],
-  [/^(.{3,}?)\s+çiz\s*[.!]*$/i, 'image'],
-  [/^(.{3,}?)\s+(?:videosu(?:nu)?)\s+(?:oluştur|üret|yap|çek)\s*[.!]*$/i, 'video'],
-  [/^(.{3,}?)\s+(?:müziği(?:ni)?|müzik|şarkısı(?:nı)?|şarkı)\s+(?:oluştur|üret|yap|bestele)\s*[.!]*$/i, 'music'],
-  [/^(?:bunu|son cevabı|cevabı|onu)\s+seslendir\s*[.!]*$/i, 'tts', ''],
-  [/^seslendir\s*[:,-]\s*(.+)$/i, 'tts'],
-  [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i, 'web'],
-];
-/* Araçlar artık yazıyla da çalışır: "zihin haritası çıkar", "sesli özet hazırla", "bilgi kartları yap", "SSS hazırlar mısın"…
-   Ad + emir kipi (ya da "… mısın") gerekir; soru cümleleri ("zihin haritası nedir?") sohbete gider. */
-const TOOL_NAT = [
-  [/sesli\s+özet|podcast/i, 'podcast'],
-  [/zihin\s+harita/i, 'map'],
-  [/görsel\s+özet|infografi[kğ]|bilgi\s+grafiğ/i, 'infographic'],
-  [/bilgi\s+kart|flash\s*card|ezber\s+kart/i, 'cards'],
-  [/quiz|kısa\s+sınav|çoktan\s+seçmeli|(?:^|\s)test(?=\s+(?:hazırla|oluştur|üret))/i, 'quiz'],
-  [/ana\s+fikir/i, 'fikir'],
-  [/(?:^|\s)sss(?:\s|$|[.!?]|'|’)|sık\s+sorulan\s+soru/i, 'sss'],
-  [/çalışma\s+rehber/i, 'rehber'],
-];
-const TOOL_VERB = /(?:^|\s)(?:çıkar|oluştur|hazırla|yap|üret|ver|göster|yaz|getir|başlat)(?:[ıiuü]?r\s+m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?|ar\s+m[ıi]s[ıi]n(?:[ıi]z)?|er\s+mis[i]n(?:iz)?)?(?:\s+lütfen)?\s*[.!?]*$/i;
-const TOOL_ASK = /(?:^|\s)(?:nedir|ne\s+demek|nasıl|neden|niçin|niye|kaç|hangi)(?:\s|$|[?.!])/i;
+/* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
 function toolCmd(t) {
-  if (t.length > 160 || TOOL_ASK.test(t)) return false;
-  for (const [rx, id] of TOOL_NAT) {
-    const m = t.match(rx); if (!m) continue;
-    const rest = t.slice(m.index + m[0].length).replace(/^\S*/, '').replace(/[.!]+$/, '').trim();
-    const words = (x) => x.split(/\s+/).filter(Boolean).length;
-    const verb = TOOL_VERB.test(t) && words(rest.replace(TOOL_VERB, '')) <= 2;
-    if (!(verb || (!rest && words(t.slice(0, m.index)) <= 2 && !/\?$/.test(t)))) continue;
-    const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
-    return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
-  }
-  return false;
+  const id = toolMatch(t); if (!id) return false;
+  const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
+  return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
 }
-/* Stüdyolar yazıyla: "ses stüdyosunu aç", dosyasız "yazıya dök" (dosya seçtirir), "<adres> kaynak ekle" */
-const STUDIO_NAMES = [[/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
-const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
-const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)\s*[.!]*$/i;
-const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
-const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
-/* Modeller, Sistem ve Dönüştür sohbetten: iş burada çalışır, sonuç sohbete düşer */
-const MODELISH = /gemma|qwen|llama|phi|mistral|deepseek|smol|granite|minicpm|lfm|\.gguf|\b\d+(?:\.\d+)?b\b/i;
-const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
 const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
 /* take(): bekleyen ekler ancak iş onaylanınca alınır (onay kartı beklerken dosyalar kaybolmasın) */
 function hubChat(t, via, fn, take) {
@@ -1291,24 +1305,17 @@ function toolChat(t) {
     }, takeFiles);
   }
   if (!C) return false;
-  if (/^(?:modelleri?\s+(?:listele|göster|getir)|yüklü\s+modeller(?:i\s+göster)?|model\s+listesi|hangi\s+modeller\s+var)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Modeller', C.models);
-  let m = t.match(/^(?:hugging\s*face['’]?(?:te|de|ta|da)?|hf['’]?(?:de|te)?|gguf)\s+(.+?)\s+(?:ara|bul)\s*[.!]*$/i);
-  if (m) return hubChat(t, 'Modeller', (set, sg) => C.hf(m[1], set, sg));
-  m = t.match(/^(.+?)\s+modelini\s+indir\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+indir\s*[.!]*$/i));
-  if (m) return hubChat(t, 'Modeller', (set, sg) => C.download(m[1], set, sg));
-  m = t.match(/^(.+?)\s+modelini\s+(?:kullan|yükle|başlat|seç)\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+(?:kullan|yükle|başlat)\s*[.!]*$/i));
-  if (m) return hubChat(t, 'Modeller', (set, sg) => C.use(m[1], set, sg));
-  if (/^(?:güncelleme\s+var\s+mı|güncellemeleri?\s+(?:denetle|kontrol\s+et)|sürüm\s+güncel\s+mi)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateCheck);
-  if (/^(?:güncellemeyi\s+uygula|class['’]?ı\s+güncelle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.updateApply);
-  if (/^(?:diski\s+temizle|önbelleği\s+temizle|temizlik\s+yap|gereksiz\s+dosyaları\s+temizle)\s*[.!]*$/i.test(t)) return hubChat(t, 'Sistem', C.cleanup);
-  if (/^(?:sistem\s+(?:durumu|bilgisi)|tanılama|donanım(?:ım)?(?:\s+ne)?|bilgisayarım(?:ın)?\s+özellikleri)\s*[.!?]*$/i.test(t)) return hubChat(t, 'Sistem', C.sysInfo);
-  if (/(?:hugging\s*face|\bhf)\s+(?:anahtar|token)/i.test(t)) { clearQ(); keyCard('hf', '', t); return true; }
-  return false;
+  const h = hubMatch(t);
+  if (!h) return false;
+  if (h.kind === 'hfKey') { clearQ(); keyCard('hf', '', t); return true; }
+  const via = ['models', 'hf', 'download', 'use'].includes(h.kind) ? 'Modeller' : 'Sistem';
+  const fn = { models: C.models, hf: (set, sg) => C.hf(h.arg, set, sg), download: (set, sg) => C.download(h.arg, set, sg), use: (set, sg) => C.use(h.arg, set, sg), updateCheck: C.updateCheck, updateApply: C.updateApply, cleanup: C.cleanup, sysInfo: C.sysInfo }[h.kind];
+  return hubChat(t, via, fn);
 }
 function studioText(t) {
   if (toolChat(t)) return true;
-  const o = t.match(STUDIO_OPEN);
-  if (o) { const id = STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1]; if (id && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(id); return true; } }
+  const so = studioOpen(t);
+  if (so && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(so); return true; }
   if (!pending.length && STT_BARE.test(t)) return want('Yazıya dökme ajanı', () => { clearQ(); studioCmd('stt', '', t); });
   const u = t.match(URL_ADD);
   if (u && URL_VERB.test(t) && !/youtu\.?be/i.test(u[1])) {
@@ -1357,8 +1364,12 @@ async function chatImageFile({ m, a }) {
 const STUDIO_AGENT = { image: 'Görsel ajanı', tts: 'Seslendirme ajanı', music: 'Müzik ajanı', video: 'Video ajanı', web: 'Web araştırma ajanı', stt: 'Yazıya dökme ajanı' };
 function routeCmd(t) {
   if (t.length > 400) return false;
+  t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
+  /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
+  const sci = pending.length ? null : sciMode !== 'off' ? sciMode : sciIntent(t);
+  if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
   if (!pending.length && toolCmd(t)) return true;
   if (studioText(t)) return true;
   /* düzenleme isteği ama fotoğraf eklenmemiş: sohbetteki son fotoğraf düzenlenir ("bunu siyah beyaz yap") */
@@ -1372,7 +1383,8 @@ function routeCmd(t) {
   }
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
-  for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) return want(STUDIO_AGENT[kind] || 'Stüdyo', () => { clearQ(); studioCmd(kind, fixed ?? m[1].trim(), t); }); }
+  const nat = natMatch(t);
+  if (nat) return want(STUDIO_AGENT[nat.kind] || 'Stüdyo', () => { clearQ(); studioCmd(nat.kind, nat.arg, t); });
   return false;
 }
 let planOnly = null;

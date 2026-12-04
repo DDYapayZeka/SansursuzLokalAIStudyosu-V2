@@ -18,7 +18,7 @@ const path     = require("path");
 const { spawn, spawnSync, execSync, execFileSync, exec, execFile } = require("child_process");
 const { createHash } = require("crypto");
 const { comprehensiveWebSearch } = require("../search/core");
-const { fetchPageContent } = require("../search/content");
+const { fetchPageContent, assertPublicUrl } = require("../search/content");
 const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit.cjs");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
@@ -11682,13 +11682,16 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // POST /api/images/generate - Unified image generation endpoint for chat & studio
   // Automatically selects & starts the available local image backend (sd-server / OpenVINO / CoreML)
   // and remembers the active LLM so subsequent text chat auto-reloads seamlessly.
-  // POST /api/images/edit - aynı motorla fotoğraf düzenleme (img2img): { prompt, image: dataURL|base64, strength, width, height }
+  // POST /api/images/edit - aynı motorla fotoğraf düzenleme (img2img): { prompt, image: dataURL|base64, strength, width, height, mask?: dataURL (beyaz = yeniden çiz) }
   if ((req.url === "/api/images/generate" || req.url === "/api/images/edit") && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
     const isEdit = req.url === "/api/images/edit";
     const initImage = isEdit ? String(body.image || "").replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "") : "";
     if (isEdit && (!initImage || !/^[A-Za-z0-9+/=]+$/.test(initImage))) return json(res, 400, { ok: false, code: "BAD_IMAGE", error: "Düzenlenecek fotoğraf gelmedi (image alanı boş ya da geçersiz)." });
+    /* isteğe bağlı maske (beyaz = yeniden çizilecek yer): nesne silme, yazı silme, genişletme */
+    const maskImage = isEdit && body.mask ? String(body.mask).replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "") : "";
+    if (maskImage && !/^[A-Za-z0-9+/=]+$/.test(maskImage)) return json(res, 400, { ok: false, code: "BAD_MASK", error: "Maske geçersiz (base64 PNG bekleniyor)." });
     const strength = Math.max(0.15, Math.min(0.9, Number(body.strength) || 0.55));
     let checked;
     try { checked = validateImageRequest(body); } catch (err) { return json(res, err.status || 400, { ok: false, code: "BAD_PROMPT", error: err.message }); }
@@ -11750,6 +11753,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           batch_size: 1,
         };
         if (isEdit) Object.assign(sdPayload, { init_images: [initImage], denoising_strength: strength });
+        if (maskImage) Object.assign(sdPayload, { mask: maskImage, mask_blur: 4, inpainting_fill: 1, inpaint_full_res: false, inpainting_mask_invert: 0 });
         let sdRes;
         try { sdRes = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/${isEdit ? "img2img" : "txt2img"}`, sdPayload, 600000); }
         catch (e) {
@@ -11911,6 +11915,38 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 200, { ok: true, url: target, title: page.title || target, text: String(page.text || "").slice(0, 400000) });
     } catch (err) {
       return json(res, 502, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/fetch-pdf — Class: açık erişim makale PDF'ini uygulama içi görüntüleyiciye getirir (yayıncı CORS izni vermediğinde).
+  // Her yönlendirme adımı yeniden denetlenir (yerel/özel ağ engelli), en çok 60 MB, içerik gerçekten PDF olmalı (%PDF-).
+  if (req.url === "/api/fetch-pdf" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    let next = String(body.url || "").trim();
+    if (!/^https?:\/\//i.test(next)) return json(res, 400, { ok: false, code: "BAD_URL", error: "Geçerli bir http(s) adresi girin." });
+    const MAX = 60 * 1024 * 1024;
+    try {
+      let r = null;
+      for (let hop = 0; hop < 6; hop++) {
+        await assertPublicUrl(next);
+        r = await fetch(next, { redirect: "manual", signal: AbortSignal.timeout(30000), headers: { "User-Agent": "Class-PDF/1.0", Accept: "application/pdf,*/*;q=0.5" } });
+        if ([301, 302, 303, 307, 308].includes(r.status)) { const loc = r.headers.get("location"); if (!loc) throw new Error("Yönlendirme adresi yok."); next = new URL(loc, next).toString(); r = null; continue; }
+        break;
+      }
+      if (!r) return json(res, 502, { ok: false, code: "REDIRECTS", error: "Çok fazla yönlendirme." });
+      if (!r.ok) return json(res, 502, { ok: false, code: "HTTP_" + r.status, error: `Yayıncı HTTP ${r.status} döndürdü.` });
+      const len = Number(r.headers.get("content-length") || 0);
+      if (len > MAX) return json(res, 413, { ok: false, code: "TOO_BIG", error: "PDF 60 MB'tan büyük." });
+      const chunks = []; let size = 0;
+      for await (const c of r.body) { size += c.length; if (size > MAX) return json(res, 413, { ok: false, code: "TOO_BIG", error: "PDF 60 MB'tan büyük." }); chunks.push(Buffer.from(c)); }
+      const buf = Buffer.concat(chunks);
+      if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") return json(res, 415, { ok: false, code: "NOT_PDF", error: "Bağlantı PDF değil (yayıncı sayfası ya da giriş ekranı olabilir)." });
+      res.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": buf.length, "Cache-Control": "no-store" });
+      return res.end(buf);
+    } catch (err) {
+      const blocked = /blocked|Only HTTP/i.test(String(err?.message));
+      return json(res, blocked ? 400 : 502, { ok: false, code: blocked ? "BLOCKED_URL" : "FETCH", error: blocked ? "Yerel ya da özel ağ adresleri açılamaz." : (err?.message || String(err)) });
     }
   }
 

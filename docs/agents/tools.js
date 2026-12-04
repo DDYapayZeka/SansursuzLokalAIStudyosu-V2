@@ -447,8 +447,19 @@ export function registerCoreTools(tools) {
     const file = files.find(isImageFile);
     if (!file) throw new Error('Düzenlenecek fotoğraf yok: fotoğrafı ekleyip yaz (ör. “bu fotoğrafı siyah beyaz yap”).');
     const req = editRequest(String(input.text || ''), { hasImage: true });
-    if (!req) throw new Error('Ne yapılsın? Ör. “siyah beyaz yap”, “90 derece döndür”, “kare kırp”, “daha parlak yap”, “arka planı deniz yap”.');
+    if (!req) throw new Error('Ne yapılsın? Ör. “siyah beyaz yap”, “90 derece döndür”, “kare kırp”, “öndeki nesneyi kaldır”, “yazıyı sil”, “yazıyı “İndirim” yap”, “16:9 genişlet”.');
     const base = String(file.name || 'fotograf').replace(/\.[^.]+$/, '');
+    /* rötuş (nesne / yazı silme, yazı değiştirme, genişletme): kullanıcı yeri pencerede işaretler, cihazda doldurulur */
+    if (req.retouch) {
+      if (typeof document === 'undefined') throw new Error('Rötuş penceresi tarayıcı ister.');
+      ctx.onPhase?.('Fotoğrafta düzeltilecek yeri işaretle…');
+      const { openRetouch } = await import('../retouch-ui.js');
+      let server = null; try { server = await ctx.harnesses.pick('server'); } catch {}
+      const r = await openRetouch(file.file || file, req.retouch, { signal: ctx.signal, server });
+      const ext = r.blob.type === 'image/jpeg' ? 'jpg' : 'png';
+      const suffix = { object: 'nesne-silindi', 'text-erase': 'yazi-silindi', text: 'yazi-degisti', expand: 'genisletildi' }[r.mode] || 'duzenlendi';
+      return { type: 'blob', mime: r.blob.type, filename: `${base}-${suffix}.${ext}`, blob: r.blob, size: r.blob.size, note: r.note, width: r.width, height: r.height };
+    }
     if (req.ops.length) {
       ctx.onPhase?.('Fotoğraf cihazda düzenleniyor…');
       const r = await editImage(file.file || file, req.ops);
@@ -457,7 +468,7 @@ export function registerCoreTools(tools) {
     }
     /* üretken düzenleme: yalnız yerel sunucu (ajan) */
     const server = await ctx.harnesses.pick('server');
-    if (!server) throw Object.assign(new Error('Bu düzenleme (arka plan, nesne silme / ekleme, tarz değiştirme) bir görsel modeli ister; bu cihazda yok, bu yüzden sahte sonuç gönderilmedi. Ajanla yapmak için Class’ı PC’de yerel sunucuyla aç ve bir görsel modeli (ör. SD-Turbo) indir. Modelsiz yapılabilenler: döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin.'), { off: true });
+    if (!server) throw Object.assign(new Error('Bu düzenleme (arka plan, nesne silme / ekleme, tarz değiştirme) bir görsel modeli ister; bu cihazda yok, bu yüzden sahte sonuç gönderilmedi. Ajanla yapmak için Class’ı PC’de yerel sunucuyla aç ve bir görsel modeli (ör. SD-Turbo) indir. Modelsiz yapılabilenler: döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin; nesne ya da yazı silme, yazı değiştirme ve genişletme (yeri sen işaretlersin).'), { off: true });
     ctx.onPhase?.('Ajan (yerel sunucu) fotoğrafı düzenliyor…');
     /* model 512–768 px ile çalışır: fotoğraf önce küçültülür, kenarlar 64'ün katına yuvarlanır */
     const small = await editImage(file.file || file, [], { maxSide: 768, mime: 'image/png' });

@@ -1,0 +1,107 @@
+/* Sohbet yönlendiricisinin saf parçaları (DOM'suz; Node'da derlemle sınanır: tests/route.test.mjs).
+   app.js › routeCmd bu tabloları ve eşleştiricileri kullanır; sıra routeCmd'deki sırayla aynıdır:
+   bilimsel araştırma → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
+   → fotoğraf düzenle → ajanlar (agents/core.js › match) → doğal stüdyo emirleri → sohbet. */
+import { trRestore } from './trfix.js';
+import { editRequest, imageRequest, videoRequest } from './intent.js';
+import { sciIntent } from '../scholar.js';
+
+export { trRestore };
+
+/* ---------- Araçlar: "zihin haritası çıkar", "sesli özet hazırla", "SSS hazırlar mısın"… ---------- */
+export const TOOL_NAT = [
+  [/sesli\s+özet|podcast/i, 'podcast'],
+  [/zihin\s+harita/i, 'map'],
+  [/görsel\s+özet|infografi[kğ]|bilgi\s+grafiğ/i, 'infographic'],
+  [/bilgi\s+kart|flash\s*card|ezber\s+kart/i, 'cards'],
+  [/quiz|kısa\s+sınav|çoktan\s+seçmeli|(?:^|\s)test(?=\s+(?:hazırla|oluştur|üret))/i, 'quiz'],
+  [/ana\s+fik(?:ir|ri)/i, 'fikir'],
+  [/(?:^|\s)sss(?:\s|$|[.!?]|'|’)|sık\s+sorulan\s+soru/i, 'sss'],
+  [/çalışma\s+rehber/i, 'rehber'],
+];
+export const TOOL_VERB = /(?:^|\s)(?:çıkar|oluştur|hazırla|yap|üret|ver|göster|yaz|getir|başlat)(?:[ıiuü]?r\s*m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?|ar\s*m[ıi]s[ıi]n(?:[ıi]z)?|er\s*mis[i]n(?:iz)?|y?[ae]bil[iı]r\s*m[ıiuü]s[ıiuü]n|sene|[ıiuü]n)?(?:\s+(?:lütfen|bana|hemen))*\s*[.!?]*$/i;
+export const TOOL_ASK = /(?:^|\s)(?:nedir|ne\s+demek|nasıl|neden|niçin|niye|kaç|hangi)(?:\s|$|[?.!])/i;
+/** Araç kimliği ya da null. Ad + emir kipi (ya da "… mısın") gerekir; soru cümleleri sohbete gider. */
+export function toolMatch(t) {
+  if (t.length > 160 || TOOL_ASK.test(t)) return null;
+  for (const [rx, id] of TOOL_NAT) {
+    const m = t.match(rx); if (!m) continue;
+    const rest = t.slice(m.index + m[0].length).replace(/^\S*/, '').replace(/[.!]+$/, '').trim();
+    const words = (x) => x.split(/\s+/).filter(Boolean).length;
+    const verb = TOOL_VERB.test(t) && words(rest.replace(TOOL_VERB, '')) <= 2;
+    if (verb || (!rest && words(t.slice(0, m.index)) <= 2 && !/\?$/.test(t))) return id;
+  }
+  return null;
+}
+
+/* ---------- Modeller ve Sistem: iş sohbette çalışır ---------- */
+export const MODELISH = /gemma|qwen|llama|phi|mistral|deepseek|smol|granite|minicpm|lfm|\.gguf|\b\d+(?:\.\d+)?b\b/i;
+/** { kind: 'models'|'hf'|'download'|'use'|'updateCheck'|'updateApply'|'cleanup'|'sysInfo'|'hfKey', arg } ya da null */
+export function hubMatch(t) {
+  if (/^(?:modelleri?\s+(?:listele|göster|getir)|yüklü\s+modeller(?:i\s+göster)?|model\s+listesi|hangi\s+modeller\s+var)\s*[.!?]*$/i.test(t)) return { kind: 'models' };
+  let m = t.match(/^(?:hugging\s*face['’]?(?:te|de|ta|da)?|hf['’]?(?:de|te)?|gguf)\s+(.+?)\s+(?:ara|bul)\s*[.!]*$/i);
+  if (m) return { kind: 'hf', arg: m[1] };
+  m = t.match(/^(.+?)\s+modelini\s+indir\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+indir\s*[.!]*$/i));
+  if (m) return { kind: 'download', arg: m[1] };
+  m = t.match(/^(.+?)\s+modelini\s+(?:kullan|yükle|başlat|seç)\s*[.!]*$/i) || (MODELISH.test(t) && t.match(/^(.+?)\s+(?:kullan|yükle|başlat)\s*[.!]*$/i));
+  if (m) return { kind: 'use', arg: m[1] };
+  if (/^(?:güncelleme\s+var\s+m[ıi]|güncellemeleri?\s+(?:denetle|kontrol\s+et)|sürüm\s+güncel\s+mi)\s*[.!?]*$/i.test(t)) return { kind: 'updateCheck' };
+  if (/^(?:güncellemeyi\s+uygula|class['’]?[ıi]\s+güncelle)\s*[.!]*$/i.test(t)) return { kind: 'updateApply' };
+  if (/^(?:diski\s+temizle|önbelleği\s+temizle|temizlik\s+yap|gereksiz\s+dosyaları\s+temizle)\s*[.!]*$/i.test(t)) return { kind: 'cleanup' };
+  if (/^(?:sistem\s+(?:durumu|bilgisi)|tanılama|donanım(?:ım)?(?:\s+ne)?|bilgisayarım(?:ın)?\s+özellikleri)\s*[.!?]*$/i.test(t)) return { kind: 'sysInfo' };
+  if (/(?:hugging\s*face|\bhf)\s+(?:anahtar|token)/i.test(t)) return { kind: 'hfKey' };
+  return null;
+}
+
+/* ---------- Stüdyolar yazıyla: "ses stüdyosunu aç", dosyasız "yazıya dök", "<adres> kaynak ekle" ---------- */
+export const STUDIO_NAMES = [[/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
+export const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
+export const studioOpen = (t) => { const o = t.match(STUDIO_OPEN); return o ? STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1] || null : null; };
+export const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)(?:[ae]r\s*m[ıi]s[ıi]n|[üu]n|sene)?\s*[.!]*$/i;
+export const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
+export const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
+export const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
+
+/* ---------- Doğal stüdyo emirleri (ajan eşleşmezse son çare) ---------- */
+export const NAT = [
+  [/^(?:görsel|resim|fotoğraf|illüstrasyon|çizim)\s+(?:üret|oluştur|çiz|yap)(?=[\s:,-]|$)\s*[:,-]?\s*(.*)$/i, 'image'],
+  [/^(.{3,}?)\s+(?:resmi(?:ni)?|görseli(?:ni)?|fotoğrafı(?:nı)?|çizimi(?:ni)?)\s+(?:çiz|oluştur|üret|yap)\s*[.!]*$/i, 'image'],
+  [/^(.{3,}?)\s+çiz\s*[.!]*$/i, 'image'],
+  [/^(.{3,}?)\s+(?:videosu(?:nu)?)\s+(?:oluştur|üret|yap|çek)\s*[.!]*$/i, 'video'],
+  [/^(.{3,}?)\s+(?:müziği(?:ni)?|müzik|şarkısı(?:nı)?|şarkı)\s+(?:oluştur|üret|yap|bestele)\s*[.!]*$/i, 'music'],
+  [/^(?:bunu|son cevabı|cevabı|onu)\s+seslendir\s*[.!]*$/i, 'tts', ''],
+  [/^seslendir\s*[:,-]\s*(.+)$/i, 'tts'],
+  [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i, 'web'],
+];
+export function natMatch(t) {
+  for (const [rx, kind, fixed] of NAT) { const m = t.match(rx); if (m) return { kind, arg: fixed ?? m[1].trim() }; }
+  return null;
+}
+
+/** Yönlendiricinin vereceği kararı söyler (sınamalar ve tanılama için; app.js aynı sırayı izler).
+ *  ctx: { files: [{name,type,img}], hasChatImage, sciMode: 'off'|'fast'|'deep', match: (t,{files}) => {pluginId,score} }
+ *  Dönen: 'sci:fast' | 'tool:map' | 'hub:models' | 'studio:tts' | 'stt' | 'url' | 'edit:chat' | 'agent:<id>' | 'nat:<kind>' | 'chat' */
+export function classify(text, ctx = {}) {
+  const t = ctx.noRestore ? String(text || '').trim() : trRestore(String(text || '').trim());
+  const files = ctx.files || [];
+  if (!t || t.length > 400) return 'chat';
+  if (/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*\S/i.test(t)) return 'task';
+  const sci = files.length ? null : ctx.sciMode && ctx.sciMode !== 'off' ? ctx.sciMode : sciIntent(t);
+  if (sci) return 'sci:' + sci;
+  if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
+  const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
+  if (imgs.length && !CONV_RX.test(t) && !editRequest(t, { hasImage: true }) && ctx.vision) return 'vision';
+  if (files.length && CONV_RX.test(t)) return 'convert';
+  const hub = hubMatch(t); if (hub) return 'hub:' + hub.kind;
+  const so = studioOpen(t); if (so) return 'studio:' + so;
+  if (!files.length && STT_BARE.test(t)) return 'stt';
+  const u = t.match(URL_ADD); if (u && URL_VERB.test(t) && !/youtu\.?be/i.test(u[1])) return 'url';
+  if (!imgs.length && ctx.hasChatImage && editRequest(t, { hasImage: true })) return 'edit:chat';
+  const route = ctx.match?.(t, { files });
+  if (route && route.score >= 8) return 'agent:' + route.pluginId;
+  const nat = natMatch(t); if (nat) return 'nat:' + nat.kind;
+  return 'chat';
+}
+
+/* sınamalarda kullanılan ayrıntılı çözümleyiciler */
+export { imageRequest, videoRequest, editRequest };
