@@ -5,7 +5,7 @@
    - Kaynaklar ve (altındaki) Notlar alttan açılan sayfada (altta #Kaynaklar çubuğu).
    - Sayfa aşağı kaydırınca kapanır: tutamaçtan ya da içerik en üstteyken içerikten aşağı çek.
      Tutamaçla boyu da ayarlanır (yukarı büyür); arka plana dokununca ya da Esc ile de kapanır.
-   - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Geçmiş / Tepkiler satırının altında (index.html).
+   - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Konular / Tepkiler satırının altında (index.html).
    Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca dar ekranda çalışır. */
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };

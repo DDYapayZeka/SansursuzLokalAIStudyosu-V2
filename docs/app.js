@@ -852,7 +852,7 @@ function needModel() {
   toast('Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo kipini seçebilirsin.');
   $('#modelDlg').showModal(); return true;
 }
-/* ---------------- Sohbet geçmişi: defter başına önceki sohbetler ----------------
+/* ---------------- Konular (sohbet geçmişi): defter başına önceki sohbetler ----------------
    Açık sohbet 'chat:<defter>' anahtarında kalır; "Yeni sohbet" onu 'chats:<defter>' arşivine taşır,
    arşivden seçilen sohbet yeniden açık sohbet olur. */
 const histKey = (id) => 'chats:' + id;
@@ -868,7 +868,7 @@ async function archiveCurrent() {
 async function updateHistN() { const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
   if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
-  await archiveCurrent(); releaseBlobUrls(); chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat'); toast('Yeni sohbet başladı. Öncekine Geçmiş’ten dönebilirsin.');
+  await archiveCurrent(); releaseBlobUrls(); chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat'); toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.');
 }
 let HD = null;
 function histDlg() {
@@ -876,8 +876,8 @@ function histDlg() {
   const list = el('ul', { className: 'list histList' });
   const nw = el('button', { type: 'button', className: 'btn primary histNew', innerHTML: IC.plus || '+' }, el('span', { textContent: 'Yeni sohbet' }));
   nw.onclick = () => { HD.d.close(); newChat(); };
-  const d = el('dialog', { className: 'fs hist', id: 'histDlg' }); d.dataset.title = '#Sohbet geçmişi';
-  d.append(el('div', { className: 'dlg' }, el('h2', { textContent: 'Sohbet geçmişi' }), el('p', { className: 'muted histSub' }), nw, list));
+  const d = el('dialog', { className: 'fs hist', id: 'histDlg' }); d.dataset.title = '#Konular';
+  d.append(el('div', { className: 'dlg' }, el('h2', { textContent: 'Konular' }), el('p', { className: 'muted histSub' }), nw, list));
   document.body.append(d); fsInit(d); fsGrip(d);
   HD = { d, list, sub: d.querySelector('.histSub') }; return HD;
 }
@@ -2419,8 +2419,8 @@ $('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
   ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
   { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
   { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
-  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet geçmişe taşınır', run: () => newChat() },
-  { icon: 'chat', label: 'Sohbet geçmişi', run: () => openHist() },
+  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Konular’a taşınır', run: () => newChat() },
+  { icon: 'chat', label: 'Konular', sub: 'Önceki sohbetler', run: () => openHist() },
   { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
   '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
 ]);
