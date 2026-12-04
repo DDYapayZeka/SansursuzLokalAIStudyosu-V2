@@ -430,7 +430,11 @@ function pWeb() {
     } catch (e) { st.set(srvState?.ok ? 'Eklenemedi: ' + e.message : 'Tarayıcı bu siteyi doğrudan okuyamadı (CORS). Yerel sunucuyla açınca her site eklenebilir.', 'err'); }
     finally { addUrl.disabled = false; }
   }, 'primary');
-  root.append(sec('Kaynak keşfet (web araması)', el('div', { className: 'hbRow' }, q, search)), list, sec('Adresten kaynak ekle', el('div', { className: 'hbRow' }, url, addUrl)), st);
+  /* Wayback arşivi: bölüm açılınca yüklenir (wayback-ui.js) */
+  const wb = el('div', { className: 'wbBox' });
+  import('./wayback-ui.js').then((m) => m.mountWayback(wb, { el, btn, field, input, chips, status, bar }))
+    .catch(() => wb.append(el('p', { className: 'hbNeed', textContent: 'Wayback aracı yüklenemedi; sayfayı yenileyip yeniden dene.' })));
+  root.append(sec('Kaynak keşfet (web araması)', el('div', { className: 'hbRow' }, q, search)), list, sec('Adresten kaynak ekle', el('div', { className: 'hbRow' }, url, addUrl)), st, sec('Wayback arşivi (Internet Archive)', wb));
   return root;
 }
 
@@ -534,6 +538,7 @@ export function openHub(id) {
   let t = id; if (!t) { try { t = localStorage.getItem('class-hub-tab'); } catch {} }
   /* "convert:torrent" gibi: stüdyo + içindeki araç */
   const [pid, sub] = String(t || '').split(':'); t = pid; if (sub && pid === 'convert') window.ClassConvert?.showTool?.(sub);
+  if (sub === 'wayback' && pid === 'web') setTimeout(() => { const n = panelEl('web')?.querySelector('.wbBox'); n?.closest('.hbSec')?.scrollIntoView({ block: 'start' }); n?.querySelector('input')?.focus({ preventScroll: true }); }, 120);
   if (!PANELS.some((p) => p.id === t)) t = 'image';
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
   if (innerWidth <= 900 && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */

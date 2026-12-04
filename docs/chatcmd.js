@@ -145,7 +145,7 @@ export function agentKind(name) {
   if (/seslendir|tts/i.test(n)) return 'tts';
   if (/yazıya|transkript|whisper/i.test(n)) return 'stt';
   if (/web|arama|araştırma/i.test(n)) return 'web';
-  if (/dönüştür|torrent/i.test(n)) return 'convert'; /* model gerektirmez: tarayıcıda çalışır */
+  if (/dönüştür|torrent|wayback/i.test(n)) return 'convert'; /* model gerektirmez: tarayıcıda çalışır */
   if (/model|sistem/i.test(n)) return 'system';
   return 'text';
 }

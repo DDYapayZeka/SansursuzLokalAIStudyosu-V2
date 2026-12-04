@@ -75,6 +75,38 @@ export function torrentIntent(text, files = []) {
   if (/magnet:\?/i.test(t)) return t.replace(/magnet:\?\S+/gi, '').trim().length <= 80 ? 'magnet' : null;
   return TORRENT_MAKE.test(t) ? 'studio' : null;
 }
+/* ---------- Wayback (Internet Archive): "example.com'u wayback'ten indir", "bu sayfanın arşivini kaynak ekle", web.archive.org bağlantısı ---------- */
+const WB_WORD = /wayback|(?:web\.)?archive\.org|internet\s+arşiv|web\s+arşiv|arşiv(?:den|ten|indeki|lenmiş|deki|teki|ini|i|indeki\s+hali)(?![a-zçğıöşü])|(?:eski|geçmiş|önceki)\s+hal(?:i|ini|inden|leri(?:ni)?)(?![a-zçğıöşü])|(?:19|20)\d\d\S*\s+(?:yılındaki\s+|senesindeki\s+|tarihindeki\s+)?hal(?:i|ini)(?![a-zçğıöşü])/i;
+const WB_DL = new RegExp(`(?:^|\\s)(?:indir|çek|kaydet|yedekle|getir|al|zip(?:le)?|zip\\s+yap|zip\\s+olarak\\s+(?:indir|ver))${ASK}\\s*[.!?]*$`, 'i');
+const WB_SRC = new RegExp(`(?:^|\\s)(?:kaynak(?:\\s+olarak)?\\s+ekle|kaynağa\\s+ekle|kaynaklara\\s+ekle)${ASK}\\s*[.!?]*$`, 'i');
+const WB_OPEN = /^(?:wayback|wayback\s+machine|web\s+arşivi|internet\s+arşivi)(?:\s+(?:indirici(?:si|sini|yi)?|stüdyosu(?:nu)?|paneli(?:ni)?|aracı(?:nı)?))?(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
+const WB_SITE = /(?:^|[\s'’])(?:site(?:yi|sini|nin|si)?|tamamını|tümünü|bütününü|komple|tüm\s+(?:site|sayfalar)|bütün\s+(?:site|sayfalar)|sayfaları(?:nı)?)(?![a-zçğıöşü])/i;
+const WB_PAGE = /(?:^|[\s'’])(?:bu\s+)?sayfa(?:yı|sını|nın|sı)?(?![a-zçğıöşü])|(?:^|\s)tek\s+sayfa/i;
+const WB_HOST = /https?:\/\/\S+|(?:^|[\s(«"“'])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/:'’]\S*)?/i;
+/** Dönen: { mode: 'site' | 'page' | 'source' | 'studio', kinds?: string[] | null } ya da null */
+export function waybackIntent(text) {
+  const t = String(text || '').trim(); if (!t || t.length > 400) return null;
+  if (WB_OPEN.test(t)) return { mode: 'studio' };
+  const wbUrl = /(?:web\.)?archive\.org\/web\/\S+/i.test(t);
+  if (!wbUrl && !WB_WORD.test(t)) return null;
+  const bare = t.replace(/\s+(?:https?:\/\/|(?:web\.)?archive\.org\/web\/)\S+\s*$/i, '').trim(); /* adres en sonda olabilir: "… kaynak ekle https://…" */
+  const src = WB_SRC.test(bare), dl = !src && WB_DL.test(bare);
+  if (!src && !dl) return null;
+  const rest = t.replace(/(?:https?:\/\/)?(?:web\.)?archive\.org(?!\/web\/)/gi, ' ');
+  const host = rest.match(WB_HOST);
+  if (src) return host ? { mode: 'source' } : { mode: 'source', last: true }; /* "bu sayfanın arşivini kaynak ekle": sohbetteki son adres */
+  if (!host) return { mode: 'studio' }; /* "wayback'ten indir" ama adres yok: indirici paneli açılır */
+  let kinds = ['pages', 'assets'];
+  if (/pdf|belge(?:ler)?|doküman|döküman|makale/i.test(t)) kinds = ['docs'];
+  else if (/(?:^|\s)(?:görsel|resim|foto)/i.test(t)) kinds = ['assets'];
+  else if (/podcast|mp3|(?:^|\s)ses(?:ler|leri)?(?![a-zçğıöşü])|video/i.test(t)) kinds = ['media'];
+  else if (/(?:yalnız(?:ca)?|sadece)\s+(?:sayfa|metin|html)/i.test(t)) kinds = ['pages'];
+  else if (/her\s+şey|tüm\s+dosya|bütün\s+dosya/i.test(t)) kinds = null;
+  const pathy = (() => { const u = host[0].trim().replace(/^[(«"“']/, ''); const m = u.replace(/^https?:\/\//i, '').replace(/^(?:web\.)?archive\.org\/web\/[^/]*\/+(?:https?:\/+)?/i, '').match(/^[^/]+(\/\S*)?$/); return m?.[1] && m[1] !== '/' ? m[1] : ''; })();
+  let scope = WB_SITE.test(t) || (kinds && !kinds.includes('pages')) ? 'site' : WB_PAGE.test(t) ? 'page' : pathy && !/\/$/.test(pathy.replace(/[.,;:!?)'’]+$/, '')) ? 'page' : wbUrl && pathy === '' ? 'page' : 'site';
+  if (wbUrl && !WB_SITE.test(t)) scope = 'page';
+  return { mode: scope, kinds: scope === 'page' ? null : kinds };
+}
 export const CONV_RX = /(?:^|\s)(png|jpe?g|webp|pdf|txt|md|wav|metne|metin|markdown)\s*['’]?\s*(?:y?[ae]|ya|ye|e|a|a?\s*olarak)?\s+(?:çevir|dönüştür)\s*[.!]*$/i;
 
 /* ---------- Doğal stüdyo emirleri (ajan eşleşmezse son çare) ---------- */
@@ -106,6 +138,7 @@ export function classify(text, ctx = {}) {
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
   const tor = torrentIntent(t, files); if (tor) return 'torrent:' + tor;
+  const wb = files.length ? null : waybackIntent(t); if (wb) return 'wayback:' + wb.mode;
   if (imgs.length && !CONV_RX.test(t) && !editRequest(t, { hasImage: true }) && ctx.vision) return 'vision';
   if (files.length && CONV_RX.test(t)) return 'convert';
   const hub = hubMatch(t); if (hub) return 'hub:' + hub.kind;

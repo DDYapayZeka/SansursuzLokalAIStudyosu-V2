@@ -11980,6 +11980,45 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
+  // GET /api/wayback?url=https://web.archive.org/... — Class Wayback indirici: tarayıcı arşive doğrudan ulaşamazsa (ağ/CORS) buradan aktarılır.
+  // Yalnız web.archive.org'un arşiv listesi (/cdx/search/cdx) ve kopyaları (/web/…); her yönlendirme de aynı sitede kalmalı. En çok 60 MB.
+  // Arşivin yanıt kodu (404, 429 + Retry-After…) olduğu gibi döner; X-Wayback-Url son adresi (gerçek arşiv zamanı) taşır.
+  if (req.url.startsWith("/api/wayback?") && req.method === "GET") {
+    const ORIGIN = String(process.env.CLASS_WAYBACK_ORIGIN || "https://web.archive.org").replace(/\/+$/, ""); /* testlerde sahte arşiv */
+    const upOrigin = new URL(ORIGIN).origin;
+    const toUp = (u) => { let x; try { x = new URL(u); } catch { return null; } if (x.protocol !== "https:" || x.hostname !== "web.archive.org" || x.port || x.username || x.password) return null; if (!/^\/(?:cdx\/search\/cdx$|web\/)/.test(x.pathname)) return null; return ORIGIN + x.pathname + x.search; };
+    const toPub = (u) => { const x = new URL(u); return x.origin === upOrigin ? "https://web.archive.org" + x.pathname + x.search : x.toString(); };
+    let pub = ""; try { pub = new URL(new URL(req.url, "http://x").searchParams.get("url") || "").toString(); } catch {}
+    let next = pub && toUp(pub);
+    if (!next) return json(res, 400, { ok: false, code: "BAD_URL", error: "Yalnız web.archive.org arşiv adresleri aktarılır." });
+    const MAX = 60 * 1024 * 1024;
+    try {
+      let r = null;
+      for (let hop = 0; hop < 8; hop++) {
+        r = await fetch(next, { redirect: "manual", signal: AbortSignal.timeout(90000), headers: { "User-Agent": "Class-Wayback/1.0", Accept: "*/*" } });
+        if ([301, 302, 303, 307, 308].includes(r.status)) {
+          const loc = r.headers.get("location"); if (!loc) break;
+          const abs = toPub(new URL(loc, next).toString()); const up = toUp(abs);
+          if (!up) return json(res, 502, { ok: false, code: "OFFSITE", error: "Arşiv başka bir siteye yönlendirdi; aktarılmadı." });
+          pub = abs; next = up; r = null; continue;
+        }
+        break;
+      }
+      if (!r) return json(res, 502, { ok: false, code: "REDIRECTS", error: "Arşivde çok fazla yönlendirme var." });
+      const len = Number(r.headers.get("content-length") || 0);
+      if (len > MAX) return json(res, 413, { ok: false, code: "TOO_BIG", error: "Dosya 60 MB'tan büyük." });
+      const chunks = []; let size = 0;
+      if (r.body) for await (const c of r.body) { size += c.length; if (size > MAX) return json(res, 413, { ok: false, code: "TOO_BIG", error: "Dosya 60 MB'tan büyük." }); chunks.push(Buffer.from(c)); }
+      const buf = Buffer.concat(chunks);
+      const head = { "Content-Type": r.headers.get("content-type") || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": "no-store", "X-Wayback-Url": pub };
+      const ra = r.headers.get("retry-after"); if (ra && /^\d{1,5}$/.test(ra.trim())) head["Retry-After"] = ra.trim();
+      res.writeHead(r.status, head);
+      return res.end(buf);
+    } catch (err) {
+      return json(res, 502, { ok: false, code: "FETCH", error: netErrorMessage(err) });
+    }
+  }
+
   // GET /api/llm/recommend - llmfit recommendations with Edge Gallery smallest GGUF fallback
   if (req.url.startsWith("/api/llm/recommend") && req.method === "GET") {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
