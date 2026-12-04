@@ -62,3 +62,22 @@ test('metin dosyalarında içerik türü: JSON, CSV, HTML, SVG, kod, Markdown, d
   assert.equal(p.kind, 'txt'); assert.equal(p.text, true); assert.match(describeFile(p), /2 satır/);
   assert.equal(t('veri.json', '{"bozuk": ').label, 'JSON verisi (bozuk ya da yarım)');
 });
+
+test('sistem dosyaları ajana da söylenir: ISO, ELF, 3B model; MZ ile başlayan metin program sanılmaz', async () => {
+  const { mediaLine } = await import('../docs/agents/filekind.js');
+  const iso = new Uint8Array(0x9000); iso[0x8000] = 1; [...'CD001'].forEach((c, i) => { iso[0x8001 + i] = c.charCodeAt(0); }); [...'DEBIAN 12'].forEach((c, i) => { iso[0x8028 + i] = c.charCodeAt(0); });
+  const r = identify({ name: 'debian.iso', size: iso.length, head: iso });
+  assert.equal(r.kind, 'iso'); assert.equal(r.category, 'disk'); assert.match(describeFile(r), /ISO disk görüntüsü.*etiket: DEBIAN 12/);
+  assert.equal(r.mismatch, undefined);
+  const elf = bytes([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0xb7, 0], new Array(44).fill(0));
+  const e = identify({ name: 'uygulama', size: elf.length, head: elf });
+  assert.match(describeFile(e), /Linux programı \(ELF\).*ARM64.*çalıştırmaz/);
+  const t = identify({ name: 'not.txt', size: 20, head: new TextEncoder().encode('MZ ile ilgili notlar\n') });
+  assert.equal(t.kind, 'txt');
+  const obj = identify({ name: 'kup.obj', size: 40, head: new TextEncoder().encode('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n') });
+  assert.equal(obj.category, 'model3d'); assert.match(describeFile(obj), /3 köşe, 1 yüz/);
+  /* uzantı .iso ama içi PNG: söylenir */
+  assert.equal(identify({ name: 'x.iso', size: 9, head: bytes([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]) }).mismatch, true);
+  assert.equal(mediaLine({ tracks: [{ type: 'video', codec: 'H.265 (HEVC)', width: 3840, height: 2160, fps: 29.97 }, { type: 'audio', codec: 'AAC', channels: 2, sampleRate: 48000 }], duration: 205, tags: {} }, 'video'),
+    'kodek: H.265 (HEVC) 3840×2160 29.97 fps + AAC stereo 48 kHz, süre 3:25');
+});

@@ -5,6 +5,7 @@
    bilinmeyen dosyalar için onaltılık döküm. Tür, uzantıya değil dosyanın kendisine bakılarak bulunur (probe.js).
    Oynatılamayan medya için neden yazılır; bilgisayardaki Class sunucusunda ffmpeg varsa MP4 / MP3'e çevirme önerilir. */
 import { sniff, probe, codecQuery } from './probe.js';
+import { sysProbe } from './sysfile.js';
 import { detectLanguage, highlightCode } from './code.js';
 
 const A = () => window.defterApp;
@@ -86,7 +87,7 @@ async function show(f) {
   S.title.textContent = '#Önizleme';
   const url = URL.createObjectURL(f.blob); S.clean.push(() => URL.revokeObjectURL(url));
   const head = new Uint8Array(await f.blob.slice(0, 65536).arrayBuffer());
-  const s = sniff(head, f.name, f.type);
+  const s = sniff(head, f.name, f.type, f.size);
   const ctx = { f, s, url, head, blob: f.blob, name: f.name, size: f.size, read: async (o, n) => new Uint8Array(await f.blob.slice(o, o + n).arrayBuffer()) };
   const stage = el('div', { className: `pvStage pv-${s.kind}` });
   const tools = el('div', { className: 'pvTools' });
@@ -132,6 +133,12 @@ function infoPanel(ctx) {
     f.lastModified ? ['Değiştirilme', new Date(f.lastModified).toLocaleString('tr-TR')] : null,
   ]), s.mismatch ? warn(`${s.mismatch}. Tür dosyanın içine bakılarak bulundu; uzantı yanlış olabilir.`, 'pvWarnHi') : null));
   ctx.probeP.then((i) => { if (i) mediaInfo(ctx, i); });
+  if (s.sys) {
+    /* sistem dosyası ayrıntıları: ISO kök klasörü, açılış, mimari, SFX, paket adı, bölümler… (gerekirse birkaç küçük parça daha okunur) */
+    const box = sec('Ayrıntılar', ...s.sys.details.map((d) => el('p', { className: 'pvMuted', text: d })));
+    side.append(box);
+    if (s.sys.wants?.length) sysProbe(ctx.read, f.size, f.name).then((r) => { if (r?.details?.length) box.replaceWith(sec('Ayrıntılar', ...r.details.map((d) => el('p', { className: 'pvMuted', text: d })))); }).catch(() => {});
+  }
   side.append(hashSec(ctx));
 }
 function hashSec(ctx) {
