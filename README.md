@@ -215,6 +215,21 @@ node --test tests/*.test.mjs
 
 Testler dönüşüm araçlarını, denetim zincirini, adapter tespitini, görsel ajanını, dosya dönüştürme ajanını, Rust/JS hızlandırma yedeğini, kod dili algılamayı ve yedek aktarımını kapsar. Tarayıcı kodu ESM modülleridir; `docs/agents/` içinde `npm install` gerekmez.
 
+Kaynak ekleme akışının tarayıcı testi (Playwright kurulu olmalı; ağ istekleri taklit edilir, gerçek Crossref/OpenAlex'e gidilmez):
+
+```bash
+node --test tests/e2e/sources.e2e.mjs
+E2E_DEVICE=phone node --test tests/e2e/sources.e2e.mjs
+```
+
+Bu test başarılı kaydı ve hata senaryolarını (IndexedDB yazamıyor, DOI servisi 503 / ağ yok / 404, silme hatası) dener; girilen bilginin kaybolmadığını ve hayalet kaynak oluşmadığını doğrular.
+
+### Kaynaklar ve atıflar
+
+- Kaynaklar tarayıcının IndexedDB deposunda, yalnız bu cihazda saklanır; ekleme, düzenleme, silme (geri alınabilir), arama ve listeleme bu depo üzerinden çalışır. Yazma başarısız olursa form açık kalır ve hata yazılır.
+- Künye bilgisi yalnız kullanıcıdan, DOI sorgusundan (Crossref; bulunamazsa OpenAlex) ya da araştırma kipindeki makale kaydından gelir; boş alanlar tahminle doldurulmaz.
+- Kaynakça biçimleri: APA 7, MLA 9, Chicago (yazar-tarih), Harvard, IEEE, ayrıca BibTeX ve RIS dışa aktarımı. Biçimler yaygın kaynak türlerini kapsar; editör, çevirmen ve baskı bilgisi desteklenmez, teslimden önce dergi/kurum kurallarıyla karşılaştırın.
+
 ## Blogger ve başka bir siteye taşıma
 
 Uygulama `docs/` altında bağımsız ESM modüllerinden oluşur; sunucu mantığı opsiyoneldir. Blogger’a taşırken `docs/` klasörü statik olarak yayınlanır, tema şablonuna tek bir kapsayıcı (`<div id="class-root">`) ve `app.js` girişi konur. Veri katmanı IndexedDB, dil metinleri arayüzde Türkçe ve ajan tetikleyicileri düz metin olduğu için çeviri eklenti tetikleyicileri ve `CFG.sys` üzerinden yapılabilir; sunucu uçları (`/api/llm/*`, stüdyo uçları) yalnızca yerel kurulumda gerekir, bulunmadığında tarayıcı içi yedekler çalışır. Bu nedenle özellikleri Blogger sayfasına eklemek için yeniden yazmak yerine modülleri kopyalayıp kök seçicisini değiştirmek yeterlidir.

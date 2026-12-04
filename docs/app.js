@@ -19,7 +19,10 @@ import { editRequest } from './agents/intent.js';
 import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
-import { srcClass, srcUrl, srcMeta } from './srcmeta.js';
+import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
+import { notify } from './notify.js';
+import { mountSrcEdit } from './srcedit.js';
+import { extractDoi, citeHtml } from './citation.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 
@@ -121,6 +124,8 @@ const IC = {
   reply: svg('<path d="M10 8 5 12.5l5 4.5"/><path d="M5 12.5h9a5 5 0 0 1 5 5V19"/>', 'width="16" height="16"'),
   clip: svg('<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/>', 'width="20" height="20"'),
   jump: svg('<path d="M7 17 17 7M9 7h8v8"/>', 'width="14" height="14"'),
+  quote: svg('<path d="M7 7h4v4c0 3-1.5 5-4 6"/><path d="M14 7h4v4c0 3-1.5 5-4 6"/>'),
+  book: svg('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 7h7M9 11h5"/>'),
   pdf: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>', 'width="22" height="22" style="color:#ef4444"'), txt: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>'),
 };
 document.querySelectorAll('[data-ic]').forEach((n) => (n.innerHTML = IC[n.dataset.ic] || ''));
@@ -455,19 +460,38 @@ const enabledSources = () => sources.filter((s) => s.enabled !== false);
 const budgetChars = (reserve = 0) => Math.max(1500, Math.round((engine.nctx - 900) * 2.4) - reserve);
 
 /* ---------------- Görünüm ---------------- */
-/* Kaynak kartı: tür rengindeki simge, ad, alt satırda alan adı/tür ve boyut; karta dokununca kaynak okunur.
-   ⋯ menüsü notlardaki gibi (Aç, Yalnız bunu seç, Kopyala, Kaldır); kaldırınca birkaç saniye "Geri al" çıkar. */
-let srcUndo = null;
+/* Kaynak kartı: tür rengindeki simge, ad, alt satırda (varsa) yazar-yıl, alan adı/tür ve boyut; karta dokununca kaynak okunur.
+   ⋯ menüsü: Aç, Bilgileri düzenle, Atıf, Yalnız bunu seç, Kopyala, Kaldır; kaldırınca birkaç saniye "Geri al" çıkar.
+   Her değişiklik önce veritabanına (IndexedDB) yazılır; yazılamazsa ekran eski haline döner ve hata bildirilir. */
+let srcUndo = null, srcQuery = '', srcQueryNb = null;
+const srcJobs = new Map(); /* okunan / kaydedilen dosyalar: id → { nbId, name, state: busy|ok|err, msg } */
+function dbErr(e) {
+  const n = e?.name || '', m = String(e?.message || e || '');
+  if (n === 'QuotaExceededError' || /quota|depolama dolu/i.test(m)) return 'Tarayıcı depolama alanı dolu. Kullanmadığın kaynakları ya da not defterlerini silip tekrar dene.';
+  if (n === 'InvalidStateError' || /başka bir sekmede|closing|closed/i.test(m)) return 'Veritabanına şu an yazılamıyor (sayfa başka sekmede güncelleniyor ya da tarayıcı depolamayı kısıtlıyor). Sayfayı yenileyip tekrar dene.';
+  return m || 'Veritabanına yazılamadı.';
+}
+async function saveSrc(s) { try { await DB.put('sources', s); } catch (e) { throw new Error(dbErr(e)); } }
+/* Seçim değişikliği: hepsi yazılamazsa geri alınır */
+async function setEnabled(list, on) {
+  const changed = list.filter((s) => (s.enabled !== false) !== on);
+  for (const s of changed) s.enabled = on;
+  try { for (const s of changed) await saveSrc(s); }
+  catch (e) { for (const s of changed) { s.enabled = !on; DB.put('sources', s).catch(() => {}); } notify(`Seçim kaydedilemedi: ${e.message}`, { kind: 'err' }); }
+  renderSources();
+}
 function srcCard(s) {
-  const on = s.enabled !== false, k = srcClass(s), meta = srcMeta(s), url = srcUrl(s);
+  const on = s.enabled !== false, k = srcClass(s), meta = srcMeta(s), url = srcUrl(s), link = srcLink(s);
   const cb = el('input', { type: 'checkbox', className: 'chk', checked: on, ariaLabel: `${s.title}: sohbette kullan` });
-  cb.onchange = async () => { s.enabled = cb.checked; await DB.put('sources', s); renderSources(); };
+  cb.onchange = () => setEnabled([s], cb.checked);
   const more = el('button', { type: 'button', className: 'sMore', title: 'Diğer', ariaLabel: `${s.title}: seçenekler`, innerHTML: IC.more });
   more.onclick = (e) => { e.stopPropagation(); showMenu(more, [
     { icon: 'expand', label: 'Aç', run: () => openSource(s) },
-    ...(url ? [{ icon: 'jump', label: 'Sayfayı yeni sekmede aç', run: () => window.open(url, '_blank', 'noopener') }] : []),
+    { icon: 'edit', label: s.cite ? 'Bilgileri düzenle' : 'Künye ekle / düzenle', sub: s.cite ? '' : 'Yazar, yıl, dergi, DOI', run: () => srcEd.edit(s) },
+    { icon: 'quote', label: 'Atıf', sub: s.cite || url ? 'APA, MLA, Chicago, Harvard, IEEE, BibTeX, RIS' : 'Önce künye girilmeli', run: () => srcEd.openBib(s) },
+    ...(link ? [{ icon: 'jump', label: url ? 'Sayfayı yeni sekmede aç' : 'DOI sayfasını aç', run: () => window.open(link, '_blank', 'noopener') }] : []),
     { icon: 'check', label: 'Yalnız bunu seç', run: () => onlySource(s) },
-    { icon: 'copy', label: 'Metni kopyala', run: () => navigator.clipboard?.writeText(s.text).then(() => toast(`“${s.title}” metni kopyalandı.`), () => toast('Kopyalanamadı: tarayıcı panoya izin vermedi.')) },
+    { icon: 'copy', label: 'Metni kopyala', run: () => navigator.clipboard?.writeText(s.text).then(() => notify(`“${s.title}” metni kopyalandı.`, { kind: 'ok' }), () => notify('Kopyalanamadı: tarayıcı panoya izin vermedi.', { kind: 'err' })) },
     '-', { icon: 'trash', label: 'Kaldır', danger: true, run: () => removeSource(s) },
   ], { title: s.title }); };
   const open = el('button', { type: 'button', className: 'sOpen', title: `${s.title}\n${meta}${s.addedAt ? `\nEklendi: ${fmtDate(s.addedAt)}` : ''}`, ariaLabel: `${s.title} kaynağını aç (${meta})` },
@@ -481,44 +505,72 @@ function srcUndoRow(u) {
   const b = el('button', { type: 'button', textContent: 'Geri al' }); b.onclick = () => undoRemove();
   return el('li', { className: 'srcUndo', role: 'status' }, el('span', { textContent: `“${u.s.title}” kaldırıldı` }), b);
 }
+const srcPendRow = (j) => el('li', { className: 'srcPend', ariaBusy: 'true' }, el('span', { className: 'spin', ariaHidden: 'true' }), el('span', { className: 'spT' }, el('b', { textContent: j.name }), el('small', { textContent: j.msg })));
+function renderJobs() {
+  const ul = $('#srcJobs'); if (!ul) return;
+  const js = [...srcJobs.values()].filter((j) => j.nbId === nb?.id);
+  ul.hidden = !js.length;
+  ul.replaceChildren(...js.map((j) => el('li', { className: 'adJob ' + j.state }, el('span', { className: j.state === 'busy' ? 'spin' : 'adSt', ariaHidden: 'true', textContent: j.state === 'ok' ? '✓' : j.state === 'err' ? '!' : '' }),
+    el('span', { className: 'spT' }, el('b', { textContent: j.name }), el('small', { textContent: j.msg })))));
+}
+const setSrcQuery = (v) => { srcQuery = v; const i = $('#srcQ'); if (i && i.value !== v) i.value = v; renderSources(); };
 function renderSources() {
   const ul = $('#srcList');
+  if (srcQueryNb !== (nb?.id ?? null)) { srcQueryNb = nb?.id ?? null; srcQuery = ''; const i = $('#srcQ'); if (i) i.value = ''; }
   const had = ul.contains(document.activeElement) ? document.activeElement : null, focusId = had?.closest('li')?.dataset.id, focusCls = had?.className;
-  const rows = sources.map(srcCard);
-  const u = srcUndo && srcUndo.nbId === nb?.id ? srcUndo : null;
+  const q = srcQuery.trim(), shown = q ? sources.filter((s) => srcMatch(s, q)) : sources;
+  const rows = shown.map(srcCard);
+  const u = srcUndo && srcUndo.nbId === nb?.id && !q ? srcUndo : null;
   if (u) rows.splice(Math.min(u.at, rows.length), 0, srcUndoRow(u));
+  const busy = [...srcJobs.values()].filter((j) => j.state === 'busy' && j.nbId === nb?.id);
+  rows.unshift(...busy.map(srcPendRow));
+  if (q && !shown.length) {
+    const clr = el('button', { type: 'button', textContent: 'Aramayı temizle' }); clr.onclick = () => { setSrcQuery(''); $('#srcQ')?.focus(); };
+    rows.push(el('li', { className: 'srcNone', role: 'status' }, el('span', { textContent: `“${q}” ile eşleşen kaynak yok.` }), clr));
+  }
   ul.replaceChildren(...rows);
+  ul.setAttribute('aria-busy', String(busy.length > 0));
   /* yeniden çizimde odak kaybolmasın (klavyeyle seçip geçerken) */
   if (focusId) ul.querySelector(`li[data-id="${CSS.escape(focusId)}"] ${focusCls?.includes('chk') ? 'input.chk' : focusCls?.includes('sMore') ? '.sMore' : '.sOpen'}`)?.focus({ preventScroll: true });
   const on = enabledSources().length;
-  $('#srcCount').textContent = `${sources.length} kaynak · ${on} seçili`;
-  $('#srcHint').hidden = sources.length > 0;
-  $('#panelSources .selall').hidden = !sources.length;
-  $('#selAll').checked = sources.length > 0 && on === sources.length;
-  $('#selAll').indeterminate = on > 0 && on < sources.length;
+  $('#srcCount').textContent = q ? `${shown.length}/${sources.length} kaynak` : `${sources.length} kaynak · ${on} seçili`;
+  $('#srcHint').hidden = sources.length > 0 || busy.length > 0;
+  $('#srcTools').hidden = !sources.length;
+  const sa = $('#panelSources .selall'); sa.hidden = !shown.length;
+  sa.querySelector('span').textContent = q ? 'Görünenlerin tümünü seç' : 'Tümünü seç';
+  const onShown = shown.filter((s) => s.enabled !== false).length;
+  $('#selAll').checked = shown.length > 0 && onShown === shown.length;
+  $('#selAll').indeterminate = onShown > 0 && onShown < shown.length;
   $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
   $('#q').placeholder = on ? 'Soru sorun ya da bir iş yazın (ör. görsel üret, özet çıkar)' : 'Bir şey sorun ya da görsel üretin';
   sciPlaceholder();
   renderSideTags();
+  renderJobs();
 }
 function openSource(s) {
-  const d = $('#citeDlg'), body = $('#citeBody'), meta = $('#citeMeta'), url = srcUrl(s);
+  const d = $('#citeDlg'), body = $('#citeBody'), meta = $('#citeMeta'), url = srcUrl(s), link = srcLink(s), ref = $('#citeRef'), ed = $('#citeEdit');
   $('#citeTitle').textContent = s.title;
   meta.replaceChildren(srcMeta(s) + (s.addedAt ? ` · ${fmtDate(s.addedAt)}` : ''));
-  if (url) meta.append(' · ', el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Sayfayı aç' }));
+  if (link) meta.append(' · ', el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', textContent: url ? 'Sayfayı aç' : 'DOI sayfası' }));
   meta.hidden = false;
+  /* künye: APA 7 (kaçışlı HTML) */
+  ref.hidden = !s.cite; ref.innerHTML = s.cite ? citeHtml({ ...s.cite, title: s.cite.title || s.title }, 'apa') : '';
+  ed.hidden = false; ed.textContent = s.cite ? 'Bilgileri düzenle' : 'Künye ekle'; ed.onclick = () => { d.close(); srcEd.edit(s); };
   body.classList.toggle('prose', !s.lang);
   if (s.lang) body.innerHTML = codeHtml(s.text, s.lang, s.title); else body.textContent = s.text;
   if (!d.open) d.showModal();
   body.scrollTop = 0;
 }
 async function onlySource(s) {
-  for (const x of sources) { const want = x === s; if ((x.enabled !== false) !== want) { x.enabled = want; await DB.put('sources', x); } }
+  const prev = sources.map((x) => [x, x.enabled !== false]);
+  try { for (const x of sources) { const want = x === s; if ((x.enabled !== false) !== want) { x.enabled = want; await saveSrc(x); } } }
+  catch (e) { for (const [x, v] of prev) { if ((x.enabled !== false) !== v) { x.enabled = v; DB.put('sources', x).catch(() => {}); } } notify(`Seçim kaydedilemedi: ${e.message}`, { kind: 'err' }); }
   renderSources();
 }
 async function removeSource(s) {
   const at = sources.indexOf(s); if (at < 0) return;
-  await DB.del('sources', s.id); sources = sources.filter((x) => x !== s);
+  try { await DB.del('sources', s.id); } catch (e) { notify(`“${s.title}” kaldırılamadı: ${dbErr(e)}`, { kind: 'err' }); return; }
+  sources = sources.filter((x) => x !== s);
   clearTimeout(srcUndo?.timer);
   srcUndo = { s, at, nbId: s.nbId, timer: setTimeout(() => { srcUndo = null; if ($('#srcList .srcUndo')) renderSources(); }, 8000) };
   renderSources(); touchNb();
@@ -526,9 +578,19 @@ async function removeSource(s) {
 }
 async function undoRemove() {
   const u = srcUndo; if (!u) return; clearTimeout(u.timer); srcUndo = null;
-  if (nb?.id === u.nbId && !sources.some((x) => x.id === u.s.id)) { await DB.put('sources', u.s); sources.splice(Math.min(u.at, sources.length), 0, u.s); touchNb(); }
+  if (nb?.id === u.nbId && !sources.some((x) => x.id === u.s.id)) {
+    try { await saveSrc(u.s); } catch (e) { notify(`Geri alınamadı: ${e.message}`, { kind: 'err' }); renderSources(); return; }
+    sources.splice(Math.min(u.at, sources.length), 0, u.s); touchNb();
+  }
   renderSources();
   $(`#srcList li[data-id="${CSS.escape(u.s.id)}"] .sOpen`)?.focus({ preventScroll: true });
+}
+/* Künye penceresinin kaydı: önce veritabanı, sonra liste */
+async function updateSource(next) {
+  const i = sources.findIndex((x) => x.id === next.id);
+  if (i < 0) throw new Error('Kaynak bu not defterinde bulunamadı (kaldırılmış olabilir)');
+  await saveSrc(next); sources[i] = next; renderSources(); touchNb();
+  return next;
 }
 function renderNotes() { renderOutputs(); }
 async function delNote(n) { await DB.del('notes', n.id); notes = notes.filter((x) => x.id !== n.id); renderOutputs(); }
@@ -1084,7 +1146,7 @@ function showCite(c) {
   const src = sources.find((s) => s.title === ci.title && s.text === ci.text);
   const body = $('#citeBody');
   $('#citeTitle').textContent = `[${ci.n}] ${ci.title}`;
-  $('#citeMeta').hidden = true;
+  $('#citeMeta').hidden = true; $('#citeRef').hidden = true; $('#citeEdit').hidden = true;
   $('#citeBody').classList.remove('prose');
   if (src?.lang) body.innerHTML = codeHtml(ci.text, src.lang, src.title);
   else body.textContent = ci.text;
@@ -1092,27 +1154,58 @@ function showCite(c) {
 }
 
 /* ---------------- Kaynak ekleme ---------------- */
-async function addSource(title, text, kind, lang) {
-  text = text.replace(/\u0000/g, '').trim(); if (!text) { toast(`"${title}" içinde okunabilir metin bulunamadı.`); return; }
-  if (!nb) return;
-  const language = typeof lang === 'string' ? LANGUAGES.find((l) => l.id === lang || l.ext.includes(lang)) || detectLanguage(title, text) : lang || detectLanguage(title, text);
+/* Kaynak ekleme: önce veritabanına yazılır, sonra listeye girer; yazılamazsa listede kaydedilmemiş ("hayalet") kaynak kalmaz.
+   Okunabilir metin yoksa null döner ve bildirilir. Veritabanı hatası anlaşılır iletiyle fırlatılır; çağıran gösterir.
+   extra: { cite, origin, abstract } (künye penceresi, araştırma kipi). */
+async function addSource(title, text, kind, lang, extra = {}) {
+  title = String(title ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || 'Adsız kaynak';
+  text = String(text ?? '').replace(/\u0000/g, '').trim();
+  if (!text) { const m = `“${title}” içinde okunabilir metin bulunamadı.`; toast(m); notify(m, { kind: 'err' }); return null; }
+  if (!nb) return null;
+  const language = typeof lang === 'string' && lang ? LANGUAGES.find((l) => l.id === lang || l.ext.includes(lang)) || detectLanguage(title, text) : lang || detectLanguage(title, text);
   const s = { id: uid(), nbId: nb.id, title, text, kind: kind || language?.label || 'Dosya', lang: language?.id || '', enabled: true, addedAt: Date.now() };
-  sources.push(s); await DB.put('sources', s); renderSources(); touchNb();
+  if (kind && ['Makale', 'Kitap', 'Tez', 'Rapor', 'Web', 'Metin'].includes(kind)) s.lang = '';
+  if (extra?.cite) s.cite = extra.cite; if (extra?.origin) s.origin = extra.origin; if (extra?.abstract) s.abstract = String(extra.abstract);
+  await saveSrc(s);
+  if (nb?.id === s.nbId) { sources.push(s); renderSources(); }
+  touchNb();
+  return s;
 }
+const srcEd = mountSrcEdit({ notify, current: () => nb, sources: () => sources, addSource: (...a) => addSource(...a), updateSource });
 $('#addFile').onclick = () => $('#srcDlg').showModal();
+/* Dosyalar sırayla okunur; her biri listede "okunuyor" satırı olarak görünür, bitince başarı / hata bildirilir.
+   PDF'in ilk sayfalarında DOI varsa künyeyi getirme önerilir (kullanıcı onaylarsa Crossref'ten). */
 async function ingestFiles(files) {
   const out = [];
-  for (const f of files) {
+  if (!files.length) return out;
+  if (!nb) { notify('Kaynak eklemek için önce bir not defteri aç.', { kind: 'err' }); return out; }
+  for (const [id] of srcJobs) if (srcJobs.get(id).state !== 'busy') srcJobs.delete(id);
+  const jobs = files.map((f) => { const j = { id: uid(), nbId: nb.id, name: f.name, state: 'busy', msg: 'Sırada…' }; srcJobs.set(j.id, j); return j; });
+  renderSources();
+  for (const [i, f] of files.entries()) {
+    const j = jobs[i]; j.msg = 'Okunuyor…'; renderSources();
     try {
       toast(`${f.name} okunuyor…`);
       const text = await readFile(f);
       const language = detectLanguage(f.name, text);
       const kind = /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : language?.label || 'Dosya';
-      await addSource(f.name, text, kind, language?.id);
-      toast(language ? `${f.name} eklendi · ${language.label}` : '');
+      j.msg = 'Kaydediliyor…'; renderSources();
+      const s = await addSource(f.name, text, kind, language?.id);
+      if (!s) throw new Error('içinde okunabilir metin bulunamadı');
+      j.state = 'ok'; j.msg = `Eklendi · ${srcMeta(s)}`;
+      toast(language ? `${f.name} eklendi · ${language.label}` : `${f.name} eklendi`);
       out.push({ name: f.name, text });
-    } catch (err) { toast(`${f.name} okunamadı: ${err.message || err}`); out.push({ name: f.name, err: String(err?.message || err) }); }
+      const doi = kind === 'PDF' ? extractDoi(text.slice(0, 6000)) : '';
+      if (doi) notify(`${f.name} eklendi. İçinde DOI bulundu: ${doi}`, { kind: 'ok', action: { label: 'Künyeyi getir', run: () => srcEd.edit(s, { doi, fetch: true }) } });
+      else if (files.length === 1) notify(`${f.name} eklendi.`, { kind: 'ok' });
+    } catch (err) {
+      const m = String(err?.message || err); j.state = 'err'; j.msg = `Eklenemedi: ${m}`;
+      toast(`${f.name} okunamadı: ${m}`); notify(`${f.name} eklenemedi: ${m}`, { kind: 'err' });
+      out.push({ name: f.name, err: m });
+    }
+    renderSources();
   }
+  if (files.length > 1) { const ok = jobs.filter((j) => j.state === 'ok').length; notify(`${ok}/${files.length} dosya eklendi.`, { kind: ok === files.length ? 'ok' : 'err' }); }
   return out;
 }
 /* Ekli dosyalar modele doğrudan anlatılır: türü (dosyanın baytlarından), boyutu ve okunabiliyorsa içeriğin başı.
@@ -1135,12 +1228,31 @@ async function fileContext(files, read) {
 }
 $('#fileInput').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; await ingestFiles(files); };
 let noteMode = false;
-const openText = (note) => { noteMode = note; $('#textHead').textContent = note ? 'Not oluştur' : 'Metin yapıştır'; $('#textSave').textContent = note ? 'Kaydet' : 'Ekle'; $('#textTitle').value = ''; $('#textBody').value = ''; $('#textDlg').showModal(); };
+const openText = (note) => { noteMode = note; $('#textHead').textContent = note ? 'Not oluştur' : 'Metin yapıştır'; $('#textSave').textContent = note ? 'Kaydet' : 'Ekle'; $('#textTitle').value = ''; $('#textBody').value = ''; $('#textErr').hidden = true; $('#textBody').removeAttribute('aria-invalid'); $('#textDlg').showModal(); };
 $('#addText').onclick = () => openText(false);
 $('#addNote').onclick = () => openText(true);
 $('#addNote2').onclick = () => openText(true);
-$('#textSave').onclick = async () => { const t = $('#textTitle').value.trim(), b = $('#textBody').value.trim(); if (noteMode) { if (b) await saveNote(t || b.slice(0, 40), b); } else await addSource(t || 'Yapıştırılan metin', $('#textBody').value, 'Metin'); $('#textDlg').close(); };
-$('#selAll').onchange = async (e) => { for (const s of sources) { s.enabled = e.target.checked; await DB.put('sources', s); } renderSources(); };
+/* Metin / not kaydı: boşsa pencere açık kalır ve uyarır; kayıt başarısızsa metin kaybolmaz, hata yazılır */
+$('#textSave').onclick = async () => {
+  const btn = $('#textSave'), body = $('#textBody'), er = $('#textErr'), t = $('#textTitle').value.trim(), raw = body.value, b = raw.trim();
+  er.hidden = true; body.removeAttribute('aria-invalid');
+  if (!b) { er.textContent = noteMode ? 'Not boş olamaz.' : 'Eklenecek metni yapıştır ya da yaz.'; er.hidden = false; body.setAttribute('aria-invalid', 'true'); body.focus(); return; }
+  if (btn.disabled) return;
+  const label = btn.textContent; btn.disabled = true; btn.textContent = noteMode ? 'Kaydediliyor…' : 'Ekleniyor…';
+  try {
+    if (noteMode) await saveNote(t || b.slice(0, 40), b);
+    else { const s = await addSource(t || 'Yapıştırılan metin', raw, 'Metin'); if (!s) throw new Error('okunabilir metin bulunamadı'); notify(`“${s.title}” kaynak olarak eklendi.`, { kind: 'ok' }); }
+    $('#textDlg').close();
+  } catch (e) { er.textContent = `Kaydedilemedi: ${e?.message || e}. Metin duruyor; tekrar deneyebilirsin.`; er.hidden = false; }
+  finally { btn.disabled = false; btn.textContent = label; }
+};
+/* Başlıkta Enter pencereyi kapatmasın (form method="dialog"), metne geçsin */
+$('#textTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#textBody').focus(); } });
+$('#selAll').onchange = (e) => setEnabled(srcQuery.trim() ? sources.filter((s) => srcMatch(s, srcQuery)) : sources, e.target.checked);
+$('#addDoi').onclick = () => srcEd.create();
+$('#srcBib').onclick = () => srcEd.openBib();
+$('#srcQ').addEventListener('input', (e) => setSrcQuery(e.target.value));
+$('#srcQ').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); setSrcQuery(''); } });
 
 /* ---------------- Model penceresi ---------------- */
 const presetBox = $('#presets');
@@ -1356,7 +1468,7 @@ $('#attBtn').onclick = () => $('#chatFile').click();
 /* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
    Sohbet kutusundaki Bilim düğmesi: Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
    Seçim yalnız bu cihazda hatırlanır. Açıkken yazılan her soru araştırmaya gider (yine onay kartıyla). */
-const sciDeps = { md, showMenu, toast: (t) => toast(t), addSource: (...a) => addSource(...a), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
+const sciDeps = { md, showMenu, toast: (t) => toast(t), notify, addSource: (...a) => addSource(...a), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
 function sciPlaceholder() {
   const b = $('#sciBtn'); if (!b) return;
   b.classList.toggle('on', sciMode !== 'off'); b.setAttribute('aria-pressed', String(sciMode !== 'off'));
@@ -1990,7 +2102,7 @@ document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setT
 /* ---------------- Not defterleri (ana ekran) ---------------- */
 const ICONS = ['📘', '🔬', '📚', '🧪', '🌍', '💡', '📊', '🎓'];
 const home = { filter: 'all', sort: 'recent', query: '', more: false, shown: 0 };
-async function touchNb() { if (!nb) return; nb.updatedAt = Date.now(); await DB.put('notebooks', nb); }
+async function touchNb() { if (!nb) return; nb.updatedAt = Date.now(); try { await DB.put('notebooks', nb); } catch { /* yalnız zaman damgası; kaynak kaydını etkilemez */ } }
 function fmtDate(t) { return new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }); }
 const SORTS = { recent: 'Son kullanılan', name: 'Ada göre (A–Z)', created: 'Oluşturulma tarihi' };
 const FILTERS = { all: 'Tümü', pinned: 'Sabitlenenler' };
@@ -2257,7 +2369,8 @@ drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDef
 ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => ingestFiles([...e.dataTransfer.files]));
-$('#dlgFile').onclick = () => $('#fileInput').click();
+$('#dlgDoi').onclick = () => { $('#srcDlg').close(); srcEd.create(); };
+$('#srcDlg').addEventListener('close', () => { for (const [id, j] of srcJobs) if (j.state !== 'busy') srcJobs.delete(id); renderJobs(); });
 $('#dlgText').onclick = () => { $('#srcDlg').close(); $('#addText').click(); };
 
 /* ---------------- Zengin Stüdyo çıktıları ---------------- */
@@ -2525,7 +2638,7 @@ async function upsertSource(title, text) {
   if (!s) return addSource(title, text);
   s.text = String(text); s.updatedAt = Date.now(); await DB.put('sources', s); renderSources(); touchNb();
 }
-async function addSourceExt(title, text, kind, lang) { if (!nb) throw new Error('Önce bir not defteri açın.'); await addSource(title, text, kind, lang); }
+async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new Error('Önce bir not defteri açın.'); return addSource(title, text, kind, lang, extra); }
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
@@ -2537,6 +2650,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);
