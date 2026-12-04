@@ -19,6 +19,7 @@ import { editRequest } from './agents/intent.js';
 import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
+import { srcClass, srcUrl, srcMeta } from './srcmeta.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 
@@ -79,6 +80,20 @@ const SIC = {
   note: sic('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m14.5 7.5 3 3"/>'),
 };
 const NOTE_IC = { '📄': 'ozet', '💡': 'fikir', '❓': 'sss', '📚': 'rehber' };
+/* Kaynak kartı simgeleri (tür sınıfı: srcmeta.js srcClass; renkleri style.css [data-k]) */
+const KIC = {
+  pdf: sic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 16.5h4.5"/>'),
+  web: sic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  media: sic('<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'),
+  slides: sic('<rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M12 16v4M8 20h8"/>'),
+  sheet: sic('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M3 14.5h18M9 4v16"/>'),
+  doc: sic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12h7M8.5 15h7M8.5 18h4"/>'),
+  book: sic('<path d="M4 19V6a3 3 0 0 1 3-3h13v14H7a3 3 0 0 0-3 3 2 2 0 0 0 2 2h14"/><path d="M9 7.5h7"/>'),
+  paper: sic('<path d="m2.5 9 9.5-5 9.5 5-9.5 5z"/><path d="M6.5 11.2V16c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-4.8M21.5 9v5"/>'),
+  text: sic('<path d="M5 6h14M5 10h14M5 14h10M5 18h7"/>'),
+  code: sic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),
+  file: sic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+};
 const noteIc = (n) => SIC[NOTE_IC[n.icon]] || SIC.note;
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.flat().forEach((k) => e.append(k)); return e; };
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
@@ -94,7 +109,7 @@ const IC = {
   share: svg('<path d="M12 16V4M7 9l5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/>'), more: svg('<circle cx="12" cy="5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/>'),
   gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   caret: svg('<path d="M6 9l6 6 6-6"/>', 'width="16" height="16"'), sort: svg('<path d="M4 7h16M7 12h10M10 17h4"/>'), close: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
-  layers: svg('<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>'), tune: svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+  layers: svg('<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>'), globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', 'width="18" height="18"'), paste: svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 13.5h7M8.5 17h4"/>', 'width="18" height="18"'), tune: svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
   doc: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>', 'width="18" height="18"'), up: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'),
   stop: svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>'), pin: svg('<path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/>', 'width="18" height="18"'),
   copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>', 'width="18" height="18"'), check: svg('<path d="M5 12l5 5 9-10"/>', 'width="18" height="18"'),
@@ -440,23 +455,80 @@ const enabledSources = () => sources.filter((s) => s.enabled !== false);
 const budgetChars = (reserve = 0) => Math.max(1500, Math.round((engine.nctx - 900) * 2.4) - reserve);
 
 /* ---------------- Görünüm ---------------- */
+/* Kaynak kartı: tür rengindeki simge, ad, alt satırda alan adı/tür ve boyut; karta dokununca kaynak okunur.
+   ⋯ menüsü notlardaki gibi (Aç, Yalnız bunu seç, Kopyala, Kaldır); kaldırınca birkaç saniye "Geri al" çıkar. */
+let srcUndo = null;
+function srcCard(s) {
+  const on = s.enabled !== false, k = srcClass(s), meta = srcMeta(s), url = srcUrl(s);
+  const cb = el('input', { type: 'checkbox', className: 'chk', checked: on, ariaLabel: `${s.title}: sohbette kullan` });
+  cb.onchange = async () => { s.enabled = cb.checked; await DB.put('sources', s); renderSources(); };
+  const more = el('button', { type: 'button', className: 'sMore', title: 'Diğer', ariaLabel: `${s.title}: seçenekler`, innerHTML: IC.more });
+  more.onclick = (e) => { e.stopPropagation(); showMenu(more, [
+    { icon: 'expand', label: 'Aç', run: () => openSource(s) },
+    ...(url ? [{ icon: 'jump', label: 'Sayfayı yeni sekmede aç', run: () => window.open(url, '_blank', 'noopener') }] : []),
+    { icon: 'check', label: 'Yalnız bunu seç', run: () => onlySource(s) },
+    { icon: 'copy', label: 'Metni kopyala', run: () => navigator.clipboard?.writeText(s.text).then(() => toast(`“${s.title}” metni kopyalandı.`), () => toast('Kopyalanamadı: tarayıcı panoya izin vermedi.')) },
+    '-', { icon: 'trash', label: 'Kaldır', danger: true, run: () => removeSource(s) },
+  ], { title: s.title }); };
+  const open = el('button', { type: 'button', className: 'sOpen', title: `${s.title}\n${meta}${s.addedAt ? `\nEklendi: ${fmtDate(s.addedAt)}` : ''}`, ariaLabel: `${s.title} kaynağını aç (${meta})` },
+    el('b', { textContent: s.title }), el('small', { textContent: meta }));
+  const li = el('li', { className: 'srcItem' + (on ? '' : ' off') }, el('span', { className: 'sIc', innerHTML: KIC[k] || KIC.file }), open, more, el('label', { className: 'sChk' }, cb));
+  li.dataset.k = k; li.dataset.id = s.id;
+  li.onclick = (e) => { if (!e.target.closest('.sMore,.sChk')) openSource(s); };
+  return li;
+}
+function srcUndoRow(u) {
+  const b = el('button', { type: 'button', textContent: 'Geri al' }); b.onclick = () => undoRemove();
+  return el('li', { className: 'srcUndo', role: 'status' }, el('span', { textContent: `“${u.s.title}” kaldırıldı` }), b);
+}
 function renderSources() {
-  const ul = $('#srcList'); ul.replaceChildren();
-  sources.forEach((s) => {
-    const cb = el('input', { type: 'checkbox', className: 'chk', checked: s.enabled !== false, ariaLabel: `${s.title} kaynağını kullan` });
-    cb.onchange = async () => { s.enabled = cb.checked; await DB.put('sources', s); renderSources(); };
-    const del = el('button', { className: 'x', title: 'Kaldır', ariaLabel: `${s.title} kaynağını kaldır`, innerHTML: IC.close.replace('width="22" height="22"', 'width="16" height="16"') });
-    del.onclick = async () => { await DB.del('sources', s.id); sources = sources.filter((x) => x.id !== s.id); renderSources(); touchNb(); };
-    ul.append(el('li', {}, el('span', { className: 'ki', innerHTML: s.kind === 'PDF' ? IC.pdf : IC.txt }), el('div', { className: 't' }, el('b', { textContent: s.title, title: s.title }), el('small', { textContent: `${s.kind} · ${(s.text.length / 1000).toFixed(1)}k karakter` })), del, cb));
-  });
+  const ul = $('#srcList');
+  const had = ul.contains(document.activeElement) ? document.activeElement : null, focusId = had?.closest('li')?.dataset.id, focusCls = had?.className;
+  const rows = sources.map(srcCard);
+  const u = srcUndo && srcUndo.nbId === nb?.id ? srcUndo : null;
+  if (u) rows.splice(Math.min(u.at, rows.length), 0, srcUndoRow(u));
+  ul.replaceChildren(...rows);
+  /* yeniden çizimde odak kaybolmasın (klavyeyle seçip geçerken) */
+  if (focusId) ul.querySelector(`li[data-id="${CSS.escape(focusId)}"] ${focusCls?.includes('chk') ? 'input.chk' : focusCls?.includes('sMore') ? '.sMore' : '.sOpen'}`)?.focus({ preventScroll: true });
   const on = enabledSources().length;
   $('#srcCount').textContent = `${sources.length} kaynak · ${on} seçili`;
   $('#srcHint').hidden = sources.length > 0;
+  $('#panelSources .selall').hidden = !sources.length;
   $('#selAll').checked = sources.length > 0 && on === sources.length;
+  $('#selAll').indeterminate = on > 0 && on < sources.length;
   $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
   $('#q').placeholder = on ? 'Soru sorun ya da bir iş yazın (ör. görsel üret, özet çıkar)' : 'Bir şey sorun ya da görsel üretin';
   sciPlaceholder();
   renderSideTags();
+}
+function openSource(s) {
+  const d = $('#citeDlg'), body = $('#citeBody'), meta = $('#citeMeta'), url = srcUrl(s);
+  $('#citeTitle').textContent = s.title;
+  meta.replaceChildren(srcMeta(s) + (s.addedAt ? ` · ${fmtDate(s.addedAt)}` : ''));
+  if (url) meta.append(' · ', el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Sayfayı aç' }));
+  meta.hidden = false;
+  body.classList.toggle('prose', !s.lang);
+  if (s.lang) body.innerHTML = codeHtml(s.text, s.lang, s.title); else body.textContent = s.text;
+  if (!d.open) d.showModal();
+  body.scrollTop = 0;
+}
+async function onlySource(s) {
+  for (const x of sources) { const want = x === s; if ((x.enabled !== false) !== want) { x.enabled = want; await DB.put('sources', x); } }
+  renderSources();
+}
+async function removeSource(s) {
+  const at = sources.indexOf(s); if (at < 0) return;
+  await DB.del('sources', s.id); sources = sources.filter((x) => x !== s);
+  clearTimeout(srcUndo?.timer);
+  srcUndo = { s, at, nbId: s.nbId, timer: setTimeout(() => { srcUndo = null; if ($('#srcList .srcUndo')) renderSources(); }, 8000) };
+  renderSources(); touchNb();
+  $('#srcList .srcUndo button')?.focus({ preventScroll: true });
+}
+async function undoRemove() {
+  const u = srcUndo; if (!u) return; clearTimeout(u.timer); srcUndo = null;
+  if (nb?.id === u.nbId && !sources.some((x) => x.id === u.s.id)) { await DB.put('sources', u.s); sources.splice(Math.min(u.at, sources.length), 0, u.s); touchNb(); }
+  renderSources();
+  $(`#srcList li[data-id="${CSS.escape(u.s.id)}"] .sOpen`)?.focus({ preventScroll: true });
 }
 function renderNotes() { renderOutputs(); }
 async function delNote(n) { await DB.del('notes', n.id); notes = notes.filter((x) => x.id !== n.id); renderOutputs(); }
@@ -1012,6 +1084,8 @@ function showCite(c) {
   const src = sources.find((s) => s.title === ci.title && s.text === ci.text);
   const body = $('#citeBody');
   $('#citeTitle').textContent = `[${ci.n}] ${ci.title}`;
+  $('#citeMeta').hidden = true;
+  $('#citeBody').classList.remove('prose');
   if (src?.lang) body.innerHTML = codeHtml(ci.text, src.lang, src.title);
   else body.textContent = ci.text;
   $('#citeDlg').showModal();
