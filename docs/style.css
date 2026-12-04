@@ -2136,3 +2136,59 @@ dialog.pdfDlg .pdfBody{display:flex;flex-direction:column;gap:8px;min-height:0;f
 .menu .sciCard .sciAct{display:inline-flex;gap:6px;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--tx);font-size:12.5px}
 .menu .sciCard .sciAct:hover:not(:disabled),.menu .sciCard .sciAct:focus-visible{color:var(--ac);border-color:var(--ac);background:transparent}
 @media (pointer:coarse){.menu .sciCard .sciAct{min-height:40px}}
+/* v110: Kaynaklar paneli — tür renkli kartlar, iki küçük ekleme düğmesi, sade "Tümünü seç", boş durum.
+   .dlg içindeki (telefonda alttan açılan sayfa) girdi dolgusu onay kutusunun tikini kaydırıyordu: onay kutusunda dolgu yok. */
+input.chk{padding:0}
+input.chk:indeterminate{background:var(--ac);border-color:var(--ac)}input.chk:indeterminate::after{content:"";width:10px;height:2.4px;border-radius:2px;background:var(--acfg)}
+#panelSources .srcMore{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+#panelSources .srcAct{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--tx);font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+#panelSources .srcAct span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#panelSources .srcAct i{display:contents}#panelSources .srcAct svg{width:16px;height:16px;flex:none;color:var(--mu);transition:color .15s}
+#panelSources .srcAct:hover{background:var(--btn);color:var(--ac)}#panelSources .srcAct:hover svg{color:inherit}
+:root:not([data-theme="dark"]) #panelSources .srcAct{border-color:rgba(0,0,0,.1)}
+#panelSources .selall{display:flex;align-items:center;gap:10px;margin:14px 0 6px;padding:0 12px;color:var(--mu)}
+#panelSources .selall[hidden]{display:none}
+#panelSources .selall label{flex:1;display:block;min-width:0;color:var(--mu);font-size:12.5px;font-weight:500;letter-spacing:.01em;cursor:pointer}
+#panelSources #srcList{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+#panelSources #srcList>li{display:flex;align-items:center;gap:10px;min-width:0;margin:0;padding:8px 6px 8px 8px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--btn) 55%,transparent);cursor:pointer;transition:background .15s,border-color .15s}
+#panelSources #srcList>li:hover{background:var(--btn)}
+#panelSources #srcList>li:has(.sOpen:focus-visible){outline:2px solid var(--ac);outline-offset:1px}
+#srcList .sIc{--k:#8a8f98;display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent);transition:filter .15s,opacity .15s}
+#srcList .sIc svg{width:18px;height:18px;stroke-width:1.8}
+#srcList li[data-k=pdf] .sIc{--k:#e5484d}#srcList li[data-k=web] .sIc{--k:#2f8ae0}#srcList li[data-k=media] .sIc{--k:#9b59d0}
+#srcList li[data-k=slides] .sIc{--k:#e8710a}#srcList li[data-k=sheet] .sIc{--k:#1e9e55}#srcList li[data-k=doc] .sIc{--k:#4c6ef5}
+#srcList li[data-k=book] .sIc{--k:#c27c0e}#srcList li[data-k=paper] .sIc{--k:#d6409f}#srcList li[data-k=code] .sIc{--k:#12a594}
+#srcList .sOpen{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:0;padding:2px 0;border:0;background:none;color:var(--tx);font:inherit;text-align:start;cursor:pointer}
+#srcList .sOpen:focus-visible{outline:none}
+#srcList .sOpen b{display:block;font-size:14px;font-weight:500;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#srcList .sOpen small{display:block;font-size:11.5px;line-height:1.3;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#srcList .sMore{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:10px;background:none;color:var(--mu);cursor:pointer;opacity:.55;transition:opacity .15s,background .15s,color .15s}
+#srcList .sMore svg{width:18px;height:18px}
+#srcList li:hover .sMore,#srcList .sMore:focus-visible,#srcList .sMore[aria-expanded=true]{opacity:1}
+#srcList .sMore:hover{background:var(--btnh);color:var(--tx)}
+#srcList .sChk{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:0;padding:0;cursor:pointer}
+#srcList li.off{background:transparent}
+#srcList li.off .sIc{filter:grayscale(1);opacity:.5}#srcList li.off .sOpen b{color:var(--mu)}
+#srcList li.srcUndo{justify-content:space-between;gap:10px;padding:6px 6px 6px 14px;border-style:dashed;background:transparent;cursor:default;font-size:13px;color:var(--mu)}
+#srcList li.srcUndo:hover{background:transparent}
+#srcList .srcUndo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#srcList .srcUndo button{flex:none;min-height:32px;margin:0;padding:0 14px;border:0;border-radius:999px;background:var(--btn);color:var(--tx);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#srcList .srcUndo button:hover{background:var(--btnh);color:var(--ac)}
+#panelSources .srcEmpty{gap:4px;padding:26px 10px 18px}
+#panelSources .stEmpty span{display:grid;place-items:center;width:44px;height:44px;margin-bottom:6px;border-radius:12px;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);opacity:1}
+#panelSources .srcEmpty b{color:var(--tx);font-size:14px;font-weight:600}
+#panelSources .srcEmpty small{max-width:32ch;font-size:12.5px;line-height:1.5}
+.citeMeta{margin:-4px 0 10px;color:var(--mu);font-size:12.5px;overflow-wrap:anywhere}.citeMeta[hidden]{display:none}
+.citeMeta a{color:var(--ac)}
+@media (pointer:coarse){#srcList .sMore{opacity:.8;width:38px;height:38px}#srcList .sChk{width:38px;height:38px}#panelSources .selall{padding-right:15px}#panelSources .srcAct{min-height:42px}}
+@media (prefers-reduced-motion:reduce){#panelSources #srcList>li,#srcList .sIc,#srcList .sMore,#panelSources .srcAct{transition:none}}
+/* PC (fare): ⋯ düğmesi yer kaplamasın; NotebookLM'deki gibi kartın üstüne gelince tür simgesinin yerinde belirir */
+@media (hover:hover) and (pointer:fine){
+ #panelSources #srcList>li.srcItem{position:relative}
+ #srcList .sMore{position:absolute;left:8px;top:50%;width:36px;height:36px;margin-top:-18px;border-radius:10px;opacity:0;background:var(--btnh);color:var(--tx)}
+ #srcList li:hover .sMore,#srcList .sMore:focus-visible,#srcList .sMore[aria-expanded=true]{opacity:1}
+ #srcList li:hover .sIc,#srcList li:has(.sMore:focus-visible) .sIc,#srcList li:has(.sMore[aria-expanded=true]) .sIc{opacity:0}
+ #srcList .sMore:focus-visible{outline-offset:0}
+}
+/* kaynağı okurken düz metin normal yazı tipiyle (kod kaynakları eşaralıklı kalır) */
+.cite.prose{font-family:inherit;font-size:14px;line-height:1.65;max-height:min(62vh,680px);overflow-wrap:anywhere}
