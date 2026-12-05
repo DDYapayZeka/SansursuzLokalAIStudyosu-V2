@@ -438,12 +438,14 @@ function busyUi(on) {
 }
 function beginTask(label = '') {
   if (busy) return null;
+  thTag(); taskTh = thr; /* iş sürerken düşen mesajlar işin başladığı konuya gider */
   const ctl = new AbortController();
   ctl.label = label; ctl.startedAt = Date.now();
   activeTasks.add(ctl); abortCtl = ctl; busy = true; busyUi(true);
   return ctl;
 }
 function endTask(ctl) {
+  thTag();
   activeTasks.delete(ctl);
   if (abortCtl === ctl) abortCtl = activeTasks.size ? [...activeTasks].at(-1) : null;
   busy = activeTasks.size > 0;
@@ -610,13 +612,85 @@ function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.
 function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
+  if (thr && !byId(thr)) { thr = null; replyTo = null; paintReplyBar(); } /* kök mesaj gitti (sohbet değişti / silindi) */
+  thTag();
+  box.classList.toggle('inTopic', !!thr); $('#panelChat')?.classList.toggle('inTopic', !!thr); /* konuda üst arama + şerit gizli (XML: bttTopSearchBar) */
+  if (thr) { renderThread(box); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
   if (!chat.length) {
     /* boş sohbette komutlar sohbetin içinde, Konular şeridiyle aynı kaydırmalı sırada; dokununca sohbete gider */
     const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aşağıdaki komutlara dokununca komut sohbete gönderilir, cevabı da buraya gelir; sonra yine görmek için “komutlar” yazman yeter. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
     w.append(cmdSlide()); box.append(w);
   }
-  chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
+  chat.forEach((m, i) => { if (thRoot(m)) return; const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
+}
+/* ---------- Konu görünümü (Blogger şablonu: #cmHolder.btt-in-topic-view, #bttTopicPageNav, .btt-topic-replies-divider) ----------
+   Sohbette bir mesaja dokununca o mesaj ve yanıtları listelenir; yazma kutusu o konuya yanıt yazar (cevap da konuya gelir).
+   Konudaki mesajlar m.th = kök mesajın kimliği taşır; ana akışta görünmez, kökün altında "N Yanıt · Son yanıt @…" çubuğu durur.
+   Konunun içinde bir yanıta Yanıtla denince yanıt yine aynı konuya düşer, üstünde "@kime" alıntısı görünür (Blogger tek kat). */
+let thr = null;      /* açık konunun kök mesajı */
+let taskTh = null;   /* süren iş hangi konuda başladı */
+const thSeen = new WeakSet();
+const byId = (id) => (id ? chat.find((x) => x.id === id) : null);
+const thRoot = (m) => (m.th && byId(m.th) ? m.th : null); /* kökü silinmiş yanıt ana akışa döner */
+const thReplies = (id) => chat.filter((x) => x.th === id);
+const thOk = (m) => !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics' && !thRoot(m);
+const whoOf = (m) => (m.role === 'user' ? 'Sen' : 'Class');
+const quoteOf = (m) => ({ id: m.id, who: whoOf(m), text: snip(m.text || m.atts?.map((a) => a.name).join(', ')) });
+/* yeni düşen mesajı o anki konuya bağla: iş sürüyorsa işin başladığı konu, yoksa açık konu */
+function thTag() {
+  const th = busy ? taskTh : thr;
+  for (const m of chat) { if (thSeen.has(m)) continue; thSeen.add(m); if (th && !m.th && m.id !== th && byId(th)) m.th = th; }
+}
+function openThread(id, { focus = false } = {}) {
+  const m = byId(id); if (!m) return false;
+  thTag(); thr = m.id; replyTo = quoteOf(m); paintReplyBar();
+  renderChat(); setTab('chat'); $('#msgs').scrollTop = 0; $('#msgs .tpNav')?.scrollIntoView({ block: 'start' });
+  if (focus) $('#q').focus({ preventScroll: true });
+  return true;
+}
+function closeThread() {
+  if (!thr) return; const id = thr;
+  thTag(); thr = null; replyTo = null; paintReplyBar(); renderChat();
+  const n = $('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`); if (n) n.scrollIntoView({ block: 'center' });
+}
+function renderThread(box) {
+  const root = byId(thr); const roots = chat.filter(thOk); const k = roots.indexOf(root);
+  const prev = k > 0 ? roots[k - 1] : null, next = k >= 0 && k < roots.length - 1 ? roots[k + 1] : null;
+  const dash = (cls, t, to) => el('button', { type: 'button', className: 'tpDash ' + cls, title: t, ariaLabel: t, disabled: !to, onclick: () => to && openThread(to.id) }, el('span', { className: 'tpCap' }));
+  const nav = el('div', { className: 'tpNav', role: 'navigation', ariaLabel: 'Konu' },
+    el('button', { type: 'button', className: 'tpBack', title: 'Sohbete dön', ariaLabel: 'Sohbete dön', innerHTML: IC.back, onclick: closeThread }),
+    el('div', { className: 'tpSlider' }, el('span', { className: 'tpStatus', textContent: k >= 0 ? `Konu ${k + 1} / ${roots.length}` : 'Konu' }),
+      el('div', { className: 'tpDashes' }, dash('prev', 'Önceki konu', prev), dash('next', 'Sonraki konu', next))));
+  const reps = thReplies(thr);
+  const div = el('div', { className: 'tpDiv' + (reps.length ? '' : ' empty') }, el('span', { className: 'tpBadge', textContent: `${reps.length} Yanıt` }),
+    el('span', { className: 'tpDivTx', textContent: reps.length ? 'Bu konudaki tüm yanıtlar sırayla listelendi:' : 'Bu mesaja henüz yanıt yazılmamış. İlk yanıtı aşağıdaki kutudan gönderebilirsin:' }));
+  const rn = msgNode(root, chat.indexOf(root)); rn.classList.add('tpRoot');
+  box.append(nav, rn, div, ...reps.map((m) => { const n = msgNode(m, chat.indexOf(m)); n.classList.add('tpRep'); n.hidden = !chatVisible(m); return n; }));
+}
+/* Ana akışta yanıtı olan mesajın altındaki çubuk (XML: .btt-card-open-bar + .btt-open-topic-pill) */
+function threadBar(m) {
+  const reps = thReplies(m.id); if (!reps.length) return '';
+  const last = reps.filter((x) => !x.live).at(-1) || reps.at(-1);
+  return el('button', { type: 'button', className: 'tpOpen', title: 'Konuyu aç: mesaj ve yanıtları', ariaLabel: `Konuyu aç, ${reps.length} yanıt`, onclick: (e) => { e.stopPropagation(); openThread(m.id); } },
+    el('span', { className: 'tpPill', innerHTML: IC.chat }, el('b', { textContent: String(reps.length) })),
+    el('span', { className: 'tpCntTx', textContent: `${reps.length} Yanıt` }),
+    el('span', { className: 'tpLast' }, document.createTextNode('Son yanıt '), el('b', { textContent: '@' + whoOf(last) }), document.createTextNode(`: “${snip(last.text || last.atts?.map((a) => a.name).join(', ') || '…', 52)}”`)));
+}
+/* yazma kutusunun üstü: konuda "@Class konusuna yanıt yazıyorsun"; bir yanıta yanıtta alıntı + ✕ */
+function paintReplyBar() {
+  const bar = $('#replyBar');
+  if (!replyTo) { bar.hidden = true; bar.replaceChildren(); return; }
+  if (thr && replyTo.id === thr) bar.replaceChildren(el('div', { className: 'tpHead' }, el('span', { className: 'tpHeadIc', innerHTML: IC.reply }), el('span', { className: 'tpHeadTx' }, el('b', { textContent: '@' + replyTo.who }), document.createTextNode(' konusuna yanıt yazıyorsun'))));
+  else bar.replaceChildren(quoteRef(replyTo), el('button', { type: 'button', className: 'attRm', title: thr ? 'Konuya yanıta dön' : 'Yanıtı iptal et', ariaLabel: thr ? 'Konuya yanıta dön' : 'Yanıtı iptal et', textContent: '✕', onclick: () => { replyTo = null; cancelReply(); } }));
+  bar.hidden = false;
+}
+/* modele giden geçmiş: ana akış; konudaysa kökten önceki mesaj + kök + konunun son yanıtları */
+function ctxPool() {
+  const main = chat.filter((m) => !thRoot(m) && !m.err && !m.card);
+  if (!thr) return main.slice(-6);
+  const k = main.findIndex((m) => m.id === thr);
+  return [...main.slice(Math.max(0, k - 1), k + 1), ...thReplies(thr).filter((m) => !m.err && !m.live).slice(-5)];
 }
 /* Komutlar ve Konular sohbetin içinde: "komutlar" yazınca, Konular'a dokununca ya da "konular" yazınca (üstte Komutlar sekmesi yok)
    sohbete kaydırmalı bir şerit düşer (Konular şeridiyle aynı görünüm, .chRail). Komuta dokununca komut yazılmış gibi
@@ -671,13 +745,13 @@ async function postSlide(kind, cmd) {
 /* Sohbet üst çubuğu: sol ray süzgeçleri (tümü / tepki / alıntı) + mesajlarda ara */
 const chatF = { f: 'all', q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
-function chatVisible(m) { if (chatF.f === 'rx' && !m.rx && !m.pin) return false; if (chatF.f === 'rp' && !m.reply) return false; if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
+function chatVisible(m) { if (chatF.f === 'rx' && !m.rx && !m.pin) return false; if (chatF.f === 'rp' && !m.reply && !thReplies(m.id).length) return false; if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 function updateChatRail() {
   document.querySelectorAll('#chRail button').forEach((b) => b.classList.toggle('on', b.dataset.f === chatF.f));
   const c = $('#chCount'); if (c) c.textContent = String(chat.length);
 }
-function applyChatFilter() { [...$('#msgs').children].forEach((n, i) => { if (chat[i] && n.classList.contains('msg')) n.hidden = !chatVisible(chat[i]); }); updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else postSlide('topics'); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
+function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
+$('#chRail').addEventListener('click', (e) => { if (e.target.closest('button') && thr) closeThread(); const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else postSlide('topics'); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
 $('#chSearch').addEventListener('input', (e) => { chatF.q = e.target.value.trim(); applyChatFilter(); });
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
 const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
@@ -733,6 +807,8 @@ function quoteRef(r) {
   return b;
 }
 function flashMsg(id) {
+  const m = byId(id);
+  if (m && !$('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`)) { const r = thRoot(m); if (r) openThread(r); else if (thr) closeThread(); }
   const t = $('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`); if (!t) { toast('Yanıtlanan mesaj artık sohbette yok.'); return; }
   t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 3200);
 }
@@ -773,7 +849,7 @@ function msgMenu(anchor, m, i) {
   if (m.blob instanceof Blob) items.push({ icon: 'search', label: 'Önizle ve ayrıntılar', sub: 'Codec, çözünürlük, meta veri', run: () => preview({ blob: m.blob, name: m.fname || blobName(m.blob) }) });
   if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0]) });
   if (m.kind === 'slides') items.push({ icon: 'expand', label: 'Tam ekranda aç', run: () => { const o = outputs.find((x) => x.id === m.outId); if (o) openOutput(o); else toast('Bu çıktı silinmiş.'); } });
-  items.push('-', { icon: 'trash', label: 'Mesajı sil', danger: true, run: () => { if (busy && m.live) return; chat.splice(i, 1); renderChat(); persistChat(); } });
+  items.push('-', { icon: 'trash', label: 'Mesajı sil', sub: thReplies(m.id).length ? `${thReplies(m.id).length} yanıtıyla birlikte` : '', danger: true, run: () => { if (busy && m.live) return; const n = thReplies(m.id).length; chat = chat.filter((x) => x !== m && x.th !== m.id); renderChat(); persistChat(); if (n) toast(`Mesaj ve ${n} yanıtı silindi.`); } });
   showMenu(anchor, items);
 }
 /* ---- Sohbet içi slaytlar: Stüdyo çıktıları yatay kaydırılan kartlar olarak sohbette ---- */
@@ -820,10 +896,20 @@ function msgNode(m, i) {
   else if (m.kind === 'todo') bd.append(todoNode(m));
   else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
   else if (mm.img || mm.audio || mm.video) {}
-  else if (me) { if (m.reply) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
+  else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
   if (m.offer && !m.live) bd.append(offerNode(m));
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
+  if (!thr && thOk(m)) {
+    /* XML: ana akışta mesaj kartına dokununca konu sayfası açılır (bağlantı, düğme, medya, kod hariç) */
+    const bar = threadBar(m); if (bar) d.append(bar);
+    d.classList.add('tpCard');
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('a,button,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,.sldTrack,.rxPop,[contenteditable]')) return;
+      if (String(window.getSelection?.() || '').trim()) return; /* yazı seçiliyorsa açma */
+      openThread(m.id);
+    });
+  }
   if (m.live || m.err || !m.text && !m.atts?.length) return d;
   /* XML: .btt-cm-rx-wrap — seçili tepki rozeti + tepki ekle, sağda Yanıtla */
   const rxWrap = el('span', { className: 'rxWrap' });
@@ -855,14 +941,16 @@ document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.rxWrap
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.rxPop.open')) { e.stopPropagation(); closeRx(); } }, true);
 function setRx(m, e) { m.rx = m.rx === e ? '' : e; if (!m.rx) delete m.rx; const y = $('#msgs').scrollTop; renderChat(); $('#msgs').scrollTop = y; persistChat(); }
 
-/* Yanıtla: yazma alanının üstünde alıntı çubuğu */
+/* Yanıtla (XML: bttNativeReply): ana akışta mesajın konusunu açar ve yazma kutusuna geçer;
+   konunun içinde köke Yanıtla → konuya yanıt, bir yanıta Yanıtla → alıntılı yanıt (yine aynı konuda) */
 let replyTo = null;
 function startReply(m) {
-  replyTo = { id: m.id, who: m.role === 'user' ? 'Sen' : 'Class', text: snip(m.text || m.atts?.map((a) => a.name).join(', ')) };
-  const bar = $('#replyBar'); bar.replaceChildren(quoteRef(replyTo), el('button', { type: 'button', className: 'attRm', title: 'Yanıtı iptal et', ariaLabel: 'Yanıtı iptal et', textContent: '✕', onclick: cancelReply }));
-  bar.hidden = false; setTab('chat'); $('#q').focus();
+  const root = thRoot(m) || m.id;
+  if (thr !== root) openThread(root);
+  replyTo = quoteOf(m); paintReplyBar(); setTab('chat'); $('#q').focus();
 }
-function cancelReply() { replyTo = null; $('#replyBar').hidden = true; $('#replyBar').replaceChildren(); }
+/* gönderince / ✕ ile: konudaysa yeniden konuya yanıta döner, değilse alıntı kalkar */
+function cancelReply() { const r = thr && byId(thr); replyTo = r ? quoteOf(r) : null; paintReplyBar(); }
 
 /* Sohbete dosya ekleme: önizle, gönderince kaynak olarak ekle */
 let pending = [];
@@ -1121,7 +1209,7 @@ const liveEmit = (m, phase) => { try { window.dispatchEvent(new CustomEvent('def
 function buildChatMessages(question, { voice, fileCtx } = {}) {
   const on = enabledSources();
   /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
-  const hist = chat.filter((m) => !m.err).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, 1200) }));
+  const hist = ctxPool().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, 1200) }));
   const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
   const extra = files + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (voice ? VOICE_HINT : '');
   if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + IMAGE_TOOL_HINT + extra }, ...hist, { role: 'user', content: question }], cites: [] };
@@ -1940,7 +2028,7 @@ function askAgentCard(t, plan) {
   const status = el('small', { className: 'ccWarn ccNeed', hidden: true });
   const say = (x) => { status.textContent = x; status.hidden = !x; };
   const pickModel = (side) => window.defterModels?.open(cat, { task: `${job} işi`, side });
-  const finish = () => { done = true; engineWatch.delete(refresh); dropCard(m); askCard = null; renderChat(); pending = files; renderPending(); if (rq) replyTo = rq; };
+  const finish = () => { done = true; engineWatch.delete(refresh); dropCard(m); askCard = null; renderChat(); pending = files; renderPending(); if (rq) { replyTo = rq; paintReplyBar(); } };
   const go = async (how) => {
     if (done || checking) return;
     if (!chat.includes(m)) { askCard = null; engineWatch.delete(refresh); return; } /* sohbet temizlendiyse eski onay çalışmaz */
@@ -2216,7 +2304,7 @@ function settingsCmd(t) {
   }
   return false;
 }
-q.addEventListener('keydown', (e) => { if (e.key === 'Escape' && replyTo) { e.stopPropagation(); cancelReply(); } });
+q.addEventListener('keydown', (e) => { if (e.key === 'Escape' && replyTo && !(thr && replyTo.id === thr)) { e.stopPropagation(); cancelReply(); } });
 let lastStopAt = 0;
 const stopActive = () => { const now = Date.now(); if (now - lastStopAt < 150) return; lastStopAt = now; if (!abortTasks('Kullanıcı durdurdu')) toast('Durdurulacak bir işlem yok.'); };
 $('#stop').addEventListener('click', stopActive);
@@ -2782,6 +2870,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

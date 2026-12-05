@@ -2347,3 +2347,34 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 #panelChat .mSlide button::after{content:none}
 #panelChat .mSlide button svg{width:15px;height:15px;flex:none}
 #panelChat .welcome .mSlide{margin:14px 0 0}
+/* v120 Konu görünümü (Blogger şablonu: #bttTopicPageNav, .btt-topic-replies-divider, .btt-card-open-bar, .btt-composer-header).
+   Ana akışta mesaja dokununca o mesaj + yanıtları listelenir; yanıtı olan mesajın altında "N Yanıt · Son yanıt @…" çubuğu. */
+.msgs .msg.c.tpCard{cursor:pointer;transition:border-color .16s}
+.msgs .msg.c.tpCard:hover{border-inline-start-color:var(--ac)!important}
+.tpOpen{display:flex;align-items:center;gap:8px;width:100%;min-width:0;margin:10px 0 0;padding:9px 0 0;border:0;border-top:1px solid var(--line);background:none;color:var(--mu);font:inherit;font-size:12px;text-align:start;cursor:pointer}
+.tpPill{display:inline-flex;align-items:center;gap:4px;flex:none;padding:3px 9px;border-radius:10px;background:var(--btn);border:1px solid var(--line);color:var(--ac);font-size:11.5px;font-weight:600;line-height:1}
+.tpPill svg{width:13px;height:13px}
+.tpCntTx{flex:none;color:var(--tx);font-weight:600}
+.tpLast{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tpLast b{color:var(--tx);font-weight:600}
+.tpOpen:hover .tpPill,.tpOpen:focus-visible .tpPill{border-color:var(--ac)}
+.tpNav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.tpBack{flex:none;width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--btn);color:var(--tx);cursor:pointer}
+.tpBack:hover,.tpBack:focus-visible{color:var(--ac);border-color:var(--ac)}.tpBack svg{width:16px;height:16px}
+.tpSlider{display:inline-flex;align-items:center;gap:12px;height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--btn);box-sizing:border-box}
+.tpStatus{font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tpDashes{display:inline-flex;align-items:center;gap:4px}
+.tpDash{display:inline-flex;align-items:center;justify-content:center;width:34px;height:30px;padding:0;border:0;background:none;cursor:pointer}
+.tpDash:disabled{cursor:default}
+.tpCap{display:block;width:26px;height:7px;border-radius:99px;background:#6c727f;transition:background .16s,transform .16s}
+.tpDash:disabled .tpCap{width:24px;background:rgba(127,127,127,.28)}
+.tpDash:not(:disabled):hover .tpCap,.tpDash:not(:disabled):focus-visible .tpCap{background:var(--ac);transform:scaleY(1.18)}
+.msgs .msg.c.tpRoot{margin-bottom:14px}
+.tpDiv{display:flex;align-items:center;gap:10px;margin:0 0 18px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);border-inline-start:3px solid var(--ac);background:var(--btn);color:var(--mu);font-size:12.5px;line-height:1.4}
+.tpDiv.empty{border-inline-start-color:#6c727f}
+.tpBadge{flex:none;padding:3px 8px;border-radius:10px;background:rgba(127,127,127,.18);color:var(--tx);font-size:11.5px;font-weight:600;white-space:nowrap}
+.msgs .msg.c.tpRep{margin-inline-start:16px}
+.tpHead{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:8px 12px;border-radius:12px;border-inline-start:3px solid var(--ac);background:rgba(127,127,127,.08);color:var(--tx);font-size:13.5px;font-weight:600}
+.tpHead b{color:var(--ac)}.tpHeadIc{display:inline-flex;color:var(--ac)}.tpHeadIc svg{width:16px;height:16px}
+.tpHeadTx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (pointer:coarse){.tpBack{width:44px;height:44px}.tpDash{width:40px;height:44px}.tpOpen{min-height:44px}}
+#panelChat.inTopic .chHead,#panelChat.inTopic #chRail{display:none!important}
