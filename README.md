@@ -20,6 +20,14 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
   - Boş sohbette komut şeridi karşılama yazısının içindedir.
   - **Komut şeridi:** zihin haritası çıkar, sesli özet hazırla, bilgi kartları yap, quiz hazırla, … web’de ara. Bir komuta dokununca komut yazılıp gönderilmiş gibi sohbete gider: aynı onay kartı, aynı ajan, cevap da sohbete gelir. Kutuda yazılmış bir taslak varsa ezilmez; bir iş sürerken gönderilmez.
   - **Konu şeridi:** **Yeni sohbet**, önceki sohbetler ve **Düzenle** (silmek için listeyi açar). Bir konuya dokununca o sohbet açılır, açık sohbet Konular’a taşınır. Şerit eskidiyse ve konu artık listede değilse bu açıkça söylenir.
+- **Konu görünümü (Blogger şablonundaki gibi):** sohbette bir mesaja dokununca o mesaj ve yanıtları listelenir.
+  - Üstte geri düğmesi, “Konu 2 / 5” ve önceki / sonraki konu çizgileri var; arama ve üst şerit bu sırada gizlenir.
+  - Kök mesajın altında “N Yanıt” ayracı durur, yanıtlar sırayla ve girintili listelenir. Yanıt yoksa “İlk yanıtı aşağıdaki kutudan gönderebilirsin” yazar.
+  - Yazma kutusunun üstünde “@Class konusuna yanıt yazıyorsun” görünür. Gönderilen soru da Class’ın cevabı da konunun içine düşer.
+  - Konudaki bir yanıta **Yanıtla** denince yanıt yine aynı konuda kalır ve üstünde alıntısı görünür (Blogger’daki gibi tek kat). ✕ ile konuya yanıta dönülür.
+  - Ana sohbette konu yanıtları görünmez. Yanıtı olan mesajın altında “💬 N · N Yanıt · Son yanıt @Class: …” çubuğu durur; Yanıtla düğmesi de konuyu açar.
+  - Konuda modele giden geçmiş, kökten önceki mesaj + kök + konunun son yanıtlarıdır. Ana sohbette konu yanıtları modele gitmez.
+  - Konu yanıtları cihazda saklanır. Bir mesaj silinince yanıtları da silinir. **Alıntılar** süzgeci yanıtı olan mesajları gösterir.
 - iOS/Android dâhil tüm platformlarda sanal klavye, güvenli alan (safe-area), 16 px giriş yazısı ve 44 px dokunma hedefleri desteklenir. Eski tarayıcılarda `<dialog>` için yedek, IndexedDB hatalarında anlaşılır uyarı vardır.
 - Ayarlar > Veri: Chrome/Edge (Windows, Linux, Android) üzerinde bir klasör seçip onu kalıcı depolama alanı yapabilirsin; seçilen klasöre `class-yedek.json` yazılır ve oradan geri yüklenir. iOS Safari/Firefox'ta keyfi klasör seçimi yoktur, OPFS yedeği kullanılır.
 
