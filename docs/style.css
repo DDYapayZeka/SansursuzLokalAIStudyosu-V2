@@ -2378,3 +2378,50 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .tpHeadTx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (pointer:coarse){.tpBack{width:44px;height:44px}.tpDash{width:40px;height:44px}.tpOpen{min-height:44px}}
 #panelChat.inTopic .chHead,#panelChat.inTopic #chRail{display:none!important}
+/* v121 Blogger sol rayı (.cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları — simgeler mesajların solunda dikey.
+   Üstte arama + Yeni / Konular şeridi kalır; Son Aktiviteler ve Konular kendi başlığı, araması ve kartlarıyla açılır. */
+.chMain{flex:1;min-height:0;min-width:0;display:flex;gap:10px;align-items:stretch}
+.chMain>.msgs,.chMain>.chPane{flex:1;min-width:0}
+.chPane{overflow:auto;padding:0 2px 8px}.chPane[hidden]{display:none}
+:root{--pkB:#f0f4f9;--pkL:#dadce0;--pkOn:#ffffff;--pkOnL:transparent;--pkOnC:#0b57d0;--pkC:#5f6368;--pkSh:0 1px 4px rgba(60,64,67,.16)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pkB:#202124;--pkL:#3c4043;--pkOn:#303134;--pkOnL:#5f6368;--pkOnC:#e8eaed;--pkC:#9aa0a6;--pkSh:0 1px 4px rgba(0,0,0,.28)}}
+:root[data-theme="dark"]{--pkB:#202124;--pkL:#3c4043;--pkOn:#303134;--pkOnL:#5f6368;--pkOnC:#e8eaed;--pkC:#9aa0a6;--pkSh:0 1px 4px rgba(0,0,0,.28)}
+/* Blogger .cmPkr: tek çerçeveli dikey grup; seçili sekme kenarlıklı ve vurgulu */
+.chPkr{flex:none;width:44px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;align-self:flex-start;position:sticky;top:0;z-index:2;background:var(--pkB);border:1px solid var(--pkL);border-radius:10px}
+#chPkr button{position:relative;width:34px;height:34px;box-sizing:border-box;display:grid;place-items:center;padding:0;margin:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--pkC);box-shadow:none;cursor:pointer;transition:background .16s ease,color .16s ease}
+#chPkr button svg{width:19px;height:19px;transition:transform .2s ease}
+#chPkr button:hover svg{color:var(--ac);transform:scale(1.15)}
+#chPkr button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+#chPkr button.on{background:var(--pkOn);border-color:var(--pkOnL);color:var(--pkOnC);box-shadow:var(--pkSh)}
+#chPkr button.on svg{transform:scale(1.1)}
+#chPkr b{position:absolute;top:-6px;right:-8px;min-width:16px;height:16px;padding:0 4px;border-radius:10px;background:var(--ac);color:var(--acfg);font-size:10px;font-weight:700;line-height:16px;text-align:center;box-sizing:border-box}
+@media (pointer:coarse){.chPkr{width:54px}#chPkr button{width:44px;height:44px}}
+#panelChat[data-pane=act] .chHead,#panelChat[data-pane=top] .chHead{display:none}
+.pnTb{display:flex;align-items:center;margin:2px 0 12px}
+.pnTitle{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--tx)}
+.pnTitle span{display:inline-flex}.pnTitle svg{width:20px;height:20px}
+.pnSearch{margin:0 0 16px}.pnSearch span{display:inline-flex}.pnSearch svg{width:18px;height:18px}
+.pnList{display:flex;flex-direction:column}
+.pcCard{position:relative;padding:2px 0 2px 14px;margin:0 0 22px;border-inline-start:3px solid rgba(127,127,127,.28);color:var(--tx);cursor:pointer;transition:border-color .16s}
+.pcCard.me{border-inline-start-color:color-mix(in srgb,var(--ac) 70%,transparent)}
+.pcCard:hover,.pcCard:focus-visible{border-inline-start-color:var(--ac);outline:none}
+.pcCard[hidden]{display:none}
+.pcHd{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.pcMeta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pcMeta b{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pcMeta time{font-size:12.5px;color:var(--mu)}
+.pcBadges{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.pcPage,.pcType{padding:3px 10px;border-radius:10px;background:rgba(127,127,127,.2);color:var(--mu);font-size:12.5px;font-weight:500;white-space:nowrap}
+.pcPage{max-width:min(200px,100%);overflow:hidden;text-overflow:ellipsis}
+.pcRx{font-size:15px;line-height:1}.pcPin{display:inline-flex;color:var(--ac)}.pcPin svg{width:15px;height:15px}
+.pcQuote{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 8px;padding:6px 10px;border-radius:10px;border-inline-start:3px solid var(--ac);background:rgba(127,127,127,.08);color:var(--mu);font-size:12.5px}
+.pcQuote span:first-child{display:inline-flex;flex:none}.pcQuote svg{width:14px;height:14px}.pcQuote b{flex:none;color:var(--tx)}
+.pcQTx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcTx{font-size:15px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pcFt{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px;min-width:0}
+.pcFt.top{justify-content:flex-start;font-size:12px;color:var(--mu)}
+.chPane .rxBtn{width:38px;height:38px;display:inline-grid;place-items:center;padding:0;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--mu);cursor:pointer}
+.chPane .rxBtn:hover,.chPane .rxBtn:focus-visible{color:var(--ac);background:var(--btn)}.chPane .rxBtn svg{width:18px;height:18px;stroke-width:1.5}
+@media (pointer:coarse){.chPane .rxBtn{width:44px;height:44px}}
+.pnEmpty{display:grid;justify-items:center;gap:6px;padding:32px 16px;text-align:center;color:var(--mu)}
+.pnEmpty span{display:inline-flex;opacity:.6}.pnEmpty svg{width:32px;height:32px}.pnEmpty b{color:var(--tx);font-size:13.5px}.pnEmpty small{font-size:12px}
+.pnNone{text-align:center;padding:16px}

@@ -615,6 +615,7 @@ function renderChat() {
   if (thr && !byId(thr)) { thr = null; replyTo = null; paintReplyBar(); } /* kök mesaj gitti (sohbet değişti / silindi) */
   thTag();
   box.classList.toggle('inTopic', !!thr); $('#panelChat')?.classList.toggle('inTopic', !!thr); /* konuda üst arama + şerit gizli (XML: bttTopSearchBar) */
+  if (pane !== 'chat') renderPane();
   if (thr) { renderThread(box); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
   if (!chat.length) {
     /* boş sohbette komutlar sohbetin içinde, Konular şeridiyle aynı kaydırmalı sırada; dokununca sohbete gider */
@@ -644,7 +645,7 @@ function thTag() {
 }
 function openThread(id, { focus = false } = {}) {
   const m = byId(id); if (!m) return false;
-  thTag(); thr = m.id; replyTo = quoteOf(m); paintReplyBar();
+  thTag(); thr = m.id; replyTo = quoteOf(m); paintReplyBar(); if (pane !== 'chat') setPane('chat');
   renderChat(); setTab('chat'); $('#msgs').scrollTop = 0; $('#msgs .tpNav')?.scrollIntoView({ block: 'start' });
   if (focus) $('#q').focus({ preventScroll: true });
   return true;
@@ -742,16 +743,89 @@ async function postSlide(kind, cmd) {
   renderChat(); persistChat(); setTab('chat');
   return kind === 'topics' ? 'Konuları sohbete yazdım.' : 'Komutları sohbete yazdım.';
 }
-/* Sohbet üst çubuğu: sol ray süzgeçleri (tümü / tepki / alıntı) + mesajlarda ara */
-const chatF = { f: 'all', q: '' };
+/* Sohbet: üstte arama + Yeni / Konular şeridi; solda Blogger şablonundaki 3 simgeli ray (.cmPkr) */
+const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
-function chatVisible(m) { if (chatF.f === 'rx' && !m.rx && !m.pin) return false; if (chatF.f === 'rp' && !m.reply && !thReplies(m.id).length) return false; if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
+function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 function updateChatRail() {
-  document.querySelectorAll('#chRail button').forEach((b) => b.classList.toggle('on', b.dataset.f === chatF.f));
-  const c = $('#chCount'); if (c) c.textContent = String(chat.length);
+  document.querySelectorAll('#chPkr button').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { if (e.target.closest('button') && thr) closeThread(); const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else postSlide('topics'); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
+$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
+$('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
+$('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
+  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
+  const bs = [...$('#chPkr').querySelectorAll('button')]; const k = bs.indexOf(document.activeElement);
+  const n = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
+  bs[n].focus(); setPane(bs[n].dataset.pane);
+});
+/* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
+   Son Aktiviteler: tüm mesajlar (konu yanıtları dâhil) en yeniden eskiye; karta dokununca mesaja (gerekirse konusuna) gider.
+   Tartışma Konuları: ana akıştaki her mesaj bir konu; "N Yanıt · Son yanıt @…"; dokununca konu görünümü açılır. */
+let pane = 'chat';
+const paneQ = { act: '', top: '' };
+function setPane(p) {
+  if (!['chat', 'act', 'top'].includes(p)) p = 'chat';
+  pane = p; const pc = $('#panelChat'); if (pc) pc.dataset.pane = p;
+  $('#msgs').hidden = p !== 'chat'; $('#chPane').hidden = p === 'chat';
+  if (p !== 'chat') renderPane();
+  updateChatRail();
+}
+const pvText = (t) => String(t || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, '').replace(/\s+/g, ' ').trim();
+const msgPreview = (m) => pvText(m.text) || (m.atts?.length ? m.atts.map((a) => a.name).join(', ') : m.img || m.blob ? 'Medya' : '…');
+function paneCard(m, kind) {
+  const who = whoOf(m); const r = thRoot(m);
+  const card = el('div', { className: 'pcCard ' + (m.role === 'user' ? 'me' : ''), tabIndex: 0, role: 'button', ariaLabel: `@${who}: ${snip(msgPreview(m), 80)}` });
+  card.dataset.mid = m.id;
+  card.dataset.search = nq(`${who} ${nb?.title || ''} ${m.text || ''} ${m.atts?.map((a) => a.name).join(' ') || ''}`);
+  card.append(el('div', { className: 'pcHd' },
+    el('span', { className: 'mAv ' + (m.role === 'user' ? 'u' : 'a'), textContent: who[0], 'aria-hidden': 'true' }),
+    el('div', { className: 'pcMeta' }, el('b', { textContent: '@' + who }), el('time', { textContent: msgWhen(m.at) }))));
+  card.append(el('div', { className: 'pcBadges' }, el('span', { className: 'pcPage', textContent: nb?.title || 'Sohbet', title: nb?.title || '' }),
+    el('span', { className: 'pcType', textContent: r ? 'Reply' : 'Ana Yorum' }), m.rx ? el('span', { className: 'pcRx', textContent: m.rx }) : '', m.pin ? el('span', { className: 'pcPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''));
+  if (kind === 'act' && r) { /* yanıtın kime olduğu (XML: .btt-activity-quote-ref) */
+    const to = m.reply && m.reply.id !== r && byId(m.reply.id) ? byId(m.reply.id) : byId(r);
+    card.append(el('div', { className: 'pcQuote' }, el('span', { innerHTML: IC.reply }), el('b', { textContent: '@' + whoOf(to) + ':' }), el('span', { className: 'pcQTx', textContent: `“${snip(msgPreview(to), 90)}”` })));
+  }
+  card.append(el('div', { className: 'pcTx', textContent: snip(msgPreview(m), 320) }));
+  if (kind === 'act') {
+    const lnk = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Mesaj bağlantısını kopyala', ariaLabel: 'Mesaj bağlantısını kopyala', innerHTML: LK });
+    lnk.onclick = (e) => { e.stopPropagation(); navigator.clipboard?.writeText(location.href.split('#')[0] + '#msg-' + m.id).then(() => { lnk.innerHTML = IC.check; setTimeout(() => (lnk.innerHTML = LK), 1200); }).catch(() => {}); };
+    const rp = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Bu mesajı yanıtla', ariaLabel: 'Bu mesajı yanıtla', innerHTML: IC.reply, onclick: (e) => { e.stopPropagation(); setPane('chat'); startReply(m); } });
+    card.append(el('div', { className: 'pcFt' }, lnk, rp));
+  } else {
+    const reps = thReplies(m.id); const last = reps.filter((x) => !x.live).at(-1);
+    card.append(el('div', { className: 'pcFt top' }, el('span', { className: 'tpPill', innerHTML: IC.chat }, el('b', { textContent: String(reps.length) })),
+      el('span', { className: 'tpCntTx', textContent: `${reps.length} Yanıt` }),
+      last ? el('span', { className: 'tpLast' }, document.createTextNode('• Son yanıt: '), el('b', { textContent: '@' + whoOf(last) })) : ''));
+  }
+  const go = () => { setPane('chat'); if (kind === 'top') openThread(m.id); else flashMsg(m.id); };
+  card.onclick = go; card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(); } };
+  return card;
+}
+function renderPane() {
+  const box = $('#chPane'); if (!box || pane === 'chat') return;
+  const act = pane === 'act';
+  const lastAt = (m) => Math.max(m.at || 0, ...thReplies(m.id).map((x) => x.at || 0));
+  const items = act ? chat.filter((m) => !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics').slice().reverse()
+    : chat.filter(thOk).sort((a, b) => lastAt(b) - lastAt(a));
+  const title = el('div', { className: 'pnTb' }, el('span', { className: 'pnTitle' }, el('span', { innerHTML: act ? $('#chPkr [data-pane="act"] svg').outerHTML : $('#chPkr [data-pane="top"] svg').outerHTML }),
+    document.createTextNode(act ? ` Son Aktiviteler (${items.length})` : ` Tartışma Konuları (${items.length} Konu)`)));
+  if (!items.length) {
+    box.replaceChildren(title, el('div', { className: 'pnEmpty' }, el('span', { innerHTML: IC.chat }),
+      el('b', { textContent: act ? 'Henüz aktivite yok.' : 'Henüz başlatılmış bir konu yok.' }),
+      el('small', { textContent: act ? 'İlk mesajı yazarak sohbeti sen başlat!' : 'Bir mesaj yaz; her mesaj bir konudur, yanıtlar altında toplanır.' })));
+    return;
+  }
+  const input = el('input', { type: 'search', className: 'pnQ', placeholder: act ? 'Yazar, sayfa veya mesaj ara…' : 'Konularda veya başlıklarda ara…', ariaLabel: act ? 'Aktivitelerde ara' : 'Konularda ara', autocomplete: 'off', value: paneQ[pane] });
+  const list = el('div', { className: 'pnList' }, ...items.map((m) => paneCard(m, pane)));
+  const none = el('p', { className: 'pnNone muted', textContent: 'Aramayla eşleşen yok.', hidden: true });
+  const filter = () => { const q = nq(input.value.trim()); paneQ[pane] = input.value; let n = 0; for (const c of list.children) { const ok = !q || c.dataset.search.includes(q); c.hidden = !ok; n += ok; } none.hidden = n > 0; };
+  input.addEventListener('input', filter);
+  box.replaceChildren(title, el('label', { className: 'chSearch pnSearch' }, el('span', { innerHTML: IC.search }), input), list, none);
+  if (paneQ[pane]) filter();
+}
 $('#chSearch').addEventListener('input', (e) => { chatF.q = e.target.value.trim(); applyChatFilter(); });
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
 const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
@@ -807,6 +881,7 @@ function quoteRef(r) {
   return b;
 }
 function flashMsg(id) {
+  if (pane !== 'chat') setPane('chat');
   const m = byId(id);
   if (m && !$('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`)) { const r = thRoot(m); if (r) openThread(r); else if (thr) closeThread(); }
   const t = $('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`); if (!t) { toast('Yanıtlanan mesaj artık sohbette yok.'); return; }
@@ -1536,6 +1611,7 @@ q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Ma
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && (CFG.enterSend || e.ctrlKey || e.metaKey)) { e.preventDefault(); if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; } $('#composer').requestSubmit(); } });
 $('#composer').onsubmit = async (e) => {
   e.preventDefault();
+  if (pane !== 'chat') setPane('chat'); /* Son Aktiviteler / Konular açıkken yazınca sohbete dönülür */
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   const t = q.value.trim();
   if ((!t && !pending.length) || busy) return;
@@ -2806,6 +2882,7 @@ async function importAll(o) {
 async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 /* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
 async function submitText(t, { voice } = {}) {
+  if (pane !== 'chat') setPane('chat');
   t = String(t || '').trim(); if (!t) return '';
   if (busy) throw Object.assign(new Error('Başka bir işlem sürüyor.'), { code: 'BUSY' });
   const before = chat.length;

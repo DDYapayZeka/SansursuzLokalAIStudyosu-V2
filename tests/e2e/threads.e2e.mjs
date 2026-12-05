@@ -4,6 +4,7 @@
    - Yazma kutusu o konuya yanıt yazar ("@Class konusuna yanıt yazıyorsun"); soru da cevap da konuya düşer, ana akışta görünmez
    - Ana akışta kökün altında "N Yanıt · Son yanıt @…" çubuğu; Yanıtla düğmesi konuyu açar
    - Konunun içinde bir yanıta yanıt: aynı konuda kalır, alıntısı görünür; modele giden geçmiş kök + konu yanıtlarıdır
+   - Solda Blogger rayı (.cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları; panellerde başlık, arama, kartlar
    - Kalıcı (yeniden yüklemede konu yanıtları yerinde); kök silinince yanıtları da silinir */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,14 +117,58 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     assert.match(v.head, /@Class konusuna yanıt yazıyorsun/, 'gönderince köke yanıta döner');
   });
 
-  await t.test('alıntıya dokununca yanıtlanan mesaja gider; ana akışta alıntılar süzgeci kökü gösterir', async () => {
+  await t.test('alıntıya dokununca yanıtlanan mesaja gider', async () => {
     await page.click('#msgs > .msg.tpRep.me >> nth=-1 >> .rqRef');
     await page.waitForFunction(() => document.querySelector('#msgs > .msg.flash'));
     await page.click('.tpBack');
-    await page.click('#chRail button[data-f="rp"]');
-    const shown = await page.$$eval('#msgs > .msg:not([hidden])', (a) => a.map((n) => (n.classList.contains('me') ? 'Sen' : 'Class')));
-    assert.deepEqual(shown, ['Class']);
-    await page.click('#chRail button[data-f="all"]');
+  });
+
+  await t.test('sol ray (Blogger .cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları dikey, mesajların solunda; üst şeritte yalnız Yeni + Konular', async () => {
+    const r = await page.evaluate(() => {
+      const bs = [...document.querySelectorAll('#chPkr button')]; const rs = bs.map((b) => b.getBoundingClientRect()); const m = document.getElementById('msgs').getBoundingClientRect();
+      return { panes: bs.map((b) => b.dataset.pane), sel: bs.map((b) => b.getAttribute('aria-selected')), sameX: new Set(rs.map((x) => Math.round(x.left))).size === 1, down: rs.every((x, i) => !i || x.top > rs[i - 1].top),
+        left: rs.every((x) => x.right <= m.left + 1), top: [...document.querySelectorAll('#chRail button')].map((b) => b.dataset.t), filters: document.querySelectorAll('[data-f]').length };
+    });
+    assert.deepEqual(r.panes, ['chat', 'act', 'top']); assert.deepEqual(r.sel, ['true', 'false', 'false']);
+    assert.ok(r.sameX && r.down, 'dikey sıra'); assert.ok(r.left, 'mesajların solunda');
+    assert.deepEqual(r.top, ['Yeni', 'Konular']); assert.equal(r.filters, 0, 'eski süzgeç çipleri yok');
+  });
+
+  await t.test('Son Aktiviteler: tüm mesajlar en yeniden; yanıtlarda "Reply" + kime; arama; karta dokununca mesaja (konusuna) gider', async () => {
+    await page.click('#chPkr [data-pane="act"]');
+    assert.equal(await page.locator('#msgs').isVisible(), false); assert.equal(await page.locator('.chHead').isVisible(), false, 'üst arama gizli');
+    assert.match(await page.textContent('#chPane .pnTitle'), /Son Aktiviteler \(6\)/);
+    const cards = await page.$$eval('#chPane .pcCard', (a) => a.map((c) => ({ who: c.querySelector('.pcMeta b').textContent, type: c.querySelector('.pcType').textContent, q: !!c.querySelector('.pcQuote') })));
+    assert.equal(cards.length, 6);
+    assert.deepEqual(cards.map((c) => c.type), ['Reply', 'Reply', 'Reply', 'Reply', 'Ana Yorum', 'Ana Yorum'], 'en yeni üstte');
+    assert.ok(cards.slice(0, 4).every((c) => c.q) && !cards[4].q, 'yanıtlarda kime olduğu görünür');
+    assert.equal(await page.getAttribute('#chPkr [data-pane="act"]', 'aria-selected'), 'true');
+    await page.fill('#chPane .pnQ', 'geceleri');
+    assert.equal(await page.locator('#chPane .pcCard:not([hidden])').count(), 1, 'arama süzer');
+    let o = await over(); assert.ok(o[0] <= 0 && o[1] <= 0, `taşma yok (${o})`);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/pane-act-${phone ? 'phone' : 'pc'}.png` });
+    await page.click('#chPane .pcCard:not([hidden])');
+    await page.waitForFunction(() => document.getElementById('msgs').classList.contains('inTopic') && document.querySelector('#msgs > .msg.flash'));
+    assert.match(await page.textContent('#msgs > .msg.flash'), /peki geceleri ne olur\?/);
+    assert.equal(await page.getAttribute('#chPkr [data-pane="chat"]', 'aria-selected'), 'true');
+    await page.click('.tpBack');
+  });
+
+  await t.test('Tartışma Konuları: her ana mesaj bir konu; "4 Yanıt • Son yanıt"; dokununca konu açılır', async () => {
+    await page.click('#chPkr [data-pane="top"]');
+    assert.match(await page.textContent('#chPane .pnTitle'), /Tartışma Konuları \(2 Konu\)/);
+    const tops = await page.$$eval('#chPane .pcCard', (a) => a.map((c) => ({ pill: c.querySelector('.pcFt .tpPill')?.textContent, cnt: c.querySelector('.pcFt .tpCntTx')?.textContent, last: c.querySelector('.pcFt .tpLast')?.textContent.replace(/\s+/g, ' ').trim() || null })));
+    assert.deepEqual(tops[0], { pill: '4', cnt: '4 Yanıt', last: '• Son yanıt: @Class' }, 'son hareketli konu üstte');
+    assert.deepEqual(tops[1], { pill: '0', cnt: '0 Yanıt', last: null });
+    let o = await over(); assert.ok(o[0] <= 0 && o[1] <= 0, `taşma yok (${o})`);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/pane-top-${phone ? 'phone' : 'pc'}.png` });
+    await page.click('#chPane .pcCard >> nth=0');
+    const v = await view(); assert.equal(v.topic, true); assert.equal(v.status, 'Konu 2 / 2');
+    await page.click('#chPkr [data-pane="top"]');
+    await send('konudan yazınca');
+    await page.waitForFunction(() => !document.getElementById('msgs').hidden && document.querySelectorAll('#msgs > .msg.tpRep').length === 6);
+    await idle();
+    await page.click('.tpBack');
   });
 
   await t.test('kalıcı: yeniden yüklenince konu yanıtları yerinde; kök silinince yanıtları da gider', async () => {
@@ -132,12 +177,12 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     await page.evaluate(() => window.defterApp.openNb(window.defterApp.notebooks()[0].id));
     if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
     await page.waitForFunction(() => document.querySelector('#msgs > .msg:not(.me) .tpOpen'));
-    assert.match(await page.textContent('#msgs > .msg:not(.me) .tpOpen'), /4 Yanıt/);
+    assert.match(await page.textContent('#msgs > .msg:not(.me) .tpOpen'), /6 Yanıt/);
     await page.click('#msgs > .msg:not(.me) .mMore');
     await page.click('text=Mesajı sil');
     await page.waitForFunction(() => document.querySelectorAll('#msgs > .msg').length === 1);
     const saved = await page.evaluate(async () => (await window.defterApp.db.get('chat:' + window.defterApp.current().id)).length);
-    assert.equal(saved, 1, 'kök ve 4 yanıtı silindi');
+    assert.equal(saved, 1, 'kök ve 6 yanıtı silindi');
   });
 
   assert.deepEqual(errors, [], 'sayfa / konsol hatası olmamalı');
