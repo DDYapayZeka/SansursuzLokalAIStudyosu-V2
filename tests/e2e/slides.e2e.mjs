@@ -1,7 +1,7 @@
 /* Komutlar ve Konular sohbetin içinde: uçtan uca, gerçek tarayıcı; ağa çıkılmaz.
    Çalıştırma:  node --test tests/e2e/slides.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/slides.e2e.mjs
    - Sabit komut şeridi yok; boş sohbette komutlar karşılamanın içinde kaydırmalı şeritte
-   - Üstteki Komutlar / Konular'a dokununca ya da "komutlar" / "konular" yazınca sohbete şerit mesajı düşer
+   - "komutlar" yazınca, üstteki Konular'a dokununca ya da "konular" yazınca sohbete şerit mesajı düşer (üstte Komutlar sekmesi yok)
    - Komuta dokununca yazılmış gibi gönderilir (onay kartı); konuya dokununca o sohbet açılır
    - Taslak ezilmez; iş sürerken gönderilmez */
 import test from 'node:test';
@@ -29,7 +29,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
   const slides = () => page.locator('#msgs .msg .slideMsg');
   const hist = () => page.evaluate(async () => (await window.defterApp.db.get('chats:' + window.defterApp.current().id)) || []);
 
-  await t.test('boş sohbet: komutlar karşılamanın içinde; sabit şerit yok; üst şeritte Komutlar', async () => {
+  await t.test('boş sohbet: komutlar karşılamanın içinde; sabit şerit yok; üst şeritte Komutlar yok', async () => {
     const r = await page.evaluate(() => {
       const s = document.querySelector('#msgs .welcome .mSlide'); const b = [...(s?.querySelectorAll('button') || [])];
       const tops = new Set(b.map((x) => Math.round(x.getBoundingClientRect().top)));
@@ -40,7 +40,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.equal(r.fixed, false, 'sabit komut şeridi yok');
     assert.equal(r.n, 14); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
     assert.equal(r.rows, 1, 'tek sıra'); assert.ok(r.scrolls, 'yatay kayar'); assert.ok(r.over <= 0, 'panel taşmaz');
-    assert.deepEqual(r.top, ['Yeni', 'Konular', 'Komutlar']);
+    assert.deepEqual(r.top, ['Yeni', 'Konular'], 'üstte Komutlar sekmesi yok');
   });
 
   await t.test('taslak ezilmez; iş sürerken komut gönderilmez', async () => {
@@ -56,8 +56,8 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     await page.evaluate(() => window.defterApp.endTask(window.__tk));
   });
 
-  await t.test('üstteki Komutlar ve “komutlar” yazmak: sohbete komut şeridi düşer (modele gitmez, onay yok)', async () => {
-    await page.click('#chRail button[data-act="cmds"]');
+  await t.test('“komutlar” yazmak: sohbete komut şeridi düşer (modele gitmez, onay yok)', async () => {
+    await send('komutlar');
     await page.waitForFunction(() => document.querySelectorAll('#msgs .msg .slideMsg').length === 1);
     await send('komutları göster');
     await page.waitForFunction(() => document.querySelectorAll('#msgs .msg .slideMsg').length === 2);

@@ -612,13 +612,13 @@ function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
   if (!chat.length) {
     /* boş sohbette komutlar sohbetin içinde, Konular şeridiyle aynı kaydırmalı sırada; dokununca sohbete gider */
-    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aşağıdaki komutlara dokununca komut sohbete gönderilir, cevabı da buraya gelir; sonra yine görmek için üstteki <b>Komutlar</b>’a dokun ya da “komutlar” yaz. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
+    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aşağıdaki komutlara dokununca komut sohbete gönderilir, cevabı da buraya gelir; sonra yine görmek için “komutlar” yazman yeter. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
     w.append(cmdSlide()); box.append(w);
   }
   chat.forEach((m, i) => { const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
-/* Komutlar ve Konular sohbetin içinde: üstteki Komutlar / Konular'a dokununca ya da "komutlar" / "konular" yazınca
+/* Komutlar ve Konular sohbetin içinde: "komutlar" yazınca, Konular'a dokununca ya da "konular" yazınca (üstte Komutlar sekmesi yok)
    sohbete kaydırmalı bir şerit düşer (Konular şeridiyle aynı görünüm, .chRail). Komuta dokununca komut yazılmış gibi
    gönderilir (aynı onay kartı / ajan yolu, cevap sohbete); konuya dokununca o sohbet açılır. Sabit bir yerde durmaz. */
 const cic = {
@@ -677,7 +677,7 @@ function updateChatRail() {
   const c = $('#chCount'); if (c) c.textContent = String(chat.length);
 }
 function applyChatFilter() { [...$('#msgs').children].forEach((n, i) => { if (chat[i] && n.classList.contains('msg')) n.hidden = !chatVisible(chat[i]); }); updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else postSlide(a.dataset.act === 'cmds' ? 'cmds' : 'topics'); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
+$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (a) { if (a.dataset.act === 'new') newChat(); else postSlide('topics'); return; } const b = e.target.closest('button[data-f]'); if (!b) return; chatF.f = b.dataset.f; applyChatFilter(); });
 $('#chSearch').addEventListener('input', (e) => { chatF.q = e.target.value.trim(); applyChatFilter(); });
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
 const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
