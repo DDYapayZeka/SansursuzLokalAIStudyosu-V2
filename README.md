@@ -27,7 +27,12 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
   - Konudaki bir yanıta **Yanıtla** denince yanıt yine aynı konuda kalır ve üstünde alıntısı görünür (Blogger’daki gibi tek kat). ✕ ile konuya yanıta dönülür.
   - Ana sohbette konu yanıtları görünmez. Yanıtı olan mesajın altında “💬 N · N Yanıt · Son yanıt @Class: …” çubuğu durur; Yanıtla düğmesi de konuyu açar.
   - Konuda modele giden geçmiş, kökten önceki mesaj + kök + konunun son yanıtlarıdır. Ana sohbette konu yanıtları modele gitmez.
-  - Konu yanıtları cihazda saklanır. Bir mesaj silinince yanıtları da silinir. **Alıntılar** süzgeci yanıtı olan mesajları gösterir.
+  - Konu yanıtları cihazda saklanır. Bir mesaj silinince yanıtları da silinir.
+- **Sol ray (Blogger şablonundaki `.cmPkr` gibi):** mesajların solunda tek çerçeveli dikey bir grup içinde üç simge var. Eski Tümü / Tepkiler / Alıntılar süzgeç çipleri kaldırıldı; üst şeritte yalnız **＋ Yeni** ve **Konular** kaldı.
+  - 💬 **Sohbet:** normal sohbet akışı. Rozet mesaj sayısını gösterir.
+  - ⚡ **Son Aktiviteler (N):** bütün mesajlar en yeniden eskiye kart olarak listelenir. Her kartta yazar, saat, defter adı, “Ana Yorum” ya da “Reply” etiketi, tepkiler ve sabitleme durumu görünür. Yanıtlarda kime yanıt verildiği (“↩ @Class: …”) de yazar. Üstteki kutudan yazar, defter ya da mesaj metninde arama yapılır. Karta dokununca sohbete dönülür ve mesaj (gerekirse konusu açılarak) vurgulanır. Bağlantı ve Yanıtla düğmeleri de kartın altındadır.
+  - 🌳 **Tartışma Konuları (N Konu):** ana sohbetteki her mesaj bir konu sayılır ve son hareketi olan konu üstte durur. Kartın altında “💬 N · N Yanıt • Son yanıt: @Class” yazar. Karta dokununca konu açılır.
+  - Panel açıkken bir şey gönderilirse sohbete dönülür. Seçili simge şablondaki gibi kenarlıklı ve vurgulu görünür (açık temada beyaz zemin + mavi). Ok tuşları, Home ve End ile simgeler arasında gezilebilir. Telefonda ray kaydırırken sabit kalır ve dokunma hedefleri 44 px’tir.
 - iOS/Android dâhil tüm platformlarda sanal klavye, güvenli alan (safe-area), 16 px giriş yazısı ve 44 px dokunma hedefleri desteklenir. Eski tarayıcılarda `<dialog>` için yedek, IndexedDB hatalarında anlaşılır uyarı vardır.
 - Ayarlar > Veri: Chrome/Edge (Windows, Linux, Android) üzerinde bir klasör seçip onu kalıcı depolama alanı yapabilirsin; seçilen klasöre `class-yedek.json` yazılır ve oradan geri yüklenir. iOS Safari/Firefox'ta keyfi klasör seçimi yoktur, OPFS yedeği kullanılır.
 
