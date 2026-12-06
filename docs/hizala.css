@@ -47,10 +47,17 @@
 #homeTags .lbPill small{font-size:11px;opacity:.8;color:#9ca3af}
 #homeTags .lbPill:hover,#homeTags .lbPill:focus-visible{background:#2d2d30;color:var(--ac);border-color:transparent}
 :root[data-theme="light"] #homeTags .lbPill{background:#f1f3f4;color:#3c4043}
-@media (prefers-color-scheme:light){:root:not([data-theme]) #homeTags .lbPill{background:#f1f3f4;color:#3c4043}}
+:root[data-theme="light"] #homeTags .lbPill small{color:#525860}
+@media (prefers-color-scheme:light){:root:not([data-theme]) #homeTags .lbPill{background:#f1f3f4;color:#3c4043}:root:not([data-theme]) #homeTags .lbPill small{color:#525860}}
 .nsWTitle.hasCar{display:flex;align-items:center}
 .nsWTitle .carNav{margin-left:auto;display:flex;align-items:center;gap:8px;height:14px}
 .carNav .carB{appearance:none;width:14px;height:5px;min-width:14px;padding:0;border-radius:99px;border:1px solid transparent;background:rgba(127,127,127,.35);cursor:pointer;transition:width .2s,background .2s}
 .carNav .carB.on{width:24px;background:var(--mu);box-shadow:0 0 6px rgba(127,127,127,.4)}
 .carNav .carB:not(.on){cursor:default}
 .carNav .carB:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* Dokunmatik ekranlarda görsel 30px hizalamayı bozmadan 44x44pt Apple HIG dokunma alanı */
+@media (min-width:896px) and (pointer:coarse){
+  .top #menuBtn,.top #backBtn,.top .tr>.ib,.top .tr>button.ib{position:relative}
+  .top #menuBtn::after,.top #backBtn::after,.top .tr>.ib::after,.top .tr>button.ib::after{content:"";position:absolute;inset:-7px}
+}
