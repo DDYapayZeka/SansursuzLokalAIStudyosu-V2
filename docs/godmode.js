@@ -84,6 +84,7 @@ const uid = () => 'gm_' + Date.now().toString(36) + '_' + Math.random().toString
 
 const state = {
   open: false,
+  inline: false,
   wasNb: false,
   gatewayOnline: false,
   providers: [...DEFAULT_PROVIDERS],
@@ -101,6 +102,9 @@ const state = {
   recorder: null,
   criticNote: '',
 };
+
+const isOpen = () => state.open || state.inline;
+const activeHost = () => (state.inline ? $('#gmInline') : (state.open ? $('#godmode') : null));
 
 function currentThread() {
   let th = state.threads.find((t) => t.id === state.currentThreadId);
@@ -142,6 +146,20 @@ async function probeGateway() {
   state.providers = [...DEFAULT_PROVIDERS];
   render();
   return false;
+}
+
+function renderSafeMd(text) {
+  const frag = document.createDocumentFragment();
+  const raw = String(text || '');
+  const parts = raw.split(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g);
+  for (let i = 0; i < parts.length; i += 3) {
+    if (parts[i]) frag.append(document.createTextNode(parts[i]));
+    if (i + 2 < parts.length) {
+      const pre = el('pre', { 'data-lang': parts[i + 1] || '' }, el('code', { textContent: parts[i + 2].replace(/\n$/, '') }));
+      frag.append(pre);
+    }
+  }
+  return frag;
 }
 
 function escMdBlocks(text) {
@@ -454,30 +472,53 @@ async function toggleVoiceInput(inputEl) {
   window.defterApp?.toast?.('Mikrofon veya SpeechRecognition kullanılamıyor.');
 }
 
-async function importNotebookContext() {
+async function importNotebookContext(quiet = false) {
   const app = window.defterApp;
   const cur = app?.current?.();
-  if (!cur || !app?.db?.all) {
-    app?.toast?.('Önce bir not defteri açın veya "+ Dosya Ekle" kullanın.');
-    return;
+  if (!cur) {
+    if (!quiet) app?.toast?.('Önce bir not defteri açın veya "+ Dosya Ekle" kullanın.');
+    return 0;
   }
   try {
-    const allSrc = await app.db.all('sources');
-    const items = allSrc.filter((s) => s.nbId === cur.id && s.enabled !== false && s.text).slice(0, 6);
-    if (!items.length) {
-      app.toast('Aktif not defterinde metin kaynağı bulunamadı.');
-      return;
+    let items = [];
+    if (typeof app.enabledSources === 'function') {
+      items = (app.enabledSources() || []).filter((s) => s.text).slice(0, 6);
+    } else if (app?.db?.all) {
+      const allSrc = await app.db.all('sources');
+      items = allSrc.filter((s) => s.nbId === cur.id && s.enabled !== false && s.text).slice(0, 6);
     }
+    if (!items.length) {
+      if (!quiet) app.toast('Aktif not defterinde metin kaynağı bulunamadı.');
+      return 0;
+    }
+    let added = 0;
     for (const s of items) {
-      if (!state.contextFiles.some((f) => f.name === s.name)) {
-        state.contextFiles.push({ name: s.name || 'kaynak.txt', content: String(s.text).slice(0, 8000) });
+      const name = String(s.title || s.name || 'kaynak.txt').trim();
+      const content = String(s.text).slice(0, 8000);
+      const prev = state.contextFiles.find((f) => f.name === name);
+      if (!prev) {
+        state.contextFiles.push({ name, content });
+        added++;
+      } else {
+        prev.content = content;
       }
     }
-    app.toast(`${items.length} defter kaynağı bağlama eklendi.`);
+    if (!quiet) app.toast(`${added || items.length} defter kaynağı bağlama aktarıldı.`);
     render();
+    return items.length;
   } catch {
-    app?.toast?.('Kaynaklar okunamadı.');
+    if (!quiet) app?.toast?.('Kaynaklar okunamadı.');
+    return 0;
   }
+}
+
+function setPaneCount(count) {
+  state.panes.forEach((p, idx) => { p.active = idx < count; });
+  if (!state.panes.some((p) => p.active && p.id === state.mobFocus)) {
+    state.mobFocus = state.panes.find((p) => p.active)?.id || 'p1';
+  }
+  savePanes();
+  render();
 }
 
 function attachFiles(fileList) {
@@ -499,8 +540,11 @@ function attachFiles(fileList) {
 }
 
 function render() {
-  const host = $('#godmode');
-  if (!host || !state.open) return;
+  const host = activeHost();
+  if (!host || !isOpen()) return;
+  const app = window.defterApp;
+  const inNb = Boolean(app?.current?.());
+  const nbSourcesCount = inNb && typeof app.enabledSources === 'function' ? (app.enabledSources() || []).length : 0;
 
   const th = currentThread();
   const activePanes = state.panes.filter((p) => p.active);
@@ -614,20 +658,42 @@ function render() {
         if (!r || r.status === 'loading') {
           body.append(el('div', { className: 'gmMsg' }, el('span', { className: 'gmSpin', role: 'status', textContent: 'Yanıt bekleniyor…' })));
         } else if (r.status === 'success') {
+          const paneLabel = providerMeta(p.provider).label;
+          const actBtns = [
+            el('button', { type: 'button', className: 'gmBtn sm', textContent: 'Seslendir', onclick: () => speakText(r.text) }),
+            el('button', {
+              type: 'button',
+              className: 'gmBtn sm',
+              textContent: 'Kopyala',
+              onclick: async () => { try { await navigator.clipboard.writeText(r.text); app?.toast?.('Yanıt kopyalandı.'); } catch {} },
+            }),
+          ];
+          if (inNb && typeof app?.saveNote === 'function') {
+            actBtns.push(el('button', {
+              type: 'button',
+              className: 'gmBtn sm',
+              textContent: 'Nota Kaydet',
+              onclick: () => app.saveNote(`⚡ ${paneLabel} (${r.model || p.name})`, r.text, '⚡'),
+            }));
+          }
+          if (inNb && typeof app?.say === 'function') {
+            actBtns.push(el('button', {
+              type: 'button',
+              className: 'gmBtn sm',
+              textContent: 'Sohbete Aktar',
+              onclick: () => {
+                app.say(`**⚡ ${paneLabel} · ${r.model || p.name}**\n\n${r.text}`, 'GodMode');
+                app?.toast?.('Yanıt sohbete aktarıldı.');
+              },
+            }));
+          }
           body.append(
             el('div', { className: 'gmMsg' },
               el('div', { className: 'gmMsgMeta' },
-                el('b', { textContent: `${providerMeta(p.provider).label} · ${r.model || ''}` }),
+                el('b', { textContent: `${paneLabel} · ${r.model || ''}` }),
                 el('span', { textContent: `${r.latencyMs || 0} ms` })),
-              el('div', { className: 'gmMsgBody', textContent: escMdBlocks(r.text) }),
-              el('div', { className: 'gmAltRow' },
-                el('button', { type: 'button', className: 'gmBtn sm', textContent: 'Seslendir', onclick: () => speakText(r.text) }),
-                el('button', {
-                  type: 'button',
-                  className: 'gmBtn sm',
-                  textContent: 'Kopyala',
-                  onclick: async () => { try { await navigator.clipboard.writeText(r.text); window.defterApp?.toast?.('Yanıt kopyalandı.'); } catch {} },
-                })))
+              el('div', { className: 'gmMsgBody' }, renderSafeMd(r.text)),
+              el('div', { className: 'gmAltRow' }, ...actBtns))
           );
         } else {
           const isQ = r.status === 'quota';
@@ -667,13 +733,57 @@ function render() {
     grid.append(paneEl);
   }
 
+  const latestTurn = th.turns[th.turns.length - 1];
+  const okResults = latestTurn
+    ? activePanes
+        .map((p) => ({ p, r: latestTurn.results?.[p.id] }))
+        .filter((x) => x.r && x.r.status === 'success')
+    : [];
+  const fastest = okResults.length >= 2
+    ? okResults.slice().sort((a, b) => (a.r.latencyMs || 999999) - (b.r.latencyMs || 999999))[0]
+    : null;
+  const compareBar = fastest
+    ? el('div', { className: 'gmCompareBar', role: 'region', 'aria-label': 'Çoklu model karşılaştırması' },
+        el('div', { className: 'gmCompareInfo' },
+          el('strong', { textContent: `⚡ ${okResults.length}/${activePanes.length} model yanıtladı` }),
+          el('span', { textContent: `En hızlı: ${providerMeta(fastest.p.provider).label} (${fastest.r.latencyMs || 0} ms)` })),
+        el('div', { className: 'gmCompareActs' },
+          ...(inNb && typeof app?.say === 'function'
+            ? [el('button', {
+                type: 'button',
+                className: 'gmBtn sm primary',
+                textContent: 'En Hızlıyı Sohbete Aktar',
+                onclick: () => {
+                  const lbl = providerMeta(fastest.p.provider).label;
+                  app.say(`**⚡ GodMode (${lbl} · ${fastest.r.model || fastest.p.name})**\n\n${fastest.r.text}`, 'GodMode');
+                  closeInline();
+                  app?.toast?.('En hızlı yanıt sohbete aktarıldı.');
+                },
+              })]
+            : []),
+          ...(inNb && typeof app?.saveNote === 'function'
+            ? [el('button', {
+                type: 'button',
+                className: 'gmBtn sm',
+                textContent: 'Karşılaştırmayı Not Al',
+                onclick: () => {
+                  const md = `# ⚡ GodMode Karşılaştırması\n**İstem:** ${latestTurn.prompt}\n\n` +
+                    okResults.map(({ p, r }) => `## ${providerMeta(p.provider).label} (${r.model || p.name}, ${r.latencyMs || 0} ms)\n\n${r.text}`).join('\n\n---\n\n');
+                  app.saveNote('⚡ GodMode Karşılaştırması', md, '⚡');
+                },
+              })]
+            : [])))
+    : null;
+
   const shell = el(
     'div',
-    { className: 'gmShell' },
+    { className: 'gmShell' + (state.inline ? ' is-inline' : '') },
     el('div', { className: 'gmHead' },
       el('div', { className: 'gmTitleRow' },
-        el('button', { type: 'button', className: 'gmBtn sm', textContent: '← Ana Sayfa', onclick: close }),
-        el('h1', { textContent: 'GodMode AI Çalışma Alanı' })),
+        state.inline
+          ? el('button', { type: 'button', className: 'gmBtn sm', textContent: '← Sohbete Dön', onclick: closeInline })
+          : el('button', { type: 'button', className: 'gmBtn sm', textContent: '← Ana Sayfa', onclick: close }),
+        el('h1', { textContent: state.inline ? 'GodMode · Çoklu AI' : 'GodMode AI Çalışma Alanı' })),
       el('div', { className: 'gmHeadActs' },
         threadSelect,
         el('button', {
@@ -730,6 +840,14 @@ function render() {
       : []),
     el('div', { className: 'gmBar' },
       el('div', { className: 'gmGroup', role: 'group', 'aria-label': 'Aktif paneller' },
+        el('div', { className: 'gmLayoutPills', role: 'group', 'aria-label': 'Panel düzeni' },
+          ...[2, 3, 4].map((cnt) => el('button', {
+            type: 'button',
+            className: 'gmChip gmLayoutPill',
+            'aria-pressed': String(activePanes.length === cnt),
+            textContent: `${cnt} Panel`,
+            onclick: () => setPaneCount(cnt),
+          }))),
         ...state.panes.map((p) => el('button', {
           type: 'button',
           className: 'gmChip',
@@ -755,7 +873,12 @@ function render() {
       el('div', { className: 'gmGroup' },
         fileInput,
         el('button', { type: 'button', className: 'gmBtn sm', textContent: '+ Dosya Ekle', onclick: () => fileInput.click() }),
-        el('button', { type: 'button', className: 'gmBtn sm', textContent: '+ Defter Kaynaklarını Aktar', onclick: importNotebookContext })),
+        el('button', {
+          type: 'button',
+          className: 'gmBtn sm',
+          textContent: nbSourcesCount ? `+ Defter Kaynakları (${nbSourcesCount})` : '+ Defter Kaynaklarını Aktar',
+          onclick: () => importNotebookContext(false),
+        })),
       el('div', { className: 'gmCtxList' },
         ...state.contextFiles.map((f) => el('span', { className: 'gmCtxTag' },
           el('span', { textContent: `${f.name} (~${estimateTokens(f.content)} tok)` }),
@@ -797,15 +920,66 @@ function render() {
         textContent: `${p.name} (${providerMeta(p.provider).id})`,
         onclick: () => { state.mobFocus = p.id; render(); },
       }))),
+    ...(compareBar ? [compareBar] : []),
     grid
   );
 
   host.replaceChildren(shell);
 }
 
-function open() {
+function syncInlineUi(on) {
+  const pc = $('#panelChat');
+  const gmInline = $('#gmInline');
+  const railBtn = $('#chRail [data-act="godmode"]');
+  if (pc) {
+    if (on) pc.dataset.godmode = 'on';
+    else delete pc.dataset.godmode;
+  }
+  if (gmInline) gmInline.hidden = !on;
+  if (railBtn) {
+    railBtn.classList.toggle('on', on);
+    railBtn.setAttribute('aria-pressed', String(on));
+  }
+}
+
+function openInline() {
+  if (state.open) {
+    state.open = false;
+    const host = $('#godmode');
+    if (host) host.hidden = true;
+    const cols = $('#cols');
+    if (cols) cols.hidden = false;
+  }
+  const host = $('#gmInline');
+  if (!host) return openStandalone();
+  state.inline = true;
+  window.defterApp?.setTab?.('chat');
+  syncInlineUi(true);
+  if (!state.contextFiles.length && window.defterApp?.current?.()) {
+    importNotebookContext(true);
+  }
+  probeGateway();
+  render();
+}
+
+function closeInline() {
+  if (!state.inline) {
+    syncInlineUi(false);
+    return;
+  }
+  state.inline = false;
+  syncInlineUi(false);
+}
+
+function toggleInline() {
+  if (state.inline) closeInline();
+  else openInline();
+}
+
+function openStandalone() {
   const host = $('#godmode'), home = $('#home'), cols = $('#cols');
   if (!host) return;
+  closeInline();
   if (!state.open) {
     state.wasNb = Boolean(cols && !cols.hidden);
     state.open = true;
@@ -817,7 +991,16 @@ function open() {
   render();
 }
 
+function open() {
+  if (window.defterApp?.current?.() && $('#gmInline')) {
+    openInline();
+    return;
+  }
+  openStandalone();
+}
+
 function close() {
+  if (state.inline) closeInline();
   const host = $('#godmode'), home = $('#home'), cols = $('#cols');
   if (!state.open) return;
   state.open = false;
@@ -827,26 +1010,20 @@ function close() {
 }
 
 function toggle() {
+  if (window.defterApp?.current?.() && $('#gmInline')) {
+    toggleInline();
+    return;
+  }
   if (state.open) close();
-  else open();
+  else openStandalone();
 }
 
 function mountTrigger() {
-  const tr = $('#top .tr');
-  if (tr && !$('#godmodeBtn')) {
-    const btn = el('button', {
-      type: 'button',
-      className: 'ib',
-      id: 'godmodeBtn',
-      title: 'GodMode Çoklu AI Çalışma Alanı (Ctrl+Shift+G)',
-      'aria-label': 'GodMode Çalışma Alanı',
-      innerHTML: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
-      onclick: toggle,
-    });
-    const gear = $('#gearBtn');
-    tr.insertBefore(btn, gear && gear.parentElement === tr ? gear : null);
-  }
-  $('#homeLink')?.addEventListener('click', () => { if (state.open) close(); });
+  /* Kullanıcı isteği: üst çubukta Ay (tema) simgesinin yanında şimşek düğmesi olmamalı;
+     GodMode doğrudan sohbet araç çubuğundaki (#chRail [data-act="godmode"]) 3 düğmeden biridir. */
+  $('#godmodeBtn')?.remove();
+  syncInlineUi(false);
+  $('#homeLink')?.addEventListener('click', () => { close(); });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
       e.preventDefault();
@@ -855,6 +1032,6 @@ function mountTrigger() {
   });
 }
 
-window.defterGodmode = { open, close, toggle, state };
+window.defterGodmode = { open, close, toggle, openInline, closeInline, toggleInline, state };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountTrigger);
 else mountTrigger();

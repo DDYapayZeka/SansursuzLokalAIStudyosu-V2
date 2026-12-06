@@ -40,7 +40,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.equal(r.fixed, false, 'sabit komut şeridi yok');
     assert.equal(r.n, 14); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
     assert.equal(r.rows, 1, 'tek sıra'); assert.ok(r.scrolls, 'yatay kayar'); assert.ok(r.over <= 0, 'panel taşmaz');
-    assert.deepEqual(r.top, ['Yeni', 'Konular'], 'üstte Komutlar sekmesi yok');
+    assert.deepEqual(r.top, ['Yeni', 'Konular', 'GodMode'], 'üstte Komutlar sekmesi yok');
   });
 
   await t.test('taslak ezilmez; iş sürerken komut gönderilmez', async () => {
