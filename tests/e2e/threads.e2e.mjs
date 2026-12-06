@@ -123,7 +123,7 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     await page.click('.tpBack');
   });
 
-  await t.test('sol ray (Blogger .cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları dikey, mesajların solunda; üst şeritte 3 düğme (Yeni + Konular + GodMode)', async () => {
+  await t.test('sol ray (Blogger .cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları dikey, mesajların solunda; dikey yuvada Yeni + Konular', async () => {
     const r = await page.evaluate(() => {
       const bs = [...document.querySelectorAll('#chPkr button')]; const rs = bs.map((b) => b.getBoundingClientRect()); const m = document.getElementById('msgs').getBoundingClientRect();
       return { panes: bs.map((b) => b.dataset.pane), sel: bs.map((b) => b.getAttribute('aria-selected')), sameX: new Set(rs.map((x) => Math.round(x.left))).size === 1, down: rs.every((x, i) => !i || x.top > rs[i - 1].top),
@@ -131,7 +131,7 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     });
     assert.deepEqual(r.panes, ['chat', 'act', 'top']); assert.deepEqual(r.sel, ['true', 'false', 'false']);
     assert.ok(r.sameX && r.down, 'dikey sıra'); assert.ok(r.left, 'mesajların solunda');
-    assert.deepEqual(r.top, ['Yeni', 'Konular', 'GodMode']); assert.equal(r.filters, 0, 'eski süzgeç çipleri yok');
+    assert.deepEqual(r.top, ['Yeni', 'Konular']); assert.equal(r.filters, 0, 'eski süzgeç çipleri yok');
   });
 
   await t.test('Son Aktiviteler: tüm mesajlar en yeniden; yanıtlarda "Reply" + kime; arama; karta dokununca mesaja (konusuna) gider', async () => {

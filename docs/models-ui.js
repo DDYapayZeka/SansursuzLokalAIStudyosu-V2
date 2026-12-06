@@ -203,7 +203,7 @@ async function visionTest(btn) {
 }
 
 /* ---------- arayüz ---------- */
-const CATS = [['all', 'Tümü'], ['featured', 'Öne çıkan'], ['chat', 'Sohbet'], ['gemma', 'Gemma'], ['live', 'Canlı'], ['image', 'Görsel'], ['video', 'Video'], ['audio', 'Ses'], ['music', 'Müzik'], ['agents', 'Görevler']];
+const CATS = [['all', 'Tümü'], ['featured', 'Öne çıkan'], ['godmode', '⚡ GodMode'], ['chat', 'Sohbet'], ['gemma', 'Gemma'], ['live', 'Canlı'], ['image', 'Görsel'], ['video', 'Video'], ['audio', 'Ses'], ['music', 'Müzik'], ['agents', 'Görevler']];
 /* Taraf: ajan = yerel (tarayıcıdaki GGUF, yerel sunucu, Ollama / LM Studio); yapay zekâ = çevrimiçi API. Kategoriyle birlikte süzer. */
 const SIDES = [['', 'Hepsi', 'Ajan ve yapay zekâ'], ['local', 'Ajan', 'Yerel: GGUF (tarayıcı), yerel sunucu, Ollama / LM Studio — görsel, yazı ya da ses'], ['ai', 'Yapay zekâ', 'Çevrimiçi: Gemini, OpenAI, OpenRouter, Groq…']];
 function card(it) {
@@ -252,12 +252,18 @@ function render() {
     el('button', { type: 'button', className: 'msChip msCount' + (S.cat === 'fav' ? ' on' : ''), title: 'Yıldızlılar', onclick: () => { S.cat = 'fav'; render(); } }, el('span', { text: String(f.size) })),
     ...CATS.map(([id, label]) => el('button', { type: 'button', className: 'msChip' + (S.cat === id ? ' on' : ''), 'aria-pressed': String(S.cat === id), text: label, onclick: () => { S.cat = id; render(); } })));
   const rows = filtered();
+  const qVal = S.q.value.trim().toLocaleLowerCase('tr');
+  const gmCard = (['godmode', 'featured', 'chat', 'all'].includes(S.cat) && (!S.side || S.side === 'ai')
+    && (!qVal || /god|çoklu|multi|paralel/.test(qVal)))
+    ? window.defterGodmode?.renderModelSelectorCard?.({ onRefresh: render, closeDialog: close })
+    : null;
   const what = S.side ? SIDE_NAME[S.side].toLocaleLowerCase('tr') : 'model';
   S.head.replaceChildren(el('b', { text: S.task ? `${S.task} için ${what} seç` : 'Model seçimi' }), el('small', { text: `${devLine()} — ${DEV.phone ? 'telefonuna' : 'bilgisayarına'} uygun olanlar önde.` }),
     el('div', { className: 'msSide', role: 'group', 'aria-label': 'Kim yapsın' }, ...SIDES.map(([id, label, tip]) => el('button', { type: 'button', className: 'msSideB' + (S.side === id ? ' on' : ''), 'aria-pressed': String(S.side === id), title: tip, text: label, onclick: () => { S.side = id; render(); } }))));
   S.list.replaceChildren(...(S.loading ? [el('p', { className: 'msEmpty', text: 'Modeller yükleniyor…' })] : []),
+    gmCard,
     ...rows.map(card),
-    ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : S.side ? `Bu kategoride ${SIDE_NAME[S.side].toLocaleLowerCase('tr')} yok.` : 'Bu kategoride model yok.' })] : []),
+    ...(!S.loading && !rows.length && !gmCard ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : S.side ? `Bu kategoride ${SIDE_NAME[S.side].toLocaleLowerCase('tr')} yok.` : 'Bu kategoride model yok.' })] : []),
     el('div', { className: 'msFoot' },
       el('button', { type: 'button', className: 'btn sm', text: 'Kendi GGUF dosyamı içe aktar', onclick: () => { close(); A().openModel?.(); setTimeout(() => { const d = document.querySelector('#modelDlg details'); if (d) d.open = true; document.getElementById('ggufFile')?.focus(); }, 80); } }),
       el('button', { type: 'button', className: 'btn sm', text: 'API sağlayıcısı ekle', onclick: () => { close(); if (!A().pickProvider?.()) toast('Bir not defteri aç, sohbete “sağlayıcı seç” yaz.'); } })));
