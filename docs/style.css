@@ -2425,3 +2425,57 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .pnEmpty{display:grid;justify-items:center;gap:6px;padding:32px 16px;text-align:center;color:var(--mu)}
 .pnEmpty span{display:inline-flex;opacity:.6}.pnEmpty svg{width:32px;height:32px}.pnEmpty b{color:var(--tx);font-size:13.5px}.pnEmpty small{font-size:12px}
 .pnNone{text-align:center;padding:16px}
+
+/* ==========================================================================
+   Apple HIG Refinement (dickwu/apple-design-skill: liquid-glass, accessibility,
+   buttons, tab-bars, motion, color) — preserves CLASS / Plus UI layout
+   ========================================================================== */
+
+/* 1. Liquid Glass solely on floating functional bars (.top and mobile .mobC) */
+.top{position:sticky;top:0;z-index:35;background:rgba(30,30,30,.80)!important;-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-bottom:1px solid rgba(255,255,255,.07)!important}
+:root[data-theme="light"] .top{background:rgba(255,255,255,.84)!important;border-bottom:1px solid rgba(0,0,0,.07)!important}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme]) .top{background:rgba(255,255,255,.84)!important;border-bottom:1px solid rgba(0,0,0,.07)!important}
+}
+@media (max-width:900px){
+  .mobC{background:rgba(30,30,30,.84)!important;-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-top:1px solid rgba(255,255,255,.07)!important}
+  :root[data-theme="light"] .mobC{background:rgba(255,255,255,.88)!important;border-top-color:rgba(0,0,0,.07)!important}
+  @media (prefers-color-scheme:light){
+    :root:not([data-theme]) .mobC{background:rgba(255,255,255,.88)!important;border-top-color:rgba(0,0,0,.07)!important}
+  }
+}
+
+/* 2. WCAG AA contrast fixes (>= 4.5:1) for light/dark metadata and folder badges */
+.pxFt,.pxUpd time{color:var(--mu)}
+:root[data-theme="light"] .dwFolder .dwBadge,:root[data-theme="light"] .rail .rlBadge{color:#5f6368!important}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme]) .dwFolder .dwBadge,:root:not([data-theme]) .rail .rlBadge{color:#5f6368!important}
+}
+
+/* 3. Keyboard :focus-visible ring and tactile :active press feedback */
+:is(.headSearchPill,.npItem,.lbPill,.stItem,.aprO,.pcCard):focus-visible{outline:none;box-shadow:0 0 0 2px var(--ac)}
+:is(.ib,.pillBtn,.newPill,.pillAct,.mobB,.sendBtn):active:not(:disabled){transform:scale(.96)}
+
+/* 4. System accessibility states: Reduced Transparency & Increased Contrast */
+@media (prefers-reduced-transparency:reduce){
+  .top,.mobC,.headSearchPill,dialog.fs::backdrop,dialog.spot::backdrop,.fCls{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .top,.mobC{background:#1e1e1e!important}
+  :root[data-theme="light"] .top,:root[data-theme="light"] .mobC{background:#ffffff!important}
+  @media (prefers-color-scheme:light){
+    :root:not([data-theme]) .top,:root:not([data-theme]) .mobC{background:#ffffff!important}
+  }
+  .headSearchPill{background:#252526!important}
+  :root[data-theme="light"] .headSearchPill{background:#f0f4f9!important}
+  @media (prefers-color-scheme:light){
+    :root:not([data-theme]) .headSearchPill{background:#f0f4f9!important}
+  }
+}
+
+@media (prefers-contrast:more){
+  :root{--line:rgba(255,255,255,.28);--mu:#d0d4da}
+  :root[data-theme="light"]{--line:rgba(0,0,0,.28);--mu:#33373c}
+  @media (prefers-color-scheme:light){
+    :root:not([data-theme]){--line:rgba(0,0,0,.28);--mu:#33373c}
+  }
+  .btn,.pillBtn,.ib,.composer{border:1px solid var(--line)}
+}
