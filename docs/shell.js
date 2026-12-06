@@ -129,6 +129,7 @@ function navGroups(app) {
     { id: 'apps', icon: 'tree', title: 'Uygulamalar', badge: 'Yeni!', items: [
       { icon: 'eye', label: 'NESCİONE', href: 'https://aleyulala.github.io/saved/' },
       { icon: 'pen', label: 'CLASS', run: () => app.goHome() },
+      { icon: 'flash', label: 'GodMode', run: () => window.defterGodmode?.open() },
       { icon: 'users', label: 'Formlar', href: 'https://docs.google.com/forms/u/0/' }] },
     { id: 'comm', icon: 'flash', title: 'Topluluk', badge: 'Canlı', items: [
       { icon: 'sms', label: 'Chat', href: 'https://script.google.com/macros/s/AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec' },
