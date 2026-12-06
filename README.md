@@ -323,6 +323,33 @@ Bu proje upstream Sansürsüz Lokal AI Stüdyosu'nun kaynak kodundan türetilmi�
 
 Bu sayede upstream güncellemeleri gelse bile Class'ın temel davranışı bozulmaz.
 
+## GodMode AI Çalışma Alanı (`docs/godmode.js` + `server/godmode_gateway.py`)
+
+`CLASS` içine `smol-ai/GodMode`, `google-research/harness2`, `JustVugg/colibri`, `CodebuffAI/freebuff`, `ErgoAI` ve `Deepgram` mimarilerinden esinlenen ancak `CLASS` Plus arayüzüne ve tek depo yapısına uyarlanmış çok panelli AI çalışma alanı eklendi:
+
+- **Çok Panelli Süper İstem (Ctrl+Shift+G veya üst çubuk `GodMode`):** Aynı istemi veya seçili iş akışını (`Genel Sohbet`, `Kod Üret`, `Kodu Açıkla`, `Hata Ayıkla`, `Birim Test Yaz`) birden fazla sağlayıcıya paralel gönderir.
+- **Harness Stratejileri & Prompt Critic:** `Standart`, `Kısa ve Net`, `Adım Adım`, `Eleştirel İnceleme` sistem istemleri ve gönderim öncesi `Prompt Critic` iyileştirme puanlaması.
+- **Bağlam Ekleme:** Aktif defter kaynakları ve yerel dosya yükleme (`contextFiles`) ile kod/metin bağlamı eklenir.
+- **Deepgram Sesli Giriş/Çıkış:** `DEEPGRAM_API_KEY` ayarlıysa `/api/deepgram/stt` ve `/api/deepgram/tts` üzerinden resmi Deepgram API kullanılır; anahtar yoksa güvenli tarayıcı Speech/Mock yedeğine düşer.
+- **Kota ve Sınır Yönetimi:** Sağlayıcı `429` kota/haftalık sınır hatalarını atlatmaya çalışmaz; kullanıcıya anlaşılır hata ve güvenli alternatifler (`Mock Moda Geç`, `Tarayıcı GGUF`, `Ollama`) sunar.
+- **Veri Saklama & Güvenlik:** API anahtarları yalnızca sunucu ortam değişkenlerinden (`.env`) okunur ve ön yüze aktarılmaz. Konuşma geçmişi yalnızca kullanıcının tarayıcısında (`localStorage`) tutulur; Python ağ geçidi durum tutmaz. Lisans atıfları için [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) dosyasına bakın.
+
+### Çalıştırma ve Ortam Değişkenleri
+
+```bash
+cp .env.example .env
+# İsteğe bağlı olarak .env içine kendi anahtarlarınızı ekleyin (boş bırakılırsa Mock mod çalışır)
+python3 server/godmode_gateway.py --host 127.0.0.1 --port 8787
+```
+
+Tarayıcıda `http://127.0.0.1:8787/` adresini açın.
+
+### Python Testleri
+
+```bash
+python3 -m unittest discover -s tests_py -v
+```
+
 ## Lisans
 
 MIT. Ayrıntılar için `LICENSE` dosyasına bak.
