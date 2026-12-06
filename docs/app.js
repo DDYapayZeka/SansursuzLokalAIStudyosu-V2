@@ -752,7 +752,7 @@ function updateChatRail() {
   const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
+$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (a.dataset.act === 'godmode') { window.defterGodmode?.toggleInline?.(); return; } window.defterGodmode?.closeInline?.(); if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
 $('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
 $('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
@@ -2598,12 +2598,12 @@ async function openNb(id) {
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
-  setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
+  setTab('chat'); window.defterGodmode?.closeInline?.(); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
   loadTodos().then(() => { if (nb === n && chat.some((m) => m.kind === 'todo')) renderChat(); }).catch(() => {});
 }
 function goHome(force = false) {
   if (busy && !force) return;
-  nbOpenToken++; releaseBlobUrls();
+  nbOpenToken++; releaseBlobUrls(); window.defterGodmode?.close?.();
   nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);

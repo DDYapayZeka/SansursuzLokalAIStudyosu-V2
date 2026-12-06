@@ -2479,3 +2479,78 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
   }
   .btn,.pillBtn,.ib,.composer{border:1px solid var(--line)}
 }
+
+/* ==========================================================================
+   5. Apple HIG Chat Workspace, 3-Button Toolbar (#chRail), 3-Tab Rail (#chPkr),
+      Inline GodMode Toggle, and Unified Composer (#composer)
+   ========================================================================== */
+
+/* Arama kutusu: temiz hairline çerçeve ve odak halesi */
+#panelChat .chHead{margin-bottom:8px}
+#panelChat .chSearch{height:38px;padding:0 12px;gap:8px;border-radius:12px;background:var(--pkB);border:1px solid var(--pkL);transition:border-color .16s ease,box-shadow .16s ease,background .16s ease}
+#panelChat .chSearch:focus-within{background:var(--pkOn);border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 16%,transparent)}
+#panelChat .chSearch svg{width:16px;height:16px;color:var(--pkC)}
+#panelChat .chSearch input{font-size:14px}
+
+/* Üst 3 düğmeli segment çubuğu (#chRail: Yeni | Konular | GodMode) —
+   Sohbet içi .chRail.mSlide şeritlerini etkilememek için #chRail kimliğiyle kapsamlıdır. */
+#panelChat #chRail{display:inline-flex;flex-direction:row;align-items:center;align-self:flex-start;width:fit-content;max-width:100%;min-width:0;gap:3px;padding:3px;margin:0 0 10px;border-radius:12px;background:var(--pkB);border:1px solid var(--pkL);overflow-x:auto;scrollbar-width:none;box-sizing:border-box}
+#panelChat #chRail::-webkit-scrollbar{display:none}
+#panelChat #chRail button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:0;height:32px;min-height:32px;padding:0 12px;gap:6px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--pkC);font:500 13px/1 inherit;white-space:nowrap;flex:none;cursor:pointer;box-shadow:none;transition:background .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
+#panelChat #chRail button::after{content:attr(data-t)}
+#panelChat #chRail button[data-act="new"]{width:auto;padding:0 12px}
+#panelChat #chRail button[data-act="new"]::after{content:attr(data-t)}
+#panelChat #chRail button:hover{color:var(--tx);background:color-mix(in srgb,var(--tx) 6%,transparent)}
+#panelChat #chRail button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+#panelChat #chRail button.on,#panelChat #chRail button[aria-pressed="true"]{background:var(--pkOn);border-color:var(--pkOnL);color:var(--ac);font-weight:600;box-shadow:var(--pkSh)}
+#panelChat #chRail svg{width:15px;height:15px;flex:none}
+#panelChat #chRail b{position:static;order:3;margin-inline-start:2px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+@media (max-width:900px),(pointer:coarse){
+  #panelChat #chRail{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  #panelChat #chRail button,#panelChat #chRail button[data-act="new"]{width:100%;height:38px;min-height:40px;padding:0 8px}
+}
+
+/* Sol 3 sekmeli dikey ray (#chPkr): sayaç taşması düzeltilmiş kompakt kapsül */
+#panelChat .chPkr{padding:4px;gap:4px;border-radius:12px}
+#panelChat #chPkr button{border-radius:8px}
+#panelChat #chPkr b{top:2px;right:2px;min-width:15px;height:15px;padding:0 4px;border-radius:99px;font-size:9.5px;line-height:13px;border:1.5px solid var(--pkB);box-sizing:border-box}
+
+/* GodMode sohbet içi açıkken ana sohbet akışını ve yazma kutusunu gizle */
+#panelChat[data-godmode="on"] .chMain,
+#panelChat[data-godmode="on"] #ctxInfo,
+#panelChat[data-godmode="on"] #replyBar,
+#panelChat[data-godmode="on"] #attList,
+#panelChat[data-godmode="on"] #composer{display:none!important}
+#panelChat[data-godmode="on"] .gmInline{display:flex;flex-direction:column;flex:1;min-height:0}
+
+/* Karşılama ve mesaj akışı hiyerarşisi */
+#panelChat .welcome{padding:22px 18px 14px;max-width:520px}
+#panelChat .welcome h3{font-size:19px;font-weight:650;letter-spacing:-.015em;margin:0 0 8px}
+#panelChat .welcome p{font-size:14px;line-height:1.58;margin:0 auto 8px}
+#panelChat .welcome .small{font-size:12.5px;line-height:1.5;opacity:.85}
+
+/* Birleşik Apple HIG Sohbet Kutusu (#composer.composer) */
+:root #panelChat #composer.composer{display:flex;flex-direction:column;align-items:stretch;gap:0;margin-top:8px;padding:10px 12px!important;border-radius:18px!important;background:var(--pkOn)!important;border:1px solid var(--pkL)!important;box-shadow:0 2px 10px rgba(0,0,0,.06)!important;transition:border-color .16s ease,box-shadow .16s ease,background .16s ease}
+:root[data-theme="dark"] #panelChat #composer.composer{background:var(--p2)!important;box-shadow:0 6px 20px rgba(0,0,0,.22)!important}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) #panelChat #composer.composer{background:var(--p2)!important;box-shadow:0 6px 20px rgba(0,0,0,.22)!important}
+}
+:root #panelChat #composer.composer:focus-within{border-color:color-mix(in srgb,var(--ac) 65%,var(--pkL))!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 16%,transparent),0 6px 22px rgba(0,0,0,.14)!important}
+#panelChat #composer .cmpRow{display:flex;align-items:flex-start;gap:10px;padding:2px 2px 8px;border-bottom:0;min-width:0}
+#panelChat #composer .cmpIc{flex:none;width:28px;height:28px;margin-top:3px;border-radius:9px;border:0;background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--pkC);display:grid;place-items:center}
+#panelChat #composer .cmpIc svg{width:16px;height:16px}
+#panelChat #composer textarea{flex:1;min-width:0;width:auto;padding:3px 0;min-height:28px;max-height:160px;font-size:15.5px;line-height:1.45;color:var(--tx)}
+#panelChat #composer .srcBadge{height:26px;padding:0 9px;margin-top:4px;border-radius:99px;background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac);font-size:12px;font-weight:600;gap:5px}
+#panelChat #composer .srcBadge.empty{background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--mu);opacity:.85}
+#panelChat #composer .cmpFoot{--cH:34px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
+@media (pointer:coarse),(max-width:900px){#panelChat #composer .cmpFoot{--cH:40px}}
+:root #panelChat #composer .cmpFoot .cmpChip{height:var(--cH);min-height:var(--cH);min-width:var(--cH);padding:0 11px;gap:6px;border-radius:10px;border:1px solid transparent;background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--pkC);font-size:12.5px;font-weight:500;transition:background .15s ease,color .15s ease,border-color .15s ease}
+:root #panelChat #composer .cmpFoot .cmpChip.cmpIc{width:var(--cH);padding:0}
+:root #panelChat #composer .cmpFoot .cmpChip:hover,:root #panelChat #composer .cmpFoot .cmpChip:focus-visible{background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac);border-color:color-mix(in srgb,var(--ac) 28%,transparent)}
+:root #panelChat #composer .cmpFoot .cmpChip[aria-pressed="true"],:root #panelChat #composer .cmpFoot .cmpChip.on{background:color-mix(in srgb,var(--ac) 15%,transparent);color:var(--ac);border-color:color-mix(in srgb,var(--ac) 40%,transparent)}
+:root #panelChat #composer .cmpFoot .sendBtn{margin-inline-start:auto;height:var(--cH);min-height:var(--cH);padding:0 14px;gap:7px;border-radius:10px;border:0!important;background:var(--ac)!important;color:var(--acfg)!important;font-size:13px;font-weight:600;box-shadow:0 1px 4px color-mix(in srgb,var(--ac) 35%,transparent);transition:filter .15s ease,transform .12s ease}
+:root #panelChat #composer .cmpFoot .sendBtn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-.5px);color:var(--acfg)!important}
+:root #panelChat #composer .cmpFoot .sendBtn.stop{background:#d93025!important;color:#fff!important}
+@media (prefers-contrast:more){
+  :root #panelChat #composer.composer{border:1px solid var(--line)!important}
+}
