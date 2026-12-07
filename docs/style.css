@@ -2603,3 +2603,61 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @media (prefers-contrast:more){
   :root #panelChat #composer.composer{border:1px solid var(--line)!important}
 }
+
+/* ==========================================================================
+   6. Chat M3U Kanal Doğrulayıcı Kartı (.m3uCard — Apple HIG)
+   ========================================================================== */
+.m3uCard{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+.m3uHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.m3uTitleWrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.m3uTitleWrap b{font-size:14px;font-weight:650;color:var(--tx)}
+.m3uEngBadge{padding:2px 8px;border-radius:99px;background:var(--pkB);color:var(--pkC);font-size:11px;font-weight:600}
+.m3uHeadActs{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.gmMiniBtn.danger{background:#d93025;border-color:transparent;color:#fff;font-weight:600}
+.gmMiniBtn.danger:hover{filter:brightness(1.08);color:#fff}
+
+.m3uProgWrap{display:flex;align-items:center;gap:8px}
+.m3uProgBar{flex:1;height:6px;border-radius:99px;background:var(--pkB);overflow:hidden}
+.m3uProgBar>i{display:block;height:100%;width:0;border-radius:inherit;background:var(--ac);transition:width .25s ease}
+.m3uProgTxt{font-size:11.5px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.m3uStats{display:flex;flex-wrap:wrap;gap:6px}
+.m3uPill{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:99px;background:var(--pkB);color:var(--tx);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.m3uPill.ok{background:color-mix(in srgb,var(--ok,#22c55e) 16%,transparent);color:var(--ok,#15803d)}
+.m3uPill.warn{background:color-mix(in srgb,#f59e0b 16%,transparent);color:#d97706}
+.m3uPill.bad{background:color-mix(in srgb,var(--er,#ef4444) 14%,transparent);color:var(--er,#dc2626)}
+
+.m3uDrop{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:13px;background:var(--pkB);border:1px dashed var(--pkL)}
+.m3uDrop p{margin:0;font-size:12.5px;line-height:1.5}
+.m3uErrTxt{color:var(--er,#dc2626);font-weight:600}
+.m3uPasteWrap{display:flex;flex-direction:column;gap:8px}
+.m3uPaste{width:100%;min-height:68px;padding:9px 11px;border-radius:10px;border:1px solid var(--pkL);background:var(--pkOn);color:var(--tx);font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
+.m3uPasteActs{display:flex;flex-wrap:wrap;gap:6px}
+
+.m3uBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.m3uQ{flex:1 1 160px;min-height:32px}
+.m3uBar .gmSel{min-height:32px;max-width:190px}
+
+.m3uPlayer{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--pkB);border:1px solid var(--pkL)}
+.m3uPlayer video{width:100%;max-height:240px;border-radius:9px;background:#000}
+
+.m3uList{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;padding-inline-end:2px}
+.m3uRow{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;border:1px solid color-mix(in srgb,var(--pkL) 75%,transparent);background:var(--pkB)}
+.m3uDot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mu)}
+.m3uRow.is-ok .m3uDot{background:var(--ok,#22c55e)}
+.m3uRow.is-cors .m3uDot{background:#f59e0b}
+.m3uRow.is-bad .m3uDot{background:var(--er,#ef4444)}
+.m3uMeta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.m3uNameLine{display:flex;align-items:center;gap:6px;min-width:0}
+.m3uNameLine b{font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m3uGrp{flex:none;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--mu);font-size:10.5px;font-weight:600}
+.m3uUrl{font-size:11px;color:var(--mu);background:none;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.m3uRowEnd{display:flex;align-items:center;gap:5px;flex:none}
+.m3uLat{font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
+.m3uMore{align-self:center;margin-top:4px}
+.m3uEmpty{text-align:center;margin:10px 0;font-size:12.5px}
+.m3uFoot{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--pkL) 60%,transparent)}
+@media (max-width:640px){
+  .m3uRow{flex-wrap:wrap}
+  .m3uRowEnd{width:100%;justify-content:flex-end}
+}

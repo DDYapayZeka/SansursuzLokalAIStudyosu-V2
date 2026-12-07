@@ -1076,6 +1076,7 @@ function msgNode(m, i) {
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (m.kind === 'todo') bd.append(todoNode(m));
   else if (m.kind === 'godmode') bd.append(window.defterGodmode ? window.defterGodmode.renderChatMessage(m, { md, saveNote, toast, uid }) : el('div', { textContent: m.text }));
+  else if (m.kind === 'm3u') bd.append(window.defterM3U ? window.defterM3U.renderCard(m, { saveNote, addSource, toast, persistChat }) : el('div', { textContent: m.text }));
   else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
@@ -1087,7 +1088,7 @@ function msgNode(m, i) {
     const bar = threadBar(m); if (bar) d.append(bar);
     d.classList.add('tpCard');
     d.addEventListener('click', (e) => {
-      if (e.target.closest('a,button,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,.sldTrack,.rxPop,.gmMsgCard,[contenteditable]')) return;
+      if (e.target.closest('a,button,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,.sldTrack,.rxPop,.gmMsgCard,.m3uCard,[contenteditable]')) return;
       if (String(window.getSelection?.() || '').trim()) return; /* yazı seçiliyorsa açma */
       openThread(m.id);
     });
@@ -1145,7 +1146,7 @@ const visionOk = () => { if (localSees()) return true; try { const k = visionKey
 const isImageFile = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name || '');
 function readableAttachment(f) {
   if (isImageFile(f)) return false;
-  return /\.(pdf|txt|md|markdown|csv|html?|json|xml|ya?ml|toml|ini|log|srt|vtt)$/i.test(f.name) || /^text\//.test(f.type) || DOC_RX.test(f.name) || MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type) || !!detectLanguage(f.name, '');
+  return /\.(pdf|txt|md|markdown|csv|html?|json|xml|ya?ml|toml|ini|log|srt|vtt|m3u8?)$/i.test(f.name) || /^text\//.test(f.type) || DOC_RX.test(f.name) || MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type) || !!detectLanguage(f.name, '');
 }
 function addPending(files) {
   for (const f of files) {
@@ -1789,6 +1790,7 @@ $('#composer').onsubmit = async (e) => {
   if (sw) { clearQ(); await switchSide(sw, t); return; }
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && !pending.length && (await jarvisCmd(t)) !== null) return;
+  if (window.defterM3U?.handleChatSubmit?.({ text: t, pending, clearQ, consumePending: () => { const xs = pending.slice(); pending = []; renderPending(); return xs; }, chat, renderChat, persistChat, enabledSources, saveNote, addSource, toast, uid })) return;
   if (t && settingsCmd(t)) return;
   if (t && naturalCmd(t)) return;
   if (t && !pending.length && window.defterJarvis?.watching()) { clearQ(); await screenAsk(t); return; }
