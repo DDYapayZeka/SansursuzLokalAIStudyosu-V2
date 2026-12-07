@@ -407,6 +407,13 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
       for (let i = 0; i < text.length; i += 6) { if (signal?.aborted) break; emit(text.slice(i, i + 6)); await new Promise((r) => setTimeout(r, 12)); }
       return;
     }
+    if (engine.kind === 'godmode' && !engine.wllama) {
+      const lastUser = [...(messages || [])].reverse().find((x) => x.role === 'user')?.content || '';
+      const rs = await window.defterGodmode?.runChatTurn?.(typeof lastUser === 'string' ? lastUser : '', { signal });
+      const ok = rs?.find?.((x) => x.status === 'success');
+      emit(ok?.text || 'GodMode yanıt üretemedi.');
+      return;
+    }
     const w = engine.wllama;
     if (!w) throw new Error(engine.hardStopped ? 'Model durduruldu. Model seç → yeniden yükle.' : 'Model yüklü değil. Model seç → Yükle (ya da Demo kipini dene).');
     const guard = createStopGuard({ signal, hasOutput: () => !!out, activeTasks, hardStop: () => hardStopWllama(w) });
@@ -752,7 +759,7 @@ function updateChatRail() {
   const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (a.dataset.act === 'godmode') { window.defterGodmode?.toggleInline?.(); return; } window.defterGodmode?.closeInline?.(); if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
+$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
 $('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
 $('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
@@ -969,6 +976,7 @@ function msgNode(m, i) {
   else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (m.kind === 'todo') bd.append(todoNode(m));
+  else if (m.kind === 'godmode') bd.append(window.defterGodmode ? window.defterGodmode.renderChatMessage(m, { md, saveNote, toast, uid }) : el('div', { textContent: m.text }));
   else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
@@ -980,7 +988,7 @@ function msgNode(m, i) {
     const bar = threadBar(m); if (bar) d.append(bar);
     d.classList.add('tpCard');
     d.addEventListener('click', (e) => {
-      if (e.target.closest('a,button,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,.sldTrack,.rxPop,[contenteditable]')) return;
+      if (e.target.closest('a,button,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,.sldTrack,.rxPop,.gmMsgCard,[contenteditable]')) return;
       if (String(window.getSelection?.() || '').trim()) return; /* yazı seçiliyorsa açma */
       openThread(m.id);
     });
@@ -1058,15 +1066,22 @@ function setModelUi(state, label) {
   $('#modelDot').className = `dot ${state}`; $('#modelLabel').textContent = label;
   const side = state === 'ok' ? engineSide(engine.kind, CFG.api.base) : '';
   const chip = $('#tuneBtn'); /* çipte yazı yok (yalnız simge); kimin çalıştığı ipucunda ve ekran okuyucuda */
-  if (chip) { const t = side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar'; chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = side; }
+  if (chip) {
+    const isGm = engine.kind === 'godmode';
+    chip.classList.toggle('gmActive', isGm);
+    const sp = chip.querySelector('span');
+    if (sp) sp.textContent = isGm ? 'GodMode' : 'Model';
+    const t = isGm ? `${label} — Model seçimi` : side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar';
+    chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = isGm ? 'ai' : side;
+  }
   engineWatch.forEach((f) => { try { f(); } catch {} });
 }
 
 /* ---------------- Üretim akışı ---------------- */
 function needModel() {
-  if (['wllama', 'demo', 'server', 'openai'].includes(engine.kind)) return false;
-  toast('Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo kipini seçebilirsin.');
-  $('#modelDlg').showModal(); return true;
+  if (['wllama', 'demo', 'server', 'openai', 'godmode'].includes(engine.kind)) return false;
+  toast('Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo ya da GodMode seçebilirsin.');
+  (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()); return true;
 }
 /* ---------------- Konular (sohbet geçmişi): defter başına önceki sohbetler ----------------
    Açık sohbet 'chat:<defter>' anahtarında kalır; "Yeni sohbet" onu 'chats:<defter>' arşivine taşır,
@@ -1340,7 +1355,53 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   return last;
 }
 
+async function runGodmodeChatTurn(question, { reply: rq, atts, fileCtx } = {}) {
+  if (busy) return;
+  const ctl = beginTask('sohbet'); if (!ctl) return;
+  const srcList = enabledSources().slice(0, 6);
+  const contextFiles = srcList.map((s) => ({ name: s.title || 'kaynak.txt', content: String(s.text || '').slice(0, 8000) }));
+  if (fileCtx) contextFiles.push({ name: 'sohbet-eki.txt', content: String(fileCtx).slice(0, 8000) });
+  const history = ctxPool().slice(-6).map((x) => ({ role: x.role === 'user' ? 'user' : 'assistant', content: String(x.text || '').slice(0, 2000) })).filter((x) => x.content);
+  const fullQuestion = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((x) => x.id === rq.id)?.text || rq.text).slice(0, 500)}")\n\n${question}` : question;
+  const gmMsg = {
+    id: uid(), role: 'assistant', kind: 'godmode', via: 'GodMode', at: Date.now(), live: true, text: '',
+    gm: { prompt: question, workflow: window.defterGodmode?.state?.workflow || 'chat', panes: [] },
+  };
+  try {
+    chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
+    chat.push(gmMsg);
+    renderChat();
+    $('#ctxInfo').textContent = contextFiles.length ? `${contextFiles.length} kaynak ile ${window.defterGodmode.activePanes().length} model paralel çalışıyor…` : `${window.defterGodmode.activePanes().length} model paralel çalışıyor…`;
+    const results = await window.defterGodmode.runChatTurn(fullQuestion, {
+      contextFiles, history, signal: ctl.signal,
+      onUpdate: (panes) => {
+        gmMsg.gm.panes = panes;
+        const box = $('#msgs');
+        const bd = $(`#msgs .msg[data-mid="${gmMsg.id}"] .mBd`);
+        if (bd) bd.replaceChildren(window.defterGodmode.renderChatMessage(gmMsg, { md, saveNote, toast, uid }));
+        if (box) box.scrollTop = box.scrollHeight;
+      },
+    });
+    gmMsg.gm.panes = results;
+    const okList = results.filter((r) => r.status === 'success');
+    const okLines = okList.map((r) => `**⚡ ${r.providerLabel || r.provider} (${r.model || r.name}, ${r.latencyMs || 0} ms):**\n${r.text}`);
+    gmMsg.text = okLines.length ? okLines.join('\n\n---\n\n') : 'GodMode modelleri yanıt üretemedi.';
+    $('#ctxInfo').textContent = contextFiles.length ? `${contextFiles.length} kaynak kullanıldı · ${okList.length}/${results.length} model yanıtladı` : `${okList.length}/${results.length} model yanıtladı`;
+  } catch (e) {
+    gmMsg.err = true;
+    gmMsg.text = `Hata: ${String(e?.message || e)}`;
+  } finally {
+    gmMsg.live = false;
+    endTask(ctl);
+    renderChat(); persistChat();
+  }
+  return gmMsg;
+}
+
 async function ask(question, { reply: rq, atts, voice, fileCtx } = {}) {
+  if (engine.kind === 'godmode' && window.defterGodmode?.runChatTurn) {
+    return runGodmodeChatTurn(question, { reply: rq, atts, fileCtx });
+  }
   if (CFG.agent !== false && engine.kind !== 'demo' && engine.kind !== 'none') {
     return askAgent(question, { reply: rq, atts, voice, fileCtx });
   }
@@ -1517,6 +1578,7 @@ const presetBox = $('#presets');
 PRESETS.forEach((p, i) => presetBox.append(el('label', { className: 'preset' }, el('input', { type: 'radio', name: 'preset', value: p.id, checked: i === (MOBILE ? 0 : 1) }), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.note })))));
 $('#tuneBtn').onclick = () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal());
 $('#dlgCancel').onclick = (e) => { e.preventDefault(); $('#modelDlg').close(); };
+$('#godmodeLegacyBtn')?.addEventListener('click', () => { window.defterGodmode?.activate?.(); $('#modelDlg').close(); });
 $('#demoBtn').onclick = () => { engine.kind = 'demo'; engine.label = 'Demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); $('#modelDlg').close(); };
 /* ---------- Son model: her açılışta indirdiğin GGUF ile devam ----------
    Model tarayıcının önbelleğinde (wllama, OPFS) duruyorsa yeniden indirilmeden açılır. Önbellekte yoksa kendiliğinden
@@ -2598,12 +2660,12 @@ async function openNb(id) {
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
-  setTab('chat'); window.defterGodmode?.closeInline?.(); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
+  setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
   loadTodos().then(() => { if (nb === n && chat.some((m) => m.kind === 'todo')) renderChat(); }).catch(() => {});
 }
 function goHome(force = false) {
   if (busy && !force) return;
-  nbOpenToken++; releaseBlobUrls(); window.defterGodmode?.close?.();
+  nbOpenToken++; releaseBlobUrls();
   nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
@@ -2848,6 +2910,10 @@ const CK = 'defter_cookie_ok_v1';
     notebooks = await DB.all('notebooks');
 
     if (params.has('demo')) { engine.kind = 'demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); }
+    else if (CFG.engine === 'godmode') {
+      const lbl = window.defterGodmode?.label?.() || '⚡ GodMode';
+      engine.kind = 'godmode'; engine.label = lbl; engine.hardStopped = false; setModelUi('ok', lbl);
+    }
     if (MOBILE) { $('#nctx').value = '2048'; $('#useGpu').checked = false; }
     const m = location.hash.match(/^#nb-(.+)$/);
     if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); await renderHome(); }
@@ -2947,6 +3013,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWllama: async (msgs, opts = {}) => { let t = ''; await chatStream(msgs, { ...opts, onToken: (x) => { t += x; } }); return t; }, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);
