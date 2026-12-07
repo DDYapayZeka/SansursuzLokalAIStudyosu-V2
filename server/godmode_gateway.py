@@ -15,6 +15,8 @@ forwarded to frontend code or emitted in logs.
 
 from __future__ import annotations
 
+import concurrent.futures
+import ipaddress
 import json
 import mimetypes
 import os
@@ -22,6 +24,7 @@ import posixpath
 import re
 import socket
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,6 +37,53 @@ DEFAULT_DOCS_DIR = ROOT_DIR / "docs"
 MAX_JSON_BYTES = 131072
 MAX_CONTEXT_BYTES = 32768
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_M3U_BYTES = 2 * 1024 * 1024
+MAX_M3U_BATCH = 250
+
+
+def validate_public_http_url(raw_url: str, *, resolve_dns: bool = True) -> tuple[bool, str]:
+    """Validate http(s) URL and block loopback/private/link-local/reserved hosts (SSRF guard)."""
+    url = str(raw_url or "").strip()
+    if not url or len(url) > 2048:
+        return False, "Geçersiz veya çok uzun URL."
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False, "Yalnızca http:// ve https:// adresleri desteklenir."
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False, "Alan adı eksik."
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        return False, "Yerel ağ adresleri güvenlik nedeniyle engellendi."
+
+    def _is_blocked_ip(addr: str) -> bool:
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            return False
+        return (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        )
+
+    if _is_blocked_ip(host):
+        return False, "Özel/yerel IP adresleri güvenlik nedeniyle engellendi."
+
+    if resolve_dns:
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+            for info in infos:
+                addr = info[4][0]
+                if _is_blocked_ip(addr):
+                    return False, "Adres özel/yerel IP'ye çözümlendiği için engellendi."
+        except socket.gaierror:
+            return False, "Alan adı çözümlenemedi."
+        except Exception:
+            return False, "Adres doğrulanamadı."
+    return True, ""
 
 WORKFLOW_INSTRUCTIONS: dict[str, str] = {
     "chat": "Kullanıcıya Türkçe, net, yapılandırılmış ve doğrudan uygulanabilir yanıt ver.",
@@ -648,6 +698,118 @@ class GodModeGatewayService:
             safe = scrub_secrets(str(exc), self._active_secrets())[:180]
             return 502, "application/json", {"ok": False, "code": "DEEPGRAM_TTS_ERROR", "message": f"Deepgram TTS hatası: {safe}"}
 
+    def _check_single_m3u_url(self, url: str, timeout: float) -> dict[str, Any]:
+        is_mock = self.urlopen is not urllib.request.urlopen
+        ok_url, reason = validate_public_http_url(url, resolve_dns=not is_mock)
+        if not ok_url:
+            return {"url": url, "ok": False, "status": 0, "latencyMs": 0, "contentType": "", "isHls": False, "error": reason}
+
+        headers = {"User-Agent": "CLASS-M3U-Checker/1.0", "Accept": "*/*"}
+        t0 = time.monotonic()
+
+        def _probe(method: str, extra_headers: dict[str, str] | None = None, read_bytes: int = 0) -> dict[str, Any]:
+            req = urllib.request.Request(url, headers={**headers, **(extra_headers or {})}, method=method)
+            with self.urlopen(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", 200) or 200
+                ctype = str(resp.headers.get("Content-Type") or "") if hasattr(resp, "headers") else ""
+                sample = resp.read(read_bytes) if read_bytes > 0 else b""
+                latency = int((time.monotonic() - t0) * 1000)
+                is_hls = (
+                    b"#EXTM3U" in sample[:64]
+                    or "mpegurl" in ctype.lower()
+                    or urllib.parse.urlsplit(url).path.lower().endswith((".m3u", ".m3u8"))
+                )
+                return {
+                    "url": url,
+                    "ok": 200 <= status < 400,
+                    "status": int(status),
+                    "latencyMs": latency,
+                    "contentType": ctype.split(";")[0].strip(),
+                    "isHls": is_hls,
+                    "error": "",
+                }
+
+        try:
+            res = _probe("HEAD")
+            if res["ok"]:
+                return res
+        except urllib.error.HTTPError as err:
+            if err.code not in (403, 405, 501):
+                return {
+                    "url": url,
+                    "ok": False,
+                    "status": int(err.code),
+                    "latencyMs": int((time.monotonic() - t0) * 1000),
+                    "contentType": "",
+                    "isHls": False,
+                    "error": f"HTTP {err.code}",
+                }
+        except (TimeoutError, socket.timeout):
+            return {"url": url, "ok": False, "status": 0, "latencyMs": int((time.monotonic() - t0) * 1000), "contentType": "", "isHls": False, "error": "Zaman aşımı"}
+        except Exception:
+            pass
+
+        try:
+            return _probe("GET", {"Range": "bytes=0-1023"}, read_bytes=1024)
+        except urllib.error.HTTPError as err:
+            return {
+                "url": url,
+                "ok": False,
+                "status": int(err.code),
+                "latencyMs": int((time.monotonic() - t0) * 1000),
+                "contentType": "",
+                "isHls": False,
+                "error": f"HTTP {err.code}",
+            }
+        except (TimeoutError, socket.timeout):
+            return {"url": url, "ok": False, "status": 0, "latencyMs": int((time.monotonic() - t0) * 1000), "contentType": "", "isHls": False, "error": "Zaman aşımı"}
+        except Exception as exc:
+            safe = scrub_secrets(str(exc), self._active_secrets())[:120]
+            return {"url": url, "ok": False, "status": 0, "latencyMs": int((time.monotonic() - t0) * 1000), "contentType": "", "isHls": False, "error": safe or "Bağlantı hatası"}
+
+    def handle_m3u_check(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        raw_urls = payload.get("urls")
+        if not isinstance(raw_urls, list) or not raw_urls:
+            return 400, {"ok": False, "code": "EMPTY_URLS", "message": "Kontrol edilecek en az bir kanal URL'si gönderin."}
+        urls = [str(u or "").strip() for u in raw_urls[:MAX_M3U_BATCH] if str(u or "").strip()]
+        if not urls:
+            return 400, {"ok": False, "code": "EMPTY_URLS", "message": "Geçerli URL bulunamadı."}
+        try:
+            timeout = min(12.0, max(1.0, float(payload.get("timeout") or 5.0)))
+        except (TypeError, ValueError):
+            timeout = 5.0
+        try:
+            workers = min(16, max(1, int(payload.get("workers") or 10)))
+        except (TypeError, ValueError):
+            workers = 10
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(urls))) as pool:
+            results = list(pool.map(lambda u: self._check_single_m3u_url(u, timeout), urls))
+        ok_count = sum(1 for r in results if r["ok"])
+        return 200, {"ok": True, "total": len(results), "working": ok_count, "broken": len(results) - ok_count, "results": results}
+
+    def handle_m3u_fetch(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        url = str(payload.get("url") or "").strip()
+        is_mock = self.urlopen is not urllib.request.urlopen
+        ok_url, reason = validate_public_http_url(url, resolve_dns=not is_mock)
+        if not ok_url:
+            return 400, {"ok": False, "code": "INVALID_URL", "message": reason}
+        req = urllib.request.Request(url, headers={"User-Agent": "CLASS-M3U-Checker/1.0", "Accept": "*/*"}, method="GET")
+        try:
+            with self.urlopen(req, timeout=10.0) as resp:
+                raw = resp.read(MAX_M3U_BYTES + 1)
+            if len(raw) > MAX_M3U_BYTES:
+                return 413, {"ok": False, "code": "PLAYLIST_TOO_LARGE", "message": "M3U dosyası 2 MB sınırını aşıyor."}
+            text = raw.decode("utf-8", errors="replace")
+            return 200, {"ok": True, "url": url, "text": text, "bytes": len(raw)}
+        except urllib.error.HTTPError as err:
+            return 502, {"ok": False, "code": "FETCH_HTTP_ERROR", "message": f"Liste indirilemedi (HTTP {err.code})."}
+        except (TimeoutError, socket.timeout):
+            return 504, {"ok": False, "code": "TIMEOUT", "message": "M3U listesi indirilirken zaman aşımı oluştu."}
+        except Exception as exc:
+            safe = scrub_secrets(str(exc), self._active_secrets())[:140]
+            return 502, {"ok": False, "code": "FETCH_ERROR", "message": f"Liste indirilemedi: {safe}"}
+
 
 def make_handler(service: GodModeGatewayService, docs_dir: Path) -> type[BaseHTTPRequestHandler]:
     docs_root = docs_dir.resolve()
@@ -779,6 +941,22 @@ def make_handler(service: GodModeGatewayService, docs_dir: Path) -> type[BaseHTT
                     self._send_common_headers(ctype, len(body))
                     self.end_headers()
                     self.wfile.write(body)
+                return
+
+            if path == "/api/m3u/check":
+                payload, ok = self._read_json()
+                if not ok or payload is None:
+                    return
+                status, data = service.handle_m3u_check(payload)
+                self._send_json(status, data)
+                return
+
+            if path == "/api/m3u/fetch":
+                payload, ok = self._read_json()
+                if not ok or payload is None:
+                    return
+                status, data = service.handle_m3u_fetch(payload)
+                self._send_json(status, data)
                 return
 
             self._send_json(404, {"ok": False, "code": "NOT_FOUND", "message": "Bilinmeyen API uç noktası."})

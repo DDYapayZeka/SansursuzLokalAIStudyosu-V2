@@ -33,3 +33,8 @@ This project (`CLASS`) incorporates architectural ideas, UX patterns, and offici
    - URL: https://deepgram.com/ and https://github.com/search?q=deepgram&type=repositories
    - License: MIT / ISC (official Deepgram SDK & starter templates)
    - Adopted Concepts: Official REST endpoints (`POST /v1/listen` STT and `POST /v1/speak` TTS) proxied safely through the backend (`/api/deepgram/stt`, `/api/deepgram/tts`) with automatic browser Speech API / mock fallback when `DEEPGRAM_API_KEY` is not set.
+
+7. **yusiqo/m3u-kontrol**
+   - URL: https://github.com/yusiqo/m3u-kontrol
+   - License: MIT License (Copyright (c) 2024 yusiqo)
+   - Adopted Concepts: Parallel M3U/M3U8 channel availability verification and clean working-channel playlist export, re-engineered for Class Chat (`docs/m3u-ui.js`, `/api/m3u/check`, `/api/m3u/fetch`) with full `#EXTINF` metadata preservation, deduplication, SSRF protection, latency measurement, and natural-language chat commands.
