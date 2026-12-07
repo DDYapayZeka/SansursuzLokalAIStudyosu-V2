@@ -756,7 +756,9 @@ const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').repla
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 function updateChatRail() {
   document.querySelectorAll('#chPkr button').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
+  const n = chat.filter((m) => !m.card).length;
+  const c = $('#chCount'); if (c) c.textContent = String(n);
+  const mini = $('#chDockMiniN'); if (mini) { mini.textContent = String(n); mini.hidden = !n; }
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
 $('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
@@ -767,6 +769,103 @@ $('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aş
   const n = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
   bs[n].focus(); setPane(bs[n].dataset.pane);
 });
+/* Yüzer, küçülüp genişleyen ve sohbet içinde her yere taşınabilen dikey kapsül (#chDock) */
+(() => {
+  const dock = $('#chDock'), tog = $('#chDockToggle'), host = $('#panelChat .chMain');
+  if (!dock || !tog || !host) return;
+  const KEY = 'class-chdock-v1';
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
+  const save = (patch) => { try { localStorage.setItem(KEY, JSON.stringify({ ...load(), ...patch })); } catch {} };
+  const st = load();
+  let isOpen = typeof st.open === 'boolean' ? st.open : !MOBILE;
+  let pos = typeof st.rx === 'number' && typeof st.ry === 'number' ? { rx: st.rx, ry: st.ry } : null;
+  let suppressClickUntil = 0;
+
+  const applyPos = () => {
+    if (!pos) { dock.style.left = ''; dock.style.top = ''; dock.style.right = ''; dock.style.bottom = ''; return; }
+    const hw = host.clientWidth, hh = host.clientHeight;
+    const dw = dock.offsetWidth || 44, dh = dock.offsetHeight || 44;
+    if (!hw || !hh) return;
+    const pad = 8;
+    const maxX = Math.max(pad, hw - dw - pad);
+    const maxY = Math.max(pad, hh - dh - pad);
+    const x = Math.round(Math.min(maxX, Math.max(pad, pos.rx * maxX)));
+    const y = Math.round(Math.min(maxY, Math.max(pad, pos.ry * maxY)));
+    dock.style.left = `${x}px`;
+    dock.style.top = `${y}px`;
+    dock.style.right = 'auto';
+    dock.style.bottom = 'auto';
+  };
+
+  const setOpen = (on, persist = true) => {
+    isOpen = !!on;
+    dock.dataset.open = isOpen ? '1' : '0';
+    tog.setAttribute('aria-expanded', String(isOpen));
+    if (persist) save({ open: isOpen });
+    requestAnimationFrame(applyPos);
+  };
+
+  setOpen(isOpen, false);
+  requestAnimationFrame(applyPos);
+
+  tog.addEventListener('click', (e) => {
+    if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+    setOpen(!isOpen);
+  });
+  tog.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    pos = null;
+    save({ rx: null, ry: null });
+    applyPos();
+    toast('Sohbet araç kapsülü varsayılan konuma alındı.');
+  });
+
+  /* Sürükle-bırak (hem dokunmatik hem fare): 6px eşiği aşılınca her yere taşınır */
+  let drag = null;
+  dock.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    const fromToggle = !!e.target.closest('#chDockToggle');
+    if (!fromToggle && isOpen) return; /* açıkken yalnızca alt tutamaçtan veya küçültülmüşken gövdeden sürükle */
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, l0: dock.offsetLeft, t0: dock.offsetTop, moved: false };
+    try { dock.setPointerCapture(e.pointerId); } catch {}
+  });
+  dock.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    if (!drag.moved) { drag.moved = true; dock.classList.add('is-dragging'); }
+    const pad = 8;
+    const maxX = Math.max(pad, host.clientWidth - (dock.offsetWidth || 44) - pad);
+    const maxY = Math.max(pad, host.clientHeight - (dock.offsetHeight || 44) - pad);
+    const nx = Math.min(maxX, Math.max(pad, drag.l0 + dx));
+    const ny = Math.min(maxY, Math.max(pad, drag.t0 + dy));
+    dock.style.left = `${Math.round(nx)}px`;
+    dock.style.top = `${Math.round(ny)}px`;
+    dock.style.right = 'auto';
+    dock.style.bottom = 'auto';
+    pos = { rx: maxX > pad ? nx / maxX : 1, ry: maxY > pad ? ny / maxY : 1 };
+  });
+  const endDrag = (e) => {
+    if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
+    const wasMoved = drag.moved;
+    drag = null;
+    dock.classList.remove('is-dragging');
+    try { if (e.pointerId != null) dock.releasePointerCapture(e.pointerId); } catch {}
+    if (wasMoved) {
+      suppressClickUntil = Date.now() + 260;
+      if (pos) save({ rx: pos.rx, ry: pos.ry });
+    }
+  };
+  dock.addEventListener('pointerup', endDrag);
+  dock.addEventListener('pointercancel', endDrag);
+
+  /* Mobilde dışına dokununca kapsül kendiliğinden küçülür */
+  document.addEventListener('pointerdown', (e) => {
+    if (isOpen && matchMedia('(max-width:900px)').matches && !dock.contains(e.target)) setOpen(false, false);
+  });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => applyPos()).observe(host);
+  window.addEventListener('resize', applyPos, { passive: true });
+})();
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
    Son Aktiviteler: tüm mesajlar (konu yanıtları dâhil) en yeniden eskiye; karta dokununca mesaja (gerekirse konusuna) gider.
    Tartışma Konuları: ana akıştaki her mesaj bir konu; "N Yanıt · Son yanıt @…"; dokununca konu görünümü açılır. */
