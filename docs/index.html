@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=127">
+<link rel="stylesheet" href="style.css?v=128">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="shortcut icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script src="coi-sw.js?v=88"></script>
+<script src="coi-sw.js?v=89"></script>
 <link rel="stylesheet" href="hizala.css?v=1">
 <link rel="stylesheet" href="godmode.css?v=83">
 </head>
@@ -121,26 +121,6 @@
     <div class="chBody">
       <div class="genBar" id="genBar" hidden><span class="spin" aria-hidden="true"></span><span id="genText" role="status"></span><button class="btn sm" id="genStop" type="button">Durdur</button></div>
       <div class="chMain">
-        <!-- Yüzer, küçülüp genişleyen ve taşınabilen Liquid Glass dikey kapsül -->
-        <div class="chDock" id="chDock" data-open="1">
-          <div class="chDockItems" id="chDockItems">
-            <div class="chPkr" id="chPkr" role="tablist" aria-label="Sohbet bölümleri" aria-orientation="vertical">
-              <button type="button" role="tab" data-pane="chat" aria-selected="true" aria-controls="msgs" title="Sohbet" aria-label="Sohbet"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><b id="chCount">0</b></button>
-              <button type="button" role="tab" data-pane="act" aria-selected="false" aria-controls="chPane" title="Son Aktiviteler" aria-label="Son Aktiviteler"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
-              <button type="button" role="tab" data-pane="top" aria-selected="false" aria-controls="chPane" title="Tartışma Konuları" aria-label="Tartışma Konuları"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><path d="M6.5 8v8.5a1.5 1.5 0 0 0 1.5 1.5H14M6.5 12H14"/></svg></button>
-            </div>
-            <span class="chDockSep" aria-hidden="true"></span>
-            <div class="chRail" id="chRail" role="toolbar" aria-label="Sohbet: yeni sohbet ve Konular">
-              <button type="button" data-act="new" data-t="Yeni" title="Yeni sohbet" aria-label="Yeni sohbet"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-              <button type="button" data-act="hist" data-t="Konular" title="Konular: önceki sohbetler sohbete şerit olarak düşer" aria-label="Konular (önceki sohbetler)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><b id="histN" hidden>0</b></button>
-            </div>
-          </div>
-          <button type="button" class="chDockToggle" id="chDockToggle" aria-expanded="true" aria-controls="chDockItems" title="Aç/kapat · Sürükleyerek taşı · Çift tıkla sıfırla" aria-label="Sohbet araçlarını aç veya kapat">
-            <svg class="chDockIcOpen" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="6.5" r="1.2" fill="currentColor"/><circle cx="15" cy="6.5" r="1.2" fill="currentColor"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="17.5" r="1.2" fill="currentColor"/><circle cx="15" cy="17.5" r="1.2" fill="currentColor"/></svg>
-            <svg class="chDockIcClose" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            <b class="chDockMiniN" id="chDockMiniN" hidden>0</b>
-          </button>
-        </div>
         <div class="msgs" id="msgs" aria-live="polite"></div>
         <div class="chPane" id="chPane" role="tabpanel" hidden></div>
       </div>
@@ -287,7 +267,7 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=125"></script>
+<script type="module" src="app.js?v=126"></script>
 <script type="module" src="agents/index.js?v=91"></script>
 <script type="module" src="devtask-ui.js?v=3"></script>
 <script type="module" src="models-ui.js?v=10"></script>

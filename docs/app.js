@@ -110,6 +110,7 @@ const IC = {
   speak: svg('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>'), refresh: svg('<path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/>'), star: svg('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'), expand: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
   menu: svg('<polyline points="2 17 7 12 2 7"/><path d="M8 5h14M12 12h10M8 19h14"/>'), install: svg('<path d="M12 3v12M7 10l5 5 5-5M5 19h14"/>'), win: svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/>'), min: svg('<path d="M6 12h12"/>'), max: svg('<rect x="5" y="5" width="14" height="14" rx="2"/>'),
   back: svg('<path d="M19 12H5M12 19l-7-7 7-7"/>'), search: svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'), plus: svg('<path d="M12 5v14M5 12h14"/>'), chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>'),
+  act: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), topics: svg('<rect x="3" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><path d="M6.5 8v8.5a1.5 1.5 0 0 0 1.5 1.5H14M6.5 12H14"/>'),
   share: svg('<path d="M12 16V4M7 9l5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/>'), more: svg('<circle cx="12" cy="5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/>'),
   gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   caret: svg('<path d="M6 9l6 6 6-6"/>', 'width="16" height="16"'), sort: svg('<path d="M4 7h16M7 12h10M10 17h4"/>'), close: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
@@ -755,117 +756,9 @@ const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 function updateChatRail() {
-  document.querySelectorAll('#chPkr button').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  const n = chat.filter((m) => !m.card).length;
-  const c = $('#chCount'); if (c) c.textContent = String(n);
-  const mini = $('#chDockMiniN'); if (mini) { mini.textContent = String(n); mini.hidden = !n; }
+  /* Sohbet sekmeleri ve eylemleri üst çubuktaki ⋮ (Daha fazla) menüsünden yönetilir */
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
-$('#chRail').addEventListener('click', (e) => { const a = e.target.closest('button[data-act]'); if (!a) return; if (thr) closeThread(); setPane('chat'); if (a.dataset.act === 'new') newChat(); else postSlide('topics'); });
-$('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
-$('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
-  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
-  const bs = [...$('#chPkr').querySelectorAll('button')]; const k = bs.indexOf(document.activeElement);
-  const n = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
-  bs[n].focus(); setPane(bs[n].dataset.pane);
-});
-/* Yüzer, küçülüp genişleyen ve sohbet içinde her yere taşınabilen dikey kapsül (#chDock) */
-(() => {
-  const dock = $('#chDock'), tog = $('#chDockToggle'), host = $('#panelChat .chMain');
-  if (!dock || !tog || !host) return;
-  const KEY = 'class-chdock-v1';
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
-  const save = (patch) => { try { localStorage.setItem(KEY, JSON.stringify({ ...load(), ...patch })); } catch {} };
-  const st = load();
-  let isOpen = typeof st.open === 'boolean' ? st.open : !MOBILE;
-  let pos = typeof st.rx === 'number' && typeof st.ry === 'number' ? { rx: st.rx, ry: st.ry } : null;
-  let suppressClickUntil = 0;
-
-  const applyPos = () => {
-    if (!pos) { dock.style.left = ''; dock.style.top = ''; dock.style.right = ''; dock.style.bottom = ''; return; }
-    const hw = host.clientWidth, hh = host.clientHeight;
-    const dw = dock.offsetWidth || 44, dh = dock.offsetHeight || 44;
-    if (!hw || !hh) return;
-    const pad = 8;
-    const maxX = Math.max(pad, hw - dw - pad);
-    const maxY = Math.max(pad, hh - dh - pad);
-    const x = Math.round(Math.min(maxX, Math.max(pad, pos.rx * maxX)));
-    const y = Math.round(Math.min(maxY, Math.max(pad, pos.ry * maxY)));
-    dock.style.left = `${x}px`;
-    dock.style.top = `${y}px`;
-    dock.style.right = 'auto';
-    dock.style.bottom = 'auto';
-  };
-
-  const setOpen = (on, persist = true) => {
-    isOpen = !!on;
-    dock.dataset.open = isOpen ? '1' : '0';
-    tog.setAttribute('aria-expanded', String(isOpen));
-    if (persist) save({ open: isOpen });
-    requestAnimationFrame(applyPos);
-  };
-
-  setOpen(isOpen, false);
-  requestAnimationFrame(applyPos);
-
-  tog.addEventListener('click', (e) => {
-    if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
-    setOpen(!isOpen);
-  });
-  tog.addEventListener('dblclick', (e) => {
-    e.preventDefault();
-    pos = null;
-    save({ rx: null, ry: null });
-    applyPos();
-    toast('Sohbet araç kapsülü varsayılan konuma alındı.');
-  });
-
-  /* Sürükle-bırak (hem dokunmatik hem fare): 6px eşiği aşılınca her yere taşınır */
-  let drag = null;
-  dock.addEventListener('pointerdown', (e) => {
-    if (e.button && e.button !== 0) return;
-    const fromToggle = !!e.target.closest('#chDockToggle');
-    if (!fromToggle && isOpen) return; /* açıkken yalnızca alt tutamaçtan veya küçültülmüşken gövdeden sürükle */
-    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, l0: dock.offsetLeft, t0: dock.offsetTop, moved: false };
-    try { dock.setPointerCapture(e.pointerId); } catch {}
-  });
-  dock.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    if (!drag.moved) { drag.moved = true; dock.classList.add('is-dragging'); }
-    const pad = 8;
-    const maxX = Math.max(pad, host.clientWidth - (dock.offsetWidth || 44) - pad);
-    const maxY = Math.max(pad, host.clientHeight - (dock.offsetHeight || 44) - pad);
-    const nx = Math.min(maxX, Math.max(pad, drag.l0 + dx));
-    const ny = Math.min(maxY, Math.max(pad, drag.t0 + dy));
-    dock.style.left = `${Math.round(nx)}px`;
-    dock.style.top = `${Math.round(ny)}px`;
-    dock.style.right = 'auto';
-    dock.style.bottom = 'auto';
-    pos = { rx: maxX > pad ? nx / maxX : 1, ry: maxY > pad ? ny / maxY : 1 };
-  });
-  const endDrag = (e) => {
-    if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
-    const wasMoved = drag.moved;
-    drag = null;
-    dock.classList.remove('is-dragging');
-    try { if (e.pointerId != null) dock.releasePointerCapture(e.pointerId); } catch {}
-    if (wasMoved) {
-      suppressClickUntil = Date.now() + 260;
-      if (pos) save({ rx: pos.rx, ry: pos.ry });
-    }
-  };
-  dock.addEventListener('pointerup', endDrag);
-  dock.addEventListener('pointercancel', endDrag);
-
-  /* Mobilde dışına dokununca kapsül kendiliğinden küçülür */
-  document.addEventListener('pointerdown', (e) => {
-    if (isOpen && matchMedia('(max-width:900px)').matches && !dock.contains(e.target)) setOpen(false, false);
-  });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => applyPos()).observe(host);
-  window.addEventListener('resize', applyPos, { passive: true });
-})();
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
    Son Aktiviteler: tüm mesajlar (konu yanıtları dâhil) en yeniden eskiye; karta dokununca mesaja (gerekirse konusuna) gider.
    Tartışma Konuları: ana akıştaki her mesaj bir konu; "N Yanıt · Son yanıt @…"; dokununca konu görünümü açılır. */
@@ -916,8 +809,10 @@ function renderPane() {
   const lastAt = (m) => Math.max(m.at || 0, ...thReplies(m.id).map((x) => x.at || 0));
   const items = act ? chat.filter((m) => !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics').slice().reverse()
     : chat.filter(thOk).sort((a, b) => lastAt(b) - lastAt(a));
-  const title = el('div', { className: 'pnTb' }, el('span', { className: 'pnTitle' }, el('span', { innerHTML: act ? $('#chPkr [data-pane="act"] svg').outerHTML : $('#chPkr [data-pane="top"] svg').outerHTML }),
-    document.createTextNode(act ? ` Son Aktiviteler (${items.length})` : ` Tartışma Konuları (${items.length} Konu)`)));
+  const title = el('div', { className: 'pnTb' },
+    el('span', { className: 'pnTitle' }, el('span', { innerHTML: act ? IC.act : IC.topics }),
+      document.createTextNode(act ? ` Son Aktiviteler (${items.length})` : ` Tartışma Konuları (${items.length} Konu)`)),
+    el('button', { type: 'button', className: 'gmMiniBtn pnBack', textContent: '← Sohbet', onclick: () => setPane('chat') }));
   if (!items.length) {
     box.replaceChildren(title, el('div', { className: 'pnEmpty' }, el('span', { innerHTML: IC.chat }),
       el('b', { textContent: act ? 'Henüz aktivite yok.' : 'Henüz başlatılmış bir konu yok.' }),
@@ -2807,16 +2702,24 @@ $('#gearBtn').onclick = () => {
     ...(window.defterShell?.menuItems() || []),
   ]);
 };
-$('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
-  { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
-  ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
-  { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
-  { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
-  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Konular’a taşınır', run: () => newChat() },
-  { icon: 'chat', label: 'Konular', sub: 'Önceki sohbetler', run: () => openHist() },
-  { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
-  '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
-]);
+$('#moreBtn').onclick = () => {
+  const msgCount = chat.filter((m) => !m.card).length;
+  showMenu($('#moreBtn'), [
+    { icon: 'chat', label: 'Sohbet', sub: `${msgCount} mesaj`, check: pane === 'chat', run: () => { if (thr) closeThread(); setPane('chat'); setTab('chat'); } },
+    { icon: 'act', label: 'Son Aktiviteler', sub: 'Tüm mesajlar ve yanıtlar', check: pane === 'act', run: () => { if (thr) closeThread(); setPane('act'); setTab('chat'); } },
+    { icon: 'topics', label: 'Tartışma Konuları', sub: 'Konu başlıkları ve yanıtlar', check: pane === 'top', run: () => { if (thr) closeThread(); setPane('top'); setTab('chat'); } },
+    '-',
+    { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Konular’a taşınır', run: () => { if (thr) closeThread(); setPane('chat'); newChat(); } },
+    { icon: 'chat', label: 'Konular', sub: 'Önceki sohbetler', run: () => openHist() },
+    '-',
+    { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
+    ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
+    { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
+    { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
+    { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
+    '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
+  ]);
+};
 $('#shareBtn').onclick = () => $('#expChat').click();
 
 // kaynak ekle penceresi
