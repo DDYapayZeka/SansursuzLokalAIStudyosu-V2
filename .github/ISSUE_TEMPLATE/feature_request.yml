@@ -1,0 +1,51 @@
+name: "✨ Özellik İsteği / Feature Request"
+description: "V2 için yeni bir model, özellik veya iyileştirme önerin / Suggest a new model, feature, or improvement for V2"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Sansürsüz Lokal AI Stüdyosu - DD:YZ V2** için önerinizi paylaştığınız için teşekkürler!  
+        Thank you for suggesting an improvement for **Uncensored Local AI Studio - DD:YZ V2**!
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "İhtiyaç veya Problem / Problem Statement"
+      description: "Bu özellik hangi kullanım senaryosunu kolaylaştırıyor? / What problem or workflow does this address?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: "Önerilen Çözüm / Proposed Solution"
+      description: "Nasıl çalışmasını hayal ediyorsunuz? / How would you like this feature to work?"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "İlgili Alan / Area"
+      options:
+        - "Görsel Üretimi / Image Generation"
+        - "LLM Sohbet / LLM Chat"
+        - "Sesten Metne / STT"
+        - "Türkçe TTS / Voice Synthesis"
+        - "Müzik & Ses Efekti / Music & SFX"
+        - "Video Üretimi / Video Generation"
+        - "Web Arayüzü ve UX / Frontend UI & UX"
+        - "Donanım Hızlandırma ve Kurulum / Hardware & Setup"
+        - "Diğer / Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: "Ek Bağlam veya Model Bağlantısı (Opsiyonel) / Additional Context (Optional)"
+      description: "Örnek Hugging Face/GitHub bağlantısı, ekran görüntüsü veya VRAM notu. / Optional links, mockups, or VRAM notes."
+    validations:
+      required: false

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🎬 V2 Tanıtım ve Kurulum Videosu / V2 Setup Video (YouTube)"
+    url: https://youtu.be/jqFI4pxobBY
+    about: "Sansürsüz Lokal AI Stüdyosu V2 adım adım kurulum ve kullanım rehberi. / Step-by-step V2 setup and walkthrough."
+  - name: "📺 DD:YZ YouTube Kanalı / YouTube Channel"
+    url: https://www.youtube.com/@derinedaliyoruzyapayzeka
+    about: "Güncellemeler, incelemeler ve yeni modeller için kanalımız. / Updates, reviews, and tutorials."
+  - name: "🔒 Güvenlik Açığı Bildirimi / Report a Security Vulnerability"
+    url: https://github.com/DDYapayZeka/SansursuzLokalAIStudyosu-V2/security/advisories/new
+    about: "Güvenlik açıklarını herkese açık Issue yerine gizli bildirim ile paylaşın. / Please report security issues privately."

@@ -1,0 +1,97 @@
+name: "🐛 Hata Bildirimi / Bug Report"
+description: "V2'de bir hatayı veya beklenmeyen davranışı bildirin / Report a bug or unexpected behavior in V2"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hata bildirdiğiniz için teşekkürler! Lütfen aşağıdaki alanları eksiksiz doldurun.  
+        Thank you for reporting a bug! Please fill in the details below so we can reproduce and fix it quickly.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "Hata Açıklaması / Bug Description"
+      description: "Ne oldu ve ne olmasını bekliyordunuz? / What happened, and what did you expect?"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: "İlgili Modül / Affected Module"
+      options:
+        - "Görsel Üretimi / Image Generation (Stable Diffusion SD 1.5 / SDXL)"
+        - "LLM Sohbet / LLM Chat (llama.cpp)"
+        - "Sesten Metne / STT (Whisper / Duyu / Seda)"
+        - "Türkçe TTS (Antalia / Ahenk / EMA / Supertonic / OmniVoice)"
+        - "Müzik & Ses Efekti / Audio (Stable Audio 3 / MusicGen / AudioLDM)"
+        - "Video (AnimateDiff / Wan 2.1 / SVD)"
+        - "Kurulum, Başlatıcı veya Python Ortamı / Setup, Launcher, or Python Env"
+        - "Model Merkezi & İndirme / Model Hub & Downloads"
+        - "Web Arayüzü / Frontend UI"
+        - "Diğer / Other"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: "İşletim Sistemi / Operating System"
+      options:
+        - "Windows 11"
+        - "Windows 10"
+        - "Linux (Ubuntu / Debian / Mint)"
+        - "Linux (Fedora / Arch / Diğer)"
+        - "macOS (Apple Silicon M1-M4)"
+        - "macOS (Intel)"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: "Donanım ve Hızlandırma / Hardware & Backend"
+      description: "GPU, VRAM, RAM ve arka uç (CUDA, Vulkan, DirectML, Metal, OpenVINO, CPU)."
+      placeholder: "Örn: RTX 4070 12GB (CUDA), 32GB RAM"
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: "Kullanılan Model ve V2 Sürümü (Opsiyonel) / Model & V2 Version (Optional)"
+      placeholder: "Örn: Wan 2.1 / Stable Audio 3 Small Music / version.json sürümü"
+    validations:
+      required: false
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: "Yeniden Oluşturma Adımları / Steps to Reproduce"
+      placeholder: |
+        1. `windows.bat` ile uygulamayı başlattım
+        2. '...' sekmesine geçtim
+        3. '...' işlemini başlattım ve hata oluştu
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Terminal / Konsol Hata Çıktısı / Logs & Error Output"
+      description: "Hata mesajını buraya yapıştırın (HF token veya kişisel bilgileri paylaşmayın). / Paste console logs here without secrets."
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "Ön Kontrol / Pre-flight Checks"
+      options:
+        - label: "Mevcut Issue'ları ve README'deki SSS bölümünü kontrol ettim. / I checked existing issues and the README FAQ."
+          required: true
+        - label: "Python ortamı hatasıysa `scripts/setup/setup-python.ps1` (veya Linux/macOS pip kurulumunu) denedim. / For Python env errors, I tried running the setup script."
+          required: false
