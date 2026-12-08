@@ -5089,6 +5089,134 @@ function proxyPerfRequest(req, res) {
   req.pipe(proxyReq);
 }
 
+/* GodMode / Deepgram / M3U uçları (server/godmode_gateway.py) ayrı bir Python süreci olarak yazılmıştı; ön yüz bunları
+   aynı kökenden (/api/godmode/*, /api/deepgram/*, /api/m3u/*) çağırıyor ama Node sunucusunda yoktu → hepsi 404 dönüyor,
+   site bu özellikleri "çevrimdışı" sanıyordu. Artık Node sunucusu ağ geçidini kendisi başlatır, yalnız 127.0.0.1'e bağlar,
+   bu üç yol önekini proxy'ler ve kapanırken süreci sonlandırır. Python yoksa ya da CLASS_GATEWAY=0 ise uçlar
+   anlaşılır bir 503 (GATEWAY_OFFLINE) döner ve ön yüz tarayıcı yedeğine düşer. */
+const GATEWAY_PATH = path.join(ROOT, "server", "godmode_gateway.py");
+const GATEWAY_PREFIXES = ["/api/godmode/", "/api/deepgram/", "/api/m3u/"];
+const gateway = { proc: null, port: 0, ready: false, starting: null, restarts: 0, stopping: false, lastError: "", python: "" };
+
+function isGatewayRequest(url) {
+  const p = String(url || "").split("?")[0];
+  return GATEWAY_PREFIXES.some((prefix) => p.startsWith(prefix));
+}
+
+function pickFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function gatewayProbe(port, timeoutMs = 700) {
+  return new Promise((resolve) => {
+    const req = http.get({ hostname: "127.0.0.1", port, path: "/api/godmode/providers", timeout: timeoutMs }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode === 200));
+    });
+    req.on("timeout", () => { req.destroy(); resolve(false); });
+    req.on("error", () => resolve(false));
+  });
+}
+
+function spawnGatewayWith(python, port) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+    let proc;
+    try {
+      proc = spawn(python, [GATEWAY_PATH, "--host", "127.0.0.1", "--port", String(port)], {
+        cwd: ROOT, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+      });
+    } catch (err) { return done({ error: err }); }
+    let stderrTail = "";
+    proc.stderr.on("data", (chunk) => { stderrTail = (stderrTail + chunk).slice(-600); });
+    proc.once("error", (err) => done({ error: err }));
+    proc.once("exit", (code) => done({ error: new Error(`çıkış kodu ${code}: ${stderrTail.trim().split("\n").pop() || "bilinmeyen"}`) }));
+    (async () => {
+      for (let i = 0; i < 40 && !settled; i += 1) {
+        if (await gatewayProbe(port)) return done({ proc });
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      done({ error: new Error("ağ geçidi 6 sn içinde yanıt vermedi"), proc });
+    })();
+  });
+}
+
+async function startGateway() {
+  if (gateway.starting) return gateway.starting;
+  if (/^(0|false|off|no)$/i.test(String(process.env.CLASS_GATEWAY || ""))) {
+    gateway.lastError = "CLASS_GATEWAY=0 ile kapatıldı";
+    return false;
+  }
+  if (!fs.existsSync(GATEWAY_PATH)) { gateway.lastError = "server/godmode_gateway.py bulunamadı"; return false; }
+  gateway.starting = (async () => {
+    const candidates = [...new Set([process.env.PYTHON_BIN, osPlatform === "win32" ? "python" : "python3", "python"].filter(Boolean))];
+    for (const python of candidates) {
+      const port = await pickFreePort();
+      const result = await spawnGatewayWith(python, port);
+      if (result.proc && !result.error) {
+        gateway.proc = result.proc; gateway.port = port; gateway.ready = true; gateway.python = python; gateway.lastError = "";
+        result.proc.once("exit", (code) => {
+          gateway.ready = false; gateway.proc = null;
+          if (gateway.stopping) return;
+          console.warn(`  [gateway] beklenmedik kapandı (kod ${code}).`);
+          if (gateway.restarts < 3) { gateway.restarts += 1; setTimeout(() => { gateway.starting = null; startGateway().catch(() => {}); }, 1000 * gateway.restarts).unref?.(); }
+        });
+        console.log(`  [gateway] GodMode/Deepgram/M3U ağ geçidi hazır (127.0.0.1:${port}, ${python})`);
+        return true;
+      }
+      try { result.proc?.kill("SIGKILL"); } catch (_) {}
+      gateway.lastError = `${python}: ${result.error?.code === "ENOENT" ? "bulunamadı" : (result.error?.message || result.error)}`;
+    }
+    console.warn(`  [gateway] başlatılamadı (${gateway.lastError}); /api/godmode, /api/deepgram, /api/m3u uçları 503 dönecek, ön yüz tarayıcı yedeğine düşer.`);
+    return false;
+  })().finally(() => { gateway.starting = null; });
+  return gateway.starting;
+}
+
+function stopGateway() {
+  gateway.stopping = true;
+  const proc = gateway.proc;
+  gateway.ready = false; gateway.proc = null;
+  try { proc?.kill("SIGTERM"); } catch (_) {}
+}
+process.on("exit", () => { try { gateway.proc?.kill("SIGKILL"); } catch (_) {} });
+
+function proxyGatewayRequest(req, res) {
+  if (!gateway.ready || !gateway.port) {
+    return json(res, 503, {
+      ok: false,
+      code: "GATEWAY_OFFLINE",
+      message: `GodMode/Deepgram/M3U ağ geçidi çalışmıyor (${gateway.lastError || "başlatılıyor"}). Python 3 kurulu olmalı.`,
+    });
+  }
+  const proxyReq = http.request({
+    hostname: "127.0.0.1", port: gateway.port, path: req.url, method: req.method,
+    headers: buildProxyHeaders(req, gateway.port), timeout: 60000,
+  }, (proxyRes) => {
+    guardProxyStream(res, proxyReq, proxyRes);
+    const headers = { ...proxyRes.headers };
+    delete headers["cross-origin-embedder-policy"]; delete headers["cross-origin-opener-policy"];
+    res.writeHead(proxyRes.statusCode || 502, headers);
+    proxyRes.pipe(res);
+  });
+  res.once("close", () => { if (!res.writableFinished && !proxyReq.destroyed) proxyReq.destroy(); });
+  proxyReq.on("error", (err) => {
+    if (res.destroyed) return;
+    if (!res.headersSent) json(res, 502, { ok: false, code: "GATEWAY_ERROR", message: `Ağ geçidine ulaşılamadı: ${err.message}` });
+    else if (!res.writableEnded) res.end();
+  });
+  proxyReq.on("timeout", () => proxyReq.destroy(new Error("ağ geçidi zaman aşımına uğradı")));
+  req.pipe(proxyReq);
+}
+
 function requestHttpsJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
@@ -8458,6 +8586,10 @@ async function handleRequest(req, res) {
     res.end(); return;
   }
 
+  if (isGatewayRequest(req.url) && ["GET", "POST"].includes(req.method)) {
+    return proxyGatewayRequest(req, res);
+  }
+
   if (req.url.startsWith("/api/perf/") && ["GET", "POST"].includes(req.method)) {
     return proxyPerfRequest(req, res);
   }
@@ -8496,7 +8628,11 @@ async function handleRequest(req, res) {
   // GET /api/health
   if (req.url === "/api/health" && req.method === "GET") {
     const perf = await getPerfHealth();
-    return json(res, 200, { ...(await getHealth()), perf: perf ? { ok: true, ...perf } : { ok: false, available: false } });
+    return json(res, 200, {
+      ...(await getHealth()),
+      perf: perf ? { ok: true, ...perf } : { ok: false, available: false },
+      gateway: gateway.ready ? { ok: true, python: gateway.python } : { ok: false, error: gateway.lastError || "başlatılıyor" },
+    });
   }
 
   // GET /api/hf-token
@@ -12978,6 +13114,7 @@ server.listen(PORT_FRONTEND, LISTEN_HOST, () => {
   try { cleanupOrphanedPartFiles(); } catch (_) {}
 
   warmPythonResolver().catch(() => {});
+  startGateway().catch((err) => console.warn("  [gateway]", err?.message || err));
 });
 
 // Graceful shutdown
@@ -12985,6 +13122,7 @@ let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopGateway();
   const force = setTimeout(() => process.exit(0), 5000);
   if (force.unref) force.unref();
   try {

@@ -129,7 +129,7 @@ async function fetchPlaylistText(url) {
     if (r.ok) {
       const data = await r.json();
       if (data?.ok && typeof data.text === 'string') return { text: data.text, via: 'server' };
-    } else if (r.status !== 404) {
+    } else if (![404, 405, 502, 503].includes(r.status)) {  /* ağ geçidi yoksa tarayıcı yedeğine düş */
       const data = await r.json().catch(() => ({}));
       throw new Error(data?.message || `HTTP ${r.status}`);
     }
@@ -199,7 +199,7 @@ async function runCheck(msg, { persistChat, toast } = {}) {
             signal: ctrl.signal,
             body: JSON.stringify({ urls: slice.map((c) => c.url), timeout: st.timeout || 5, workers: 10 }),
           });
-          if (res.status === 404 || res.status === 405) {
+          if ([404, 405, 502, 503].includes(res.status)) {
             serverAvailable = false;
           } else if (res.ok) {
             const data = await res.json();

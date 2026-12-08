@@ -15,6 +15,7 @@ forwarded to frontend code or emitted in logs.
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import ipaddress
 import json
@@ -172,7 +173,7 @@ def build_provider_registry(env: dict[str, str]) -> dict[str, dict[str, Any]]:
             "label": "Google Gemini",
             "tier": "cloud",
             "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
-            "defaultModel": env.get("GEMINI_MODEL") or "gemini-2.5-flash",
+            "defaultModel": env.get("GEMINI_MODEL") or "gemini-3.8-flash",
             "keyEnv": "GEMINI_API_KEY",
             "configured": bool((env.get("GEMINI_API_KEY") or "").strip()),
         },
@@ -977,12 +978,24 @@ def create_server(
     return server, service
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None, environ: dict[str, str] | None = None) -> argparse.Namespace:
+    """CLI bayrakları ortam değişkenlerinin önüne geçer (README: `--host` / `--port`)."""
+    env = environ if environ is not None else dict(os.environ)
+    parser = argparse.ArgumentParser(description="CLASS GodMode ağ geçidi ve statik `docs/` sunucusu")
+    parser.add_argument("--host", default=env.get("GODMODE_HOST") or "127.0.0.1", help="Dinlenecek adres (varsayılan 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=env_int(env, "GODMODE_PORT", 8787, minimum=0), help="Dinlenecek port (varsayılan 8787)")
+    args = parser.parse_args(argv)
+    if not 0 <= args.port <= 65535:
+        parser.error("--port 0-65535 arasında olmalı")
+    return args
+
+
+def main(argv: list[str] | None = None) -> None:
     load_dotenv(ROOT_DIR / ".env")
-    host = os.environ.get("GODMODE_HOST") or "127.0.0.1"
-    port = env_int(dict(os.environ), "GODMODE_PORT", 8787)
-    server, _ = create_server(host=host, port=port, docs_dir=DEFAULT_DOCS_DIR)
-    print(f"CLASS GodMode Gateway hazir: http://{host}:{port}/")
+    args = parse_args(argv)
+    server, _ = create_server(host=args.host, port=args.port, docs_dir=DEFAULT_DOCS_DIR)
+    # Port 0 verildiyse işletim sisteminin seçtiği gerçek port yazılır (Node sunucusu bunu beklemeden de çalışır).
+    print(f"CLASS GodMode Gateway hazir: http://{args.host}:{server.server_address[1]}/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

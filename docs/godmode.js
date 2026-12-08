@@ -29,7 +29,7 @@ const WORKFLOWS = [
 
 const DEFAULT_PROVIDERS = [
   { id: 'browser-gguf', label: 'Yerel Tarayıcı GGUF (wllama)', defaultModel: 'aktif-gguf', configured: true },
-  { id: 'gemini', label: 'Google Gemini (Sunucu)', defaultModel: 'gemini-2.5-flash', configured: false },
+  { id: 'gemini', label: 'Google Gemini (Sunucu)', defaultModel: 'gemini-3.8-flash', configured: false },
   { id: 'groq', label: 'Groq (Sunucu)', defaultModel: 'llama-3.3-70b-versatile', configured: false },
   { id: 'openrouter', label: 'OpenRouter (Sunucu)', defaultModel: 'google/gemini-2.5-flash', configured: false },
   { id: 'openai', label: 'OpenAI (Sunucu)', defaultModel: 'gpt-4o-mini', configured: false },
@@ -41,7 +41,7 @@ const DEFAULT_PROVIDERS = [
 const DEFAULT_PANES = [
   { id: 'p1', name: 'Panel 1', active: true, provider: 'mock', model: 'mock-tr-v1' },
   { id: 'p2', name: 'Panel 2', active: true, provider: 'browser-gguf', model: 'aktif-gguf' },
-  { id: 'p3', name: 'Panel 3', active: false, provider: 'gemini', model: 'gemini-2.5-flash' },
+  { id: 'p3', name: 'Panel 3', active: false, provider: 'gemini', model: 'gemini-3.8-flash' },
   { id: 'p4', name: 'Panel 4', active: false, provider: 'mock', model: 'mock-quota' },
 ];
 
