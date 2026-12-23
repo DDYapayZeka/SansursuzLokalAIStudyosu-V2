@@ -163,7 +163,7 @@ SansursuzLokalAIStudyosu-V2/
 
 Bilgisayarınızda modern bir internet tarayıcısının (Chrome, Edge, Brave, Firefox vb.) kurulu olduğundan emin olun. İşletim sisteminize uygun adımları takip edin:
 
-### 🪟 Windows Kurulumu
+### <a id="windows-kurulumu"></a> 🪟 Windows Kurulumu
 
 1. **Başlatın:** `windows.bat` dosyasına çift tıklayın.
    > *İlk çalıştırmada betik, taşınabilir Node.js ortamını, sisteminize uygun GPU/CPU motorlarını ve Türkçe ses / müzik / video için Python bileşenlerini otomatik olarak indirip yapılandırır. Toplam indirme yaklaşık 7-9 GB'tır (modeller hariç) ve bağlantı hızınıza göre uzun sürebilir.*
@@ -172,7 +172,7 @@ Bilgisayarınızda modern bir internet tarayıcısının (Chrome, Edge, Brave, F
 
 ---
 
-### 🐧 Linux Kurulumu
+### <a id="linux-kurulumu"></a> 🐧 Linux Kurulumu
 
 #### 1. Standart Terminal Kurulumu ve Başlatma
 Ubuntu, Debian, Fedora, Arch, Linux Mint gibi dağıtımlarda terminalden kurulum yapmak için:
@@ -226,7 +226,7 @@ Projemiz **%100 bağımsız (self-contained)** mimaridedir; işletim sisteminize
 
 ---
 
-### 🍏 macOS Kurulumu
+### <a id="macos-kurulumu"></a> 🍏 macOS Kurulumu
 
 1. **Çalıştırma İzni Verin:** Terminali açın ve proje klasöründe betiğe yetki verin:
    ```bash
